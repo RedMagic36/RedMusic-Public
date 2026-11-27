@@ -72,7 +72,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.app.plonker"
+        applicationId = "music.redmagic.app"
         minSdk = 31
         targetSdk = 37
         versionCode = rootProject.extra["bitchordVersionCode"] as Int
@@ -96,7 +96,7 @@ android {
         // Which release assets are this app's: the phone and TV APKs ship in
         // the same GitHub release, told apart by file name. See
         // AppUpdateChecker.apkAssetUrl.
-        buildConfigField("String", "UPDATE_APK_PREFIX", "\"Plonker-\"")
+        buildConfigField("String", "UPDATE_APK_PREFIX", "\"RedMusic-\"")
 
         // Strip symbol tables from our CMake-built .so (ffmpeg/jamesdsp/
         // analysis/dsd/usb). The prebuilt libs arrive already stripped.
@@ -109,7 +109,7 @@ android {
         abi {
             isEnable = true
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86_64")
+            include("arm64-v8a")
             isUniversalApk = true
         }
     }
@@ -119,6 +119,8 @@ android {
     sourceSets {
         getByName("main") { java.srcDir("../wearos/protocol") }
     }
+
+    ndkVersion = "28.0.13004108"
 
     externalNativeBuild {
         cmake {
@@ -134,13 +136,13 @@ android {
     productFlavors {
         create("dev") {
             dimension = "env"
-            applicationId = "com.app.plonker.dev"
-            resValue("string", "app_name", "Plonker Dev")
+            applicationId = "com.dev.redmusic"
+            resValue("string", "app_name", "RedMusic Dev")
         }
         create("prod") {
             dimension = "env"
-            applicationId = "com.app.plonker"
-            resValue("string", "app_name", "Plonker")
+            applicationId = "music.redmagic.app"
+            resValue("string", "app_name", "RedMusic")
         }
     }
 
@@ -505,10 +507,10 @@ val verifyDevInstall = tasks.register("verifyDevInstall") {
             .drop(1)
             .mapNotNull { line -> line.split('\t').takeIf { it.size == 2 && it[1] == "device" }?.get(0) }
         serials.forEach { serial ->
-            logger.lifecycle("verifyDevInstall: compiling com.app.plonker.dev on $serial")
+            logger.lifecycle("verifyDevInstall: compiling com.dev.redmusic on $serial")
             ProcessBuilder(
                 adbPath, "-s", serial, "shell", "cmd", "package", "compile",
-                "-m", "verify", "-f", "com.app.plonker.dev",
+                "-m", "verify", "-f", "com.dev.redmusic",
             ).inheritIO().start().waitFor()
         }
     }

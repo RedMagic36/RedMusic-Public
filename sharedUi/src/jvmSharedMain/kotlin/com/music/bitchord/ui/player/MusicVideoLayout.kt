@@ -44,15 +44,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,6 +93,13 @@ internal fun FullscreenVideoPlayer(
 ) {
     HideSystemBars(true)
     var controlsShown by remember { mutableStateOf(true) }
+
+    // Pinch-to-zoom for the landscape video. The picture keeps its aspect ratio
+    // and is scaled about its centre; panning follows the pinch so a zoomed-in
+    // frame can be moved around. A double tap resets to the fitted view.
+    var videoScale by remember { mutableFloatStateOf(1f) }
+    var videoOffsetX by remember { mutableFloatStateOf(0f) }
+    var videoOffsetY by remember { mutableFloatStateOf(0f) }
     // Bumped by every touch on the controls, so the idle timer starts over.
     var touches by remember { mutableIntStateOf(0) }
     LaunchedEffect(controlsShown, isPlaying, touches) {
@@ -113,7 +124,39 @@ internal fun FullscreenVideoPlayer(
             videoId = song.videoId,
             fit = true,
             onRenderedChanged = onRenderedChanged,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = videoScale
+                    scaleY = videoScale
+                    translationX = videoOffsetX
+                    translationY = videoOffsetY
+                }
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val newScale = (videoScale * zoom).coerceIn(1f, 4f)
+                        val ratio = if (videoScale != 0f) newScale / videoScale else 1f
+                        videoOffsetX = (videoOffsetX + pan.x) * ratio
+                        videoOffsetY = (videoOffsetY + pan.y) * ratio
+                        videoScale = newScale
+                        // Keep the picture from being dragged entirely off screen.
+                        val maxX = size.width * (videoScale - 1f) / 2f
+                        val maxY = size.height * (videoScale - 1f) / 2f
+                        videoOffsetX = videoOffsetX.coerceIn(-maxX, maxX)
+                        videoOffsetY = videoOffsetY.coerceIn(-maxY, maxY)
+                        if (videoScale == 1f) {
+                            videoOffsetX = 0f
+                            videoOffsetY = 0f
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = {
+                        videoScale = 1f
+                        videoOffsetX = 0f
+                        videoOffsetY = 0f
+                    })
+                },
         )
 
         AnimatedVisibility(

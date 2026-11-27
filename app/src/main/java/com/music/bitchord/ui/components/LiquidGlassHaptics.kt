@@ -3,10 +3,10 @@ package com.music.bitchord.ui.components
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.haptics.Haptic
+import com.music.bitchord.ui.haptics.rememberHaptics
 
 /**
  * A short haptic feedback fired on liquid-glass interactions — nav-bar tabs,
@@ -16,11 +16,11 @@ import com.music.bitchord.data.settings.AppSettings
 @Composable
 fun rememberLiquidGlassHaptics(): () -> Unit {
     val enabled by AppSettings.liquidGlassHaptics.collectAsStateWithLifecycle()
-    val haptic = LocalHapticFeedback.current
-    return remember(enabled, haptic) {
+    val haptics = rememberHaptics()
+    return remember(enabled, haptics) {
         {
             if (enabled) {
-                runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+                haptics.play(Haptic.Select)
             }
         }
     }

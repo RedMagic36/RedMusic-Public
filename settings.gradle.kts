@@ -15,7 +15,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Plonker"
+rootProject.name = "RedMusic"
 include(":shared")
 include(":sharedUi")
 
