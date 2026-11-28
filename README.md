@@ -1,4 +1,4 @@
-#RedMusic
+# RedMusic
 
 A YouTube Music client for Android, with Android TV and Wear OS companions.
 
