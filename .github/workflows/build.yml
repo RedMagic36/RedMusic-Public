@@ -20,21 +20,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Set up Android SDK
-        run: |
-          export ANDROID_HOME=/usr/local/lib/android/sdk
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;28.0.13004108" "cmake;3.22.1"
-          if [ -d "$ANDROID_HOME/platforms/android-37.0" ]; then
-            mv "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
-          fi
-          P="$ANDROID_HOME/platforms/android-37"
-          sed -i 's/AndroidVersion.ApiLevel=37.0/AndroidVersion.ApiLevel=37/' "$P/source.properties"
-          sed -i 's#path="platforms;android-37.0"#path="platforms;android-37"#' "$P/package.xml"
-          sed -i 's#<api-level>37.0</api-level>#<api-level>37</api-level>#' "$P/package.xml"
-          echo "Platform ready"
-
       - name: Grant execute permission
         run: chmod +x gradlew
 
@@ -46,4 +31,3 @@ jobs:
         with:
           name: RedMusic-release
           path: app/build/outputs/apk/prod/release/*-release.apk
-
