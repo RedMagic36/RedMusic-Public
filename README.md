@@ -1,10 +1,10 @@
-# Plonker
+#RedMusic
 
 A YouTube Music client for Android, with Android TV and Wear OS companions.
 
-Plonker is a fork of [BitChord](https://github.com/kushagrasinghx/BitChord) by Kushagra Singh and its contributors, and stays under the same licence.
+This is a fork of [BitChord](https://github.com/kushagrasinghx/BitChord) by Kushagra Singh and its contributors, and stays under the same licence.
 
-> Plonker is not affiliated with, endorsed by, or connected to YouTube or Google in any way. Use it at your own discretion.
+> RedMusic is not affiliated with, endorsed by, or connected to YouTube or Google in any way. Use it at your own discretion.
 
 ## Layout
 
