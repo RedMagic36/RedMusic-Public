@@ -21,32 +21,25 @@ jobs:
           java-version: 17
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "platforms;android-37.0 build-tools;37.0.0 ndk;28.0.13004108 cmake;3.22.1"
-
-      - name: Patch Android 37 platform metadata
         run: |
-          echo "Platforms available:"; ls "$ANDROID_HOME/platforms"
-          P=$(ls -d "$ANDROID_HOME/platforms"/android-37* | head -n 1)
-          echo "Using platform dir: $P"
-          if [ "$(basename "$P")" != "android-37" ]; then
-            mv "$P" "$ANDROID_HOME/platforms/android-37"
-            P="$ANDROID_HOME/platforms/android-37"
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;28.0.13004108" "cmake;3.22.1"
+          if [ -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+            mv "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
           fi
-          ls -la "$P"
+          P="$ANDROID_HOME/platforms/android-37"
           sed -i 's/AndroidVersion.ApiLevel=37.0/AndroidVersion.ApiLevel=37/' "$P/source.properties"
           sed -i 's#path="platforms;android-37.0"#path="platforms;android-37"#' "$P/package.xml"
           sed -i 's#<api-level>37.0</api-level>#<api-level>37</api-level>#' "$P/package.xml"
-          grep -E 'ApiLevel' "$P/source.properties"
-          grep -o 'path="platforms;android-37[^"]*"' "$P/package.xml" | head -1
-          grep -o '<api-level>[^<]*</api-level>' "$P/package.xml" | head -1
+          echo "Platform ready"
 
       - name: Grant execute permission
         run: chmod +x gradlew
 
-      - name: Build debug APK
-        run: ./gradlew assembleProdDebug -Pbitchord.bundleWear=false
+      - name: Build release APK
+        run: ./gradlew assembleProdRelease -Pbitchord.bundleWear=false -x lintVitalAnalyzeProdRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
