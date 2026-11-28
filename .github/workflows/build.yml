@@ -45,8 +45,8 @@ jobs:
       - name: Grant execute permission
         run: chmod +x gradlew
 
-      - name: Build release APK
-        run: ./gradlew assembleProdRelease -Pbitchord.bundleWear=false -x lintVitalAnalyzeProdRelease
+      - name: Build debug APK
+        run: ./gradlew assembleProdDebug -Pbitchord.bundleWear=false
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
