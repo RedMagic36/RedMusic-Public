@@ -47,3 +47,5 @@ jobs:
         with:
           name: RedMusic-release
           path: app/build/outputs/apk/prod/release/*-release.apk
+
+# trigger
