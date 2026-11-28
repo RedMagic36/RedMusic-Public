@@ -28,20 +28,19 @@ jobs:
       - name: Patch Android 37 platform metadata
         run: |
           echo "Platforms available:"; ls "$ANDROID_HOME/platforms"
-          if [ -d "$ANDROID_HOME/platforms/android-37.0" ]; then
-            mv "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
-          fi
-          P="$ANDROID_HOME/platforms/android-37"
+          P=$(ls -d "$ANDROID_HOME/platforms"/android-37* | head -n 1)
           echo "Using platform dir: $P"
-          ls -la "$P" || true
-          if [ -f "$P/source.properties" ]; then
-            sed -i 's/AndroidVersion.ApiLevel=37.0/AndroidVersion.ApiLevel=37/' "$P/source.properties"
+          if [ "$(basename "$P")" != "android-37" ]; then
+            mv "$P" "$ANDROID_HOME/platforms/android-37"
+            P="$ANDROID_HOME/platforms/android-37"
           fi
-          if [ -f "$P/package.xml" ]; then
-            sed -i 's#path="platforms;android-37.0"#path="platforms;android-37"#' "$P/package.xml"
-            sed -i 's#<api-level>37.0</api-level>#<api-level>37</api-level>#' "$P/package.xml"
-          fi
-          echo "Done"
+          ls -la "$P"
+          sed -i 's/AndroidVersion.ApiLevel=37.0/AndroidVersion.ApiLevel=37/' "$P/source.properties"
+          sed -i 's#path="platforms;android-37.0"#path="platforms;android-37"#' "$P/package.xml"
+          sed -i 's#<api-level>37.0</api-level>#<api-level>37</api-level>#' "$P/package.xml"
+          grep -E 'ApiLevel' "$P/source.properties"
+          grep -o 'path="platforms;android-37[^"]*"' "$P/package.xml" | head -1
+          grep -o '<api-level>[^<]*</api-level>' "$P/package.xml" | head -1
 
       - name: Grant execute permission
         run: chmod +x gradlew
