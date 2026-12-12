@@ -21,6 +21,7 @@ import com.music.bitchord.auth.AuthStore
 import com.music.bitchord.crash.CrashReporter
 import com.music.bitchord.data.DebugLog
 import com.music.bitchord.data.NetworkProxy
+import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsTranslation
 import androidx.appcompat.app.AppCompatDelegate
 import com.music.bitchord.ui.player.AndroidPlayerHost
@@ -131,6 +132,10 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         Innertube.appLanguage = { AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag() }
         migrateScriptOnlyAppLocale()
         LyricsTranslation.cacheDir = cacheDir
+        // A song no lyrics source had anything for is left alone for a week;
+        // an empty answer while offline is no verdict on the song.
+        LyricsRepository.missesDir = cacheDir
+        LyricsRepository.online = { AppSettings.streamingAvailable.value }
         HybridMediaServer.init(this)
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
