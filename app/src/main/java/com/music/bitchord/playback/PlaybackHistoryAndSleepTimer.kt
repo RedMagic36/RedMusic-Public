@@ -73,9 +73,15 @@ internal class PlaybackHistoryAndSleepTimer(
      * Pauses through the session wrapper, so a sleep timer stops whichever
      * destination is actually sounding: the phone, Cast, or the watch.
      * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     *
+     * At once, not eased out like a listener's pause: "after this song" lands
+     * as the next song starts, and a fade would let that be heard.
      */
     private fun pauseActiveForSleep() {
-        sleepPauseTarget(sessionPlayer(), player())?.pause()
+        when (val target = sleepPauseTarget(sessionPlayer(), player())) {
+            is SessionPlayer -> target.pauseNow()
+            else -> target?.pause()
+        }
     }
 
     /**

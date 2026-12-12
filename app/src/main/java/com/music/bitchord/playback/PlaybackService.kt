@@ -1145,6 +1145,7 @@ class PlaybackService : MediaLibraryService() {
         cast = speakers,
         shouldBlockPlay = { zeroVolumeObserver.shouldBlockPlayAction() },
         lyricInfo = { lyrics.colorOsLyricInfo() },
+        versionSwapActive = { versionSync.active },
     ) { lyrics.lastPublishedSubtitle }
 
     /**
@@ -2026,6 +2027,8 @@ class PlaybackService : MediaLibraryService() {
     private fun rebuildPlayersForOutput(enableFloat: Boolean) {
         val oldActive = player ?: return
         val oldSpare = spare ?: return
+        // A pause still fading out is the listener's, and has to be carried over as one.
+        (mediaSession?.player as? SessionPlayer)?.landPause()
         val items = List(oldActive.mediaItemCount) { oldActive.getMediaItemAt(it) }
         val index = oldActive.currentMediaItemIndex.takeIf { it != C.INDEX_UNSET } ?: 0
         val position = oldActive.currentPosition.coerceAtLeast(0L)
@@ -2343,6 +2346,8 @@ class PlaybackService : MediaLibraryService() {
         discord.release()
         scope.cancel()
         QueueShuffle.isCrossfadeTransitioning = null
+        // Before the player goes: a pause still fading would step on it after.
+        (mediaSession?.player as? SessionPlayer)?.landPause()
         crossfade?.release()
         crossfade = null
         mediaSession?.release()
