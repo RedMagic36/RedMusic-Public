@@ -11,7 +11,7 @@ import org.junit.Test
 /** How much of the song a picked line takes in the lyrics share video. */
 class LyricsShareWindowTest {
     private val lines = listOf(
-        LyricLine(timeMs = 1_000, text = "first", sungUntilMs = 2_500),
+        LyricLine(timeMs = 1_000, text = "first", sungUntilMs = 2_000),
         LyricLine(timeMs = 3_000, text = "second"),
         LyricLine(timeMs = 20_000, text = "after a long break"),
     )
@@ -22,7 +22,17 @@ class LyricsShareWindowTest {
 
     @Test
     fun theLastLineOfARunStopsJustAfterItWasSung() =
-        assertEquals(1_000L to 2_900L, singWindow(lines, 0, nextPicked = null))
+        assertEquals(1_000L to 2_600L, singWindow(lines, 0, nextPicked = null))
+
+    @Test
+    fun aBreakOfThreeSecondsEndsTheLineAtItsOwnEndEvenWithTheNextPicked() {
+        val withBreak = listOf(
+            LyricLine(timeMs = 1_000, text = "before the break", sungUntilMs = 2_000),
+            LyricLine(timeMs = 6_000, text = "after it"),
+        )
+        // The break is the card's three dots, timed on their own.
+        assertEquals(1_000L to 2_600L, singWindow(withBreak, 0, nextPicked = 1))
+    }
 
     @Test
     fun aLineBeforeALongInstrumentalIsHeldNoLongerThanNineSeconds() =
