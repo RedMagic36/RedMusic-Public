@@ -141,6 +141,7 @@ import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.openableArtists
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.withoutExplicit
 import com.music.bitchord.data.model.withoutVideos
@@ -203,6 +204,7 @@ import com.music.bitchord.download.DownloadStore
 import com.music.bitchord.download.MediaTagger
 import com.music.bitchord.download.DownloadTarget
 import com.music.bitchord.download.Downloads
+import com.music.bitchord.ui.components.ArtistPickerDialog
 import com.music.bitchord.ui.components.BrowseTarget
 import com.music.bitchord.ui.components.PlaylistPickerSheet
 import com.music.bitchord.ui.components.LongPressOrigin
@@ -740,6 +742,9 @@ private fun BitChordApp(
     var playlistTarget by remember { mutableStateOf<List<Song>?>(null) }
     var playlistTargetTitle by remember { mutableStateOf<String?>(null) }
     var playlistTargetArtwork by remember { mutableStateOf<String?>(null) }
+    // The collaboration whose credited artists are being offered, or null.
+    // Kept apart from [songActions] like [playlistTarget], for the same reason.
+    var artistPickerTarget by remember { mutableStateOf<Song?>(null) }
     // The picker opened from the Library tab, where there is no track and
     // creating the playlist is the whole errand.
     var creatingPlaylist by remember { mutableStateOf(false) }
@@ -2286,7 +2291,11 @@ private fun BitChordApp(
         linksLoading = false
         if (!playerShowing) return@LaunchedEffect
         val current = player.song ?: return@LaunchedEffect
-        if (current.albumId != null && current.artistId != null) return@LaunchedEffect
+        // The track's own entry also has the rest of a collaboration's byline,
+        // which a queue started from a feed card did not carry.
+        if (current.albumId != null && current.artistId != null && current.artists.isNotEmpty()) {
+            return@LaunchedEffect
+        }
         linksLoading = true
         links = YtMusicRepository.trackLinks(current.videoId).getOrNull()
         linksLoading = false
@@ -2295,6 +2304,8 @@ private fun BitChordApp(
         val extra = links?.takeIf { it.videoId == current.videoId } ?: return@let current
         current.copy(
             artistId = current.artistId ?: extra.artistId,
+            artists = if (current.artists.size >= extra.artists.size) current.artists else extra.artists,
+            artist = current.artist.ifBlank { extra.artist },
             albumId = current.albumId ?: extra.albumId,
             albumName = current.albumName ?: extra.albumName,
         )
@@ -3388,6 +3399,7 @@ private fun BitChordApp(
                     playlistTargetArtwork = null
                 }
             }
+            override fun pickArtist(song: Song) { artistPickerTarget = song }
             override fun openLyricsOffset() { showLyricsOffset = true }
             override fun versionRow(song: Song) = versionSwitcher.menuRow(song) { songActions = null }
         }
@@ -3515,6 +3527,27 @@ private fun BitChordApp(
                     menuFromHistory = false
                 }
             }
+        }
+
+        // ---- Which credited artist to open ----
+        // The track menu has one "Open artist" row and a collaboration a page
+        // per name, so the menu hands the song over and this card offers each.
+        // Picking opens the page the way the menu's own row does, with the
+        // player taken down first. Adapted from BitChord
+        // (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+        artistPickerTarget?.let { target ->
+            ArtistPickerDialog(
+                song = target,
+                artists = target.openableArtists(),
+                onDismiss = { artistPickerTarget = null },
+                onPick = { artist ->
+                    artistPickerTarget = null
+                    artist.browseId?.let { id ->
+                        dismissPlayer()
+                        viewModel.openDetail(id, artist.name, context.getString(R.string.artist), null, BrowseType.ARTIST)
+                    }
+                },
+            )
         }
 
         // ---- Add to playlist / new playlist ----
