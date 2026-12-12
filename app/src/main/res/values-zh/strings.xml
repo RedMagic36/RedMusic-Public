@@ -471,6 +471,10 @@
     <string name="integrate_spotify_canvas">设置 Spotify Canvas</string>
     <string name="lastfm_login">Last.fm 登录</string>
     <string name="lastfm_login_description">使用你的 Last.fm 账号登录以启用 Scrobbling。</string>
+    <string name="lastfm_waiting_for_approval">在 Last.fm 页面上允许 Plonker，然后回到这里。其余步骤会自动完成。</string>
+    <string name="lastfm_continue_in_browser">前往 Last.fm 继续</string>
+    <string name="lastfm_open_again">再次打开 Last.fm</string>
+    <string name="lastfm_sign_in_expired">此次登录已过期。点按“前往 Last.fm 继续”重试。</string>
     <string name="lastfm_now_playing_subtitle">将你正在收听的内容更新到 Last.fm</string>
     <string name="lead_with_song">优先显示歌曲</string>
     <string name="lead_with_song_subtitle">将歌曲标题显示在粗体行，而不是艺人名</string>

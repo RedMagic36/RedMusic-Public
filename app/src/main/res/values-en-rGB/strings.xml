@@ -731,6 +731,10 @@
     <string name="integrate_spotify_canvas">Set up Spotify Canvas</string>
     <string name="lastfm_login">Last.fm login</string>
     <string name="lastfm_login_description">Sign in with your Last.fm account to enable scrobbling.</string>
+    <string name="lastfm_waiting_for_approval">Allow Plonker on the Last.fm page, then come back here. This finishes on its own.</string>
+    <string name="lastfm_continue_in_browser">Continue to Last.fm</string>
+    <string name="lastfm_open_again">Open Last.fm again</string>
+    <string name="lastfm_sign_in_expired">That sign-in expired. Tap Continue to Last.fm to try again.</string>
     <string name="lastfm_now_playing_subtitle">Update Last.fm with what you are listening to</string>
     <string name="scrobble_primary_artist_only">Only scrobble primary artist</string>
     <string name="scrobble_primary_artist_only_subtitle">Use the first artist when a track credits multiple artists</string>
