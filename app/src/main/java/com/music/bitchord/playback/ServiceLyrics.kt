@@ -29,7 +29,8 @@ import kotlinx.coroutines.flow.collectLatest
  * since that, not the player's position, is what is being heard.
  *
  * Also the loop mix's own lookup ([loopMixLyrics]), which plans a song's
- * instrumental stretches from when its lines are sung.
+ * instrumental stretches from when its lines are sung, and the lock-screen
+ * lyrics of OPPO, OnePlus and realme phones ([colorOsLyricInfo]).
  */
 internal class ServiceLyrics(
     private val context: Context,
@@ -37,6 +38,8 @@ internal class ServiceLyrics(
     private val player: () -> ExoPlayer?,
     private val loopPositionMs: () -> Long?,
     private val setSessionExtras: (android.os.Bundle) -> Unit = {},
+    /** The lock-screen lyrics changed: the session should read its metadata again. */
+    private val onColorOsLyricsChanged: () -> Unit = {},
 ) {
     private var serviceLyricsJob: Job? = null
     private var serviceLyrics: List<LyricLine>? = null
@@ -47,7 +50,20 @@ internal class ServiceLyrics(
     private var originLyricsTickerJob: Job? = null
     private var currentOriginOsExtras: android.os.Bundle? = null
 
+    /** Lock-screen lyrics on ColorOS and OxygenOS, and null on every other phone. See [ColorOsLyrics]. */
+    private val colorOs: ColorOsLyrics? = if (ColorOsLyrics.isSupportedDevice()) ColorOsLyrics() else null
+
+    /** The track whose lock-screen lyrics came from the player screen, which outrank this class's own lookup. */
+    private var colorOsFromPlayer: ColorOsLyrics.Token? = null
+
     init {
+        if (colorOs != null) {
+            // What the player screen shows, a source picked there by hand
+            // included, is what the lock screen shows too.
+            scope.launch(Dispatchers.Main) {
+                OriginOsMusicCard.playerLyrics.collect { takePlayerLyrics(it) }
+            }
+        }
         if (OriginOsMusicCard.isSupportedDevice()) {
             scope.launch {
                 OriginOsMusicCard.playerLyrics.collectLatest { playerLrc ->
@@ -95,16 +111,23 @@ internal class ServiceLyrics(
         val currentSong = player()?.currentMediaItem?.toSong() ?: run {
             serviceLyrics = null
             stopTicker()
+            colorOs?.clear()
             return
         }
 
         if (!AppSettings.syncedLyrics.value) {
             serviceLyrics = null
             stopTicker()
+            if (colorOs?.clear() == true) onColorOsLyricsChanged()
             return
         }
 
         val trackDurationMs = (player()?.duration ?: 0L).takeIf { it > 0 } ?: 0L
+
+        // A track the player screen already has lyrics for, one played again
+        // say, gets them on the lock screen without waiting for the lookup.
+        val colorOsToken = colorOs?.select(currentSong)
+        takePlayerLyrics(OriginOsMusicCard.playerLyrics.value)
 
         serviceLyricsJob?.cancel()
         serviceLyricsJob = scope.launch(Dispatchers.IO) {
@@ -128,6 +151,11 @@ internal class ServiceLyrics(
             }
             withContext(Dispatchers.Main) {
                 serviceLyrics = lines
+                if (colorOs != null && colorOsToken != null && colorOsFromPlayer != colorOsToken &&
+                    colorOs.accept(colorOsToken, lines?.let { ColorOsLyrics.lrcOf(it) })
+                ) {
+                    onColorOsLyricsChanged()
+                }
                 if (OriginOsMusicCard.isSupportedDevice() && lines != null) {
                     val lrc = OriginOsMusicCard.lrcOf(lines)
                     val mediaId = currentSong.videoId
@@ -200,6 +228,28 @@ internal class ServiceLyrics(
                 .setSubtitle(subtitleText)
                 .build()
         }
+    }
+
+    /**
+     * What the lock screen of a ColorOS or OxygenOS phone reads out of the
+     * session's metadata, under [ColorOsLyrics.KEY]: null on any other phone,
+     * with lyrics switched off, and with nothing playing.
+     */
+    fun colorOsLyricInfo(): String? {
+        val colorOs = colorOs ?: return null
+        if (!AppSettings.syncedLyrics.value) return null
+        val song = player()?.currentMediaItem?.toSong() ?: return null
+        return colorOs.payload(song, context.packageName)
+    }
+
+    private fun takePlayerLyrics(shown: OriginOsMusicCard.PlayerLyrics?) {
+        val colorOs = colorOs ?: return
+        if (shown == null || !AppSettings.syncedLyrics.value) return
+        val song = player()?.currentMediaItem?.toSong() ?: return
+        if (shown.trackKey != OriginOsMusicCard.trackKeyOf(song)) return
+        val token = colorOs.select(song) ?: return
+        colorOsFromPlayer = token
+        if (colorOs.accept(token, ColorOsLyrics.lrcOf(shown.lines))) onColorOsLyricsChanged()
     }
 
     /** The service is going. */

@@ -352,6 +352,7 @@ class PlaybackService : MediaLibraryService() {
         player = { player },
         loopPositionMs = { crossfade?.loopPositionMs() },
         setSessionExtras = { mediaSession?.setSessionExtras(it) },
+        onColorOsLyricsChanged = { (mediaSession?.player as? SessionPlayer)?.announceMediaMetadata() },
     )
 
     /** Auto-skips sponsor & non-music segments during playback — see [SponsorBlockCoordinator]. */
@@ -1143,6 +1144,7 @@ class PlaybackService : MediaLibraryService() {
         lockedTransport = { playing -> partySync?.onLockedTransport(playing) == true },
         cast = speakers,
         shouldBlockPlay = { zeroVolumeObserver.shouldBlockPlayAction() },
+        lyricInfo = { lyrics.colorOsLyricInfo() },
     ) { lyrics.lastPublishedSubtitle }
 
     /**

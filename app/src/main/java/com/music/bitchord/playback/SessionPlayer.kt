@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import android.os.Bundle
 import androidx.media3.common.C
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.FlagSet
@@ -61,6 +62,8 @@ internal class SessionPlayer(
     /** Cast or the watch, whichever is the speaker — its clock is what this reports. */
     private val cast: RemoteSpeaker,
     private val shouldBlockPlay: () -> Boolean = { false },
+    /** The lock-screen lyrics of ColorOS and OxygenOS, see [ColorOsLyrics]; null elsewhere. */
+    private val lyricInfo: () -> String? = { null },
     private val getSubtitle: () -> String?,
 ) : ForwardingPlayer(player), CastSink {
 
@@ -580,12 +583,31 @@ internal class SessionPlayer(
 
     override fun getMediaMetadata(): MediaMetadata {
         val base = wrappedPlayer.mediaMetadata
-        val subtitle = getSubtitle()
-        return if (!subtitle.isNullOrBlank()) {
-            base.buildUpon().setSubtitle(subtitle).build()
-        } else {
-            base
-        }
+        val subtitle = getSubtitle()?.takeUnless { it.isBlank() }
+        val lyrics = lyricInfo()
+        if (subtitle == null && lyrics == null) return base
+        return base.buildUpon().apply {
+            if (subtitle != null) setSubtitle(subtitle)
+            if (lyrics != null) {
+                setExtras(Bundle(base.extras ?: Bundle.EMPTY).apply { putString(ColorOsLyrics.KEY, lyrics) })
+                // MediaMetadata.equals weighs extras by their presence alone,
+                // so the session would never republish a sheet that changed by
+                // itself. The station field, which nothing shows and the
+                // platform session is never sent, carries a fingerprint of it.
+                setStation(ColorOsLyrics.fingerprint(lyrics))
+            }
+        }.build()
+    }
+
+    /**
+     * The metadata changed while the item stayed: the lock-screen lyrics came
+     * in. Told by the service, since this wrapper is replaced at every handoff.
+     */
+    fun announceMediaMetadata() {
+        val metadata = mediaMetadata
+        listeners.forEach { it.onMediaMetadataChanged(metadata) }
+        val events = Player.Events(FlagSet.Builder().add(Player.EVENT_MEDIA_METADATA_CHANGED).build())
+        listeners.forEach { it.onEvents(this, events) }
     }
 
     override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
