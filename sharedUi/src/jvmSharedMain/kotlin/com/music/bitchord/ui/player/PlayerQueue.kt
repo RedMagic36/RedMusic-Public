@@ -17,6 +17,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.launch
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -888,36 +889,58 @@ private fun InlineQueueRow(
     val haptics = rememberHaptics()
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 72.dp.toPx() }
+    // The swipe and handle detectors below start once and keep running across
+    // recompositions, so they read the row's callbacks through these. A song
+    // added, moved or taken out above this row changes its timeline index, and
+    // a swipe still holding the index from the row's first composition took
+    // out whichever song had come to sit there. Adapted from Auris
+    // (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+    val currentOnRemove by rememberUpdatedState(onRemove)
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val settle: () -> Unit = {
+        scope.launch {
+            swipeOffset.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
+        }
+    }
 
     val swipeGesture = if (!isCurrent && !locked && !lifted && selected == null) {
         Modifier.pointerInput(Unit) {
-            detectHorizontalDragGestures(
-                onDragEnd = {
-                    if (swipeOffset.value <= -dismissThresholdPx) {
-                        scope.launch {
-                            haptics.play(Haptic.Tap)
-                            swipeOffset.animateTo(-1200f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
-                            onRemove()
+            var swiping = false
+            try {
+                detectHorizontalDragGestures(
+                    onDragStart = { swiping = true },
+                    onDragEnd = {
+                        swiping = false
+                        if (swipeOffset.value <= -dismissThresholdPx) {
+                            scope.launch {
+                                haptics.play(Haptic.Tap)
+                                swipeOffset.animateTo(-1200f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
+                                currentOnRemove()
+                            }
+                        } else {
+                            settle()
                         }
-                    } else {
-                        scope.launch {
-                            swipeOffset.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
+                    },
+                    onDragCancel = {
+                        swiping = false
+                        settle()
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        if (dragAmount < 0f || swipeOffset.value < 0f) {
+                            change.consume()
+                            val newOffset = (swipeOffset.value + dragAmount).coerceAtMost(0f)
+                            scope.launch { swipeOffset.snapTo(newOffset) }
                         }
                     }
-                },
-                onDragCancel = {
-                    scope.launch {
-                        swipeOffset.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
-                    }
-                },
-                onHorizontalDrag = { change, dragAmount ->
-                    if (dragAmount < 0f || swipeOffset.value < 0f) {
-                        change.consume()
-                        val newOffset = (swipeOffset.value + dragAmount).coerceAtMost(0f)
-                        scope.launch { swipeOffset.snapTo(newOffset) }
-                    }
-                }
-            )
+                )
+            } finally {
+                // Locked or put into Select with a finger still on it, the row
+                // loses this detector mid-swipe and neither end runs; it slides
+                // back rather than staying half swiped.
+                if (swiping) settle()
+            }
         }
     } else Modifier
 
@@ -968,15 +991,32 @@ private fun InlineQueueRow(
                     // back to the row's edge.
                     .offset(x = (-4).dp)
                     .pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragStart = { onDragStart() },
-                            onDragEnd = { onDragEnd() },
-                            onDragCancel = { onDragEnd() },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                onDrag(amount.y)
-                            },
-                        )
+                        var dragging = false
+                        try {
+                            detectDragGestures(
+                                onDragStart = {
+                                    dragging = true
+                                    currentOnDragStart()
+                                },
+                                onDragEnd = {
+                                    dragging = false
+                                    currentOnDragEnd()
+                                },
+                                onDragCancel = {
+                                    dragging = false
+                                    currentOnDragEnd()
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    currentOnDrag(amount.y)
+                                },
+                            )
+                        } finally {
+                            // The handle leaves with the finger still on it when
+                            // the queue locks or Select starts; neither end runs
+                            // then, and the lifted copy would stay over the list.
+                            if (dragging) currentOnDragEnd()
+                        }
                     },
             )
             Spacer(Modifier.width(4.dp))
