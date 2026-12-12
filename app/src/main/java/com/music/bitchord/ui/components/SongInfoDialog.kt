@@ -96,9 +96,15 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
 
             AlertRule()
             val surface = MaterialTheme.colorScheme.surface
-            SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
+            // Weighted without filling, so it is measured after the rules and
+            // actions below it: in a short window (landscape, split screen) it
+            // takes what they leave and scrolls, where its full height pushed
+            // Done past the edge. Wherever the rows fit nothing changes.
+            // Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+            SubcomposeLayout(Modifier.fillMaxWidth().weight(1f, fill = false)) { constraints ->
                 val rowsHeight = subcompose("rows") { SongInfoStandardRows(info, song) }
-                    .first().measure(constraints).height
+                    .first().measure(constraints.copy(maxHeight = Constraints.Infinity)).height
+                    .coerceAtMost(constraints.maxHeight)
                 val body = subcompose("content") {
                     Box(Modifier.fillMaxWidth().height(rowsHeight.toDp())) {
                         Column(
