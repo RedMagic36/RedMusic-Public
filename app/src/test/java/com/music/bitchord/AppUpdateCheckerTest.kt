@@ -63,28 +63,68 @@ class AppUpdateCheckerTest {
     }
 
     @Test
-    fun pickApk_prefersTheUniversalBuild_andNeverTheOtherApp() {
+    fun pickApk_prefersTheSplitForThisDevice_andNeverTheOtherApp() {
         val assets = listOf(
             asset("PlonkerTV-v1.2.apk"),
-            asset("Plonker-v1.2_arm64-v8a.apk"),
-            asset("Plonker-v1.2.apk"),
-        )
-        assertEquals("Plonker-v1.2.apk", AppUpdateChecker.pickApk(assets, "Plonker-", listOf("arm64-v8a"))?.name)
-        assertEquals("PlonkerTV-v1.2.apk", AppUpdateChecker.pickApk(assets, "PlonkerTV-", listOf("arm64-v8a"))?.name)
-    }
-
-    @Test
-    fun pickApk_fallsBackToTheSplitForThisDevice() {
-        val assets = listOf(
+            asset("PlonkerTV-v1.2_arm64-v8a.apk"),
             asset("Plonker-v1.2_armeabi-v7a.apk"),
             asset("Plonker-v1.2_arm64-v8a.apk"),
-            asset("Plonker-v1.2.zip"),
+            asset("Plonker-v1.2.apk"),
         )
         assertEquals(
             "Plonker-v1.2_arm64-v8a.apk",
             AppUpdateChecker.pickApk(assets, "Plonker-", listOf("arm64-v8a", "armeabi-v7a"))?.name,
         )
-        assertNull(AppUpdateChecker.pickApk(assets, "Plonker-", listOf("x86_64")))
+        assertEquals(
+            "PlonkerTV-v1.2_arm64-v8a.apk",
+            AppUpdateChecker.pickApk(assets, "PlonkerTV-", listOf("arm64-v8a"))?.name,
+        )
+    }
+
+    @Test
+    fun pickApk_fallsBackToTheUniversalBuildWhenNoSplitMatches() {
+        val withUniversal = listOf(
+            asset("Plonker-v1.2_armeabi-v7a.apk"),
+            asset("Plonker-v1.2.apk"),
+            asset("Plonker-v1.2.zip"),
+        )
+        assertEquals("Plonker-v1.2.apk", AppUpdateChecker.pickApk(withUniversal, "Plonker-", listOf("x86_64"))?.name)
+
+        val splitsOnly = listOf(
+            asset("Plonker-v1.2_armeabi-v7a.apk"),
+            asset("Plonker-v1.2.zip"),
+        )
+        assertNull(AppUpdateChecker.pickApk(splitsOnly, "Plonker-", listOf("x86_64")))
+    }
+
+    @Test
+    fun pickApk_takesTheUniversalBuildBeforeASplitForAnotherAbi() {
+        // A device with ARM translation (an Intel Chromebook, an x86_64
+        // emulator) lists the ARM ABIs after its own.
+        val translating = listOf("x86_64", "x86", "arm64-v8a", "armeabi-v7a")
+        val armAndUniversal = listOf(
+            asset("Plonker-v1.2_arm64-v8a.apk"),
+            asset("Plonker-v1.2.apk"),
+        )
+        assertEquals("Plonker-v1.2.apk", AppUpdateChecker.pickApk(armAndUniversal, "Plonker-", translating)?.name)
+
+        // A 64-bit phone whose release lacks its split runs the universal
+        // build natively rather than the 32-bit one.
+        val no64BitSplit = listOf(
+            asset("Plonker-v1.2_armeabi-v7a.apk"),
+            asset("Plonker-v1.2.apk"),
+        )
+        assertEquals(
+            "Plonker-v1.2.apk",
+            AppUpdateChecker.pickApk(no64BitSplit, "Plonker-", listOf("arm64-v8a", "armeabi-v7a"))?.name,
+        )
+
+        // With no universal build either, a split the device can still run
+        // beats sending the user to the releases page.
+        assertEquals(
+            "Plonker-v1.2_arm64-v8a.apk",
+            AppUpdateChecker.pickApk(armAndUniversal.take(1), "Plonker-", translating)?.name,
+        )
     }
 
     @Test

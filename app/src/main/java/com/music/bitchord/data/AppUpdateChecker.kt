@@ -327,19 +327,23 @@ object AppUpdateChecker {
      *
      * so this app's APKs are the ones named with its own [prefix]
      * ([BuildConfig.UPDATE_APK_PREFIX]) — "Plonker-" never matches a TV file,
-     * since the prefix ends at the hyphen. The universal build (no `_ABI`
-     * suffix) is taken first, as it installs anywhere; failing that, the split
-     * for the first of [abis] the release has. A release with neither leaves
-     * [UpdateInfo.apkUrl] null and the UI falls back to opening the releases
-     * page.
+     * since the prefix ends at the hyphen. The split for this device's own ABI
+     * (the first of [abis]) comes first, so the download carries no other
+     * ABI's libraries. Failing that, the universal build (no `_ABI` suffix),
+     * which runs natively anywhere; only then a split for one of the device's
+     * other ABIs, which would run as 32-bit or through ARM translation. A
+     * release with none of these leaves [UpdateInfo.apkUrl] null and the UI
+     * falls back to opening the releases page.
      */
     internal fun pickApk(assets: List<Asset>, prefix: String, abis: List<String>): Asset? {
         val apks = assets.filter {
             it.name.startsWith(prefix, ignoreCase = true) && it.name.endsWith(".apk", ignoreCase = true)
         }
         fun base(asset: Asset) = asset.name.dropLast(".apk".length)
-        return apks.firstOrNull { '_' !in base(it) }
-            ?: abis.firstNotNullOfOrNull { abi -> apks.firstOrNull { base(it).endsWith("_$abi") } }
+        fun split(abi: String) = apks.firstOrNull { base(it).endsWith("_$abi") }
+        return abis.firstOrNull()?.let { split(it) }
+            ?: apks.firstOrNull { '_' !in base(it) }
+            ?: abis.firstNotNullOfOrNull { split(it) }
     }
 
     /**
