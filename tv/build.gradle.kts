@@ -99,7 +99,7 @@ android {
         // The TV APKs share a GitHub release with the phone ones and are told
         // apart by name (PlonkerTV-v1.8.apk, PlonkerTV-v1.8_x86_64.apk), so
         // the updater installs the TV app here, never the phone app. See
-        // AppUpdateChecker.apkAssetUrl.
+        // AppUpdateChecker.pickApk.
         buildConfigField("String", "UPDATE_APK_PREFIX", "\"PlonkerTV-\"")
 
         ndk {
