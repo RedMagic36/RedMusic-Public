@@ -8,6 +8,7 @@ import com.music.bitchord.data.Http
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.model.isExactArtistMatch
 import com.music.bitchord.data.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,9 +22,11 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -54,7 +57,7 @@ import java.util.concurrent.TimeUnit
  *
  * The picture and the page come from a YouTube Music artist search, which this
  * app is already talking to constantly and which is therefore not worth a
- * setting. The genre comes from Last.fm's `artist.getTopTags`, which is a
+ * setting. The genre comes from a MusicBrainz artist search, which is a
  * different service and *is* a setting ([AppSettings.replayGenres]): it sends an
  * artist's name and nothing else — no track, no time, no id, no indication that
  * anything was played — and turned off, the genre chart simply isn't drawn while
@@ -63,12 +66,18 @@ import java.util.concurrent.TimeUnit
  * Both are asked once per artist and kept on this device for good, so the cost
  * is a couple of requests the first time somebody new turns up.
  *
+ * It used to be Last.fm's `artist.getTopTags`, until Last.fm put everything
+ * but scrobbling behind a Pro subscription on the key's owner (December 2026:
+ * HTTP 403, error 33). MusicBrainz needs no key at all, asks only for an
+ * honest User-Agent and at most one request a second, which the worker's
+ * spacing already keeps under.
+ *
  * ## Why the tags are filtered rather than used
  *
- * Last.fm tags are folksonomy, not taxonomy: alongside "shoegaze" sit "seen
- * live", "favourites", "albums i own" and several thousand more that describe
- * the tagger rather than the music. Taking the top tag verbatim produces a chart
- * whose leading genre is "awesome". So a tag only counts if it matches
+ * Tags are folksonomy, not taxonomy: alongside "shoegaze" sit "british",
+ * "seen live" and plenty more that describe something other than the music.
+ * Taking the top tag verbatim produces a chart whose leading genre is a
+ * country. So a tag only counts if it matches
  * [VOCABULARY] — a fixed list of things that are actually genres — and an artist
  * with no matching tag contributes nothing rather than a wrong answer.
  */
@@ -121,9 +130,9 @@ object ArtistFacts {
 
     private val ready: Boolean get() = this::file.isInitialized
 
-    /** Whether a genre chart can be drawn at all on this build and these settings. */
+    /** Whether a genre chart can be drawn at all with these settings. */
     val genresAvailable: Boolean
-        get() = AppSettings.replayGenres.value && BuildConfig.LASTFM_API_KEY.isNotBlank()
+        get() = AppSettings.replayGenres.value
 
     // ── Reading ─────────────────────────────────────────────────────────────
     //
@@ -229,32 +238,76 @@ object ArtistFacts {
     }
 
     private fun fetchGenres(name: String) {
-        val url = "https://ws.audioscrobbler.com/2.0/?method=artist.gettoptags" +
-            "&artist=${Uri.encode(name)}" +
-            "&api_key=${Uri.encode(BuildConfig.LASTFM_API_KEY)}" +
-            "&autocorrect=1&format=json"
+        val url = "https://musicbrainz.org/ws/2/artist/?fmt=json&limit=$SEARCH_LIMIT" +
+            "&query=${Uri.encode(musicBrainzQuery(name))}"
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
         val body = Http.client.newCall(request).execute().use { response ->
+            // A 503 is MusicBrainz shedding load. Returning without stamping
+            // [StoredArtist.genresAt] leaves the artist to be asked again.
             if (!response.isSuccessful) return
             response.body.string()
         }
 
-        val tags = runCatching {
-            Json.parseToJsonElement(body).jsonObject["toptags"]
-                ?.jsonObject?.get("tag")?.jsonArray
-                ?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.content }
-        }.getOrNull().orEmpty()
-
-        val genres = tags.asSequence()
-            .mapNotNull { canonical(it) }
-            .distinct()
-            .take(MAX_GENRES_PER_ARTIST)
-            .toList()
-
+        val genres = genresFromMusicBrainz(body, name)
         val entry = known[key(name)] ?: StoredArtist(key = key(name))
         known[key(name)] = entry.copy(genres = genres, genresAt = System.currentTimeMillis())
         dirty = true
     }
+
+    /**
+     * A search for exactly this name: a quoted phrase, with the two characters
+     * that would end the phrase early escaped.
+     *
+     * No field is named, so MusicBrainz looks through each artist's name, sort
+     * name and aliases. An alias is often the only place the name a person sees
+     * on YouTube Music is written down: a K-pop group filed under its Hangul
+     * name, or an act that has since been renamed.
+     *
+     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+     */
+    internal fun musicBrainzQuery(name: String): String =
+        "\"" + name.trim().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+    /**
+     * The genres of the artist called [name] in a MusicBrainz search response.
+     *
+     * Only a result whose name, sort name or alias *is* [name] counts (case and
+     * accents aside): a search always returns somebody, and one artist's genres
+     * filed under another's name is a wrong chart rather than an empty one.
+     * Among several artists sharing the name the first is taken, since
+     * MusicBrainz ranks the one people mean first. Its tags are read most-voted
+     * first and kept only where they are genres.
+     *
+     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+     */
+    internal fun genresFromMusicBrainz(body: String, name: String): List<String> {
+        val artists = runCatching {
+            Json.parseToJsonElement(body).jsonObject["artists"] as? JsonArray
+        }.getOrNull() ?: return emptyList()
+        val match = artists.mapNotNull { it as? JsonObject }.firstOrNull { artist ->
+            val names = listOfNotNull(
+                artist.text("name"),
+                artist.text("sort-name"),
+            ) + (artist["aliases"] as? JsonArray).orEmpty().mapNotNull { alias ->
+                (alias as? JsonObject)?.text("name")
+            }
+            names.any { isExactArtistMatch(it, name) }
+        } ?: return emptyList()
+
+        return (match["tags"] as? JsonArray).orEmpty()
+            .mapNotNull { it as? JsonObject }
+            .sortedByDescending { (it["count"] as? JsonPrimitive)?.intOrNull ?: 0 }
+            .mapNotNull { it.text("name") }
+            .asSequence()
+            .mapNotNull { canonical(it) }
+            .distinct()
+            .take(MAX_GENRES_PER_ARTIST)
+            .toList()
+    }
+
+    /** A string field, or null where it is missing or isn't a string. */
+    private fun JsonObject.text(field: String): String? =
+        (this[field] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     /**
      * A tag as a genre, or null if it isn't one.
@@ -319,7 +372,10 @@ object ArtistFacts {
 
     private const val TAG = "BitChordArtists"
     private const val FILE_NAME = "artist_facts.json"
-    private const val USER_AGENT = "BitChord/${BuildConfig.VERSION_NAME}"
+    /** MusicBrainz asks for an application name, version and a way to reach its author. */
+    private const val USER_AGENT =
+        "Plonker/${BuildConfig.VERSION_NAME} ( https://github.com/a1b2d56/Plonker )"
+    private const val SEARCH_LIMIT = 5
     private const val MAX_NAME_LENGTH = 120
     private const val MAX_GENRES_PER_ARTIST = 2
     private const val MAX_ARTISTS = 4_000

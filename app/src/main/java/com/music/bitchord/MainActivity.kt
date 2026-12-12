@@ -146,6 +146,7 @@ import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.withoutExplicit
 import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.model.UserPlaylist
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.music.bitchord.data.model.durationMillis
@@ -4094,46 +4095,70 @@ private fun BitChordApp(
             visible = showLastfmLogin,
             onDismiss = { showLastfmLogin = false },
         ) {
-            var usernameInput by remember { mutableStateOf("") }
-            var passwordInput by remember { mutableStateOf("") }
+            // Last.fm's web sign-in: a token, the person approves it on
+            // last.fm, and the token is traded for a session. Password sign-in
+            // (auth.getMobileSession) needs Pro on the key's owner since
+            // December 2026; these calls don't. The scope is this alert's own,
+            // so closing the alert stops the waiting.
+            // Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+            val loginScope = rememberCoroutineScope()
+            var lastfmToken by remember { mutableStateOf<String?>(null) }
             var lastfmError by remember { mutableStateOf<String?>(null) }
-            var lastfmLoading by remember { mutableStateOf(false) }
+            var lastfmStarting by remember { mutableStateOf(false) }
+            fun openLastfmPage(token: String) {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(LastFM.getAuthUrl(token))))
+                }.onFailure { lastfmError = it.message ?: context.getString(R.string.login_failed) }
+            }
             LastfmLoginAlert(
                 hazeState = hazeState,
-                usernameInput = usernameInput,
-                onUsernameInputChange = { usernameInput = it },
-                passwordInput = passwordInput,
-                onPasswordInputChange = { passwordInput = it },
+                waiting = lastfmToken != null,
                 error = lastfmError,
-                loading = lastfmLoading,
                 animatedScope = this,
-                onSignIn = {
-                    lastfmLoading = true
+                onSignIn = onSignIn@{
                     lastfmError = null
-                    scope.launch {
-                        try {
+                    lastfmToken?.let { pending ->
+                        openLastfmPage(pending)
+                        return@onSignIn
+                    }
+                    if (lastfmStarting) return@onSignIn
+                    lastfmStarting = true
+                    loginScope.launch {
+                        val token = runCatching {
                             LastFM.initialize(
                                 apiKey = AppSettings.lastfmApiKey.value,
                                 secret = AppSettings.lastfmSecret.value,
                             )
-                            LastFM.getMobileSession(usernameInput.trim(), passwordInput)
-                                .onSuccess { auth ->
-                                    AppSettings.setLastfmSessionKey(auth.session.key)
-                                    AppSettings.setLastfmUsername(auth.session.name)
-                                    AppSettings.setLastfmEnabled(true)
-                                    showLastfmLogin = false
-                                }
-                                .onFailure { e ->
-                                    lastfmError = e.message ?: context.getString(R.string.login_failed)
-                                }
-                        } catch (e: Exception) {
+                            LastFM.getToken().getOrThrow().token
+                        }.getOrElse { e ->
+                            if (e is CancellationException) throw e
                             lastfmError = e.message ?: context.getString(R.string.login_failed)
-                        } finally {
-                            lastfmLoading = false
+                            lastfmStarting = false
+                            return@launch
                         }
+                        lastfmStarting = false
+                        lastfmToken = token
+                        openLastfmPage(token)
+                        LastFM.awaitSession(token)
+                            .onSuccess { auth ->
+                                AppSettings.setLastfmSessionKey(auth.session.key)
+                                AppSettings.setLastfmUsername(auth.session.name)
+                                AppSettings.setLastfmEnabled(true)
+                                showLastfmLogin = false
+                            }
+                            .onFailure { e ->
+                                if (e is CancellationException) throw e
+                                lastfmToken = null
+                                lastfmError =
+                                    if ((e as? LastFM.LastFmException)?.code == LastFM.ERROR_TOKEN_EXPIRED) {
+                                        context.getString(R.string.lastfm_sign_in_expired)
+                                    } else {
+                                        e.message ?: context.getString(R.string.login_failed)
+                                    }
+                            }
                     }
                 },
-                onDismiss = { if (!lastfmLoading) showLastfmLogin = false },
+                onDismiss = { showLastfmLogin = false },
             )
         }
 
