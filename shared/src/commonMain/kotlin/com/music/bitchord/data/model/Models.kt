@@ -460,9 +460,11 @@ data class ShelfItem(
 /**
  * A "Mixed for you" card and its English title, which is what says what kind
  * of mix it is whatever language [item] is shown in — see
- * [com.music.bitchord.data.YtMusicRepository.mixedForYouKeyed].
+ * [com.music.bitchord.data.YtMusicRepository.mixedForYouKeyed]. Null when the
+ * English read had no such card: the card's own title may be in another
+ * language, and sorting that by the English patterns would misfile it.
  */
-data class KeyedMix(val item: ShelfItem, val englishTitle: String)
+data class KeyedMix(val item: ShelfItem, val englishTitle: String?)
 
 /** How a shelf's items are laid out — the web player's `ShelfLayout`, by the same rules. */
 enum class ShelfLayout {

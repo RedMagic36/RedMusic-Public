@@ -10,7 +10,7 @@ import org.junit.Test
 /** Pins how the Radio page sorts YouTube Music's "Mixed for you" cards. */
 class MixGroupingTest {
 
-    private fun mix(id: String, english: String, shown: String = english) = KeyedMix(
+    private fun mix(id: String, english: String?, shown: String = english.orEmpty()) = KeyedMix(
         ShelfItem(title = shown, subtitle = "", thumbnailUrl = null, videoId = null, browseId = id),
         english,
     )
@@ -56,6 +56,23 @@ class MixGroupingTest {
             ),
         )
         assertEquals("Mix D\u00e9tente", sections.moods.single().name)
+    }
+
+    @Test
+    fun aCardWithNoEnglishTitleIsLeftOut() {
+        // A translated mood mix with no English title to tell its kind by
+        // would otherwise pass for one of the listener's own. Adapted from
+        // Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+        val sections = groupMixes(
+            listOf(
+                mix("d", "Discover Mix", shown = "Mix D\u00e9couverte"),
+                mix("c", null, shown = "Mix D\u00e9tente 1"),
+                mix("m", "My Mix 1", shown = "Mon mix 1"),
+            ),
+        )
+        assertEquals(listOf("d"), sections.stations.map { it.browseId })
+        assertEquals(listOf("m"), sections.yours.map { it.browseId })
+        assertTrue(sections.moods.isEmpty())
     }
 
     @Test

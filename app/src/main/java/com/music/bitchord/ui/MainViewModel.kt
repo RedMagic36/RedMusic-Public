@@ -1823,13 +1823,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fetchMixes(identity: String?) {
-        val state: UiState<List<KeyedMix>> = YtMusicRepository.mixedForYouKeyed().fold(
+        val result = YtMusicRepository.mixedForYouKeyed()
+        // A switch while this was in flight has already asked for the new
+        // listener's; this answer is for someone who is no longer here.
+        if (identity != listenerKey()) return
+        // A refresh that fails leaves the list it was refreshing on screen.
+        // The read fails as a whole when its English half does, which beats
+        // a list sorted by translated titles but shouldn't cost the old one.
+        if (result.isFailure && _mixes.value is UiState.Success) return
+        _mixes.value = result.fold(
             onSuccess = { UiState.Success(it) },
             onFailure = { UiState.Error(it.friendly()) },
         )
-        // A switch while this was in flight has already asked for the new
-        // listener's; this answer is for someone who is no longer here.
-        if (identity == listenerKey()) _mixes.value = state
     }
 
     private suspend fun fetchExplore() {

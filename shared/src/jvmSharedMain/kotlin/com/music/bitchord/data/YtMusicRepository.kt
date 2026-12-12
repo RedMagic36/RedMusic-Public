@@ -1246,8 +1246,10 @@ object YtMusicRepository {
      * read twice when the app is in another language: once in that language,
      * to show, and once in English, to sort by — the two matched up by the
      * mix's playlist id, which is the same in both. In English the one request
-     * serves for both. If the English read fails, or a card is missing from
-     * it, that card's own title stands in.
+     * serves for both. If the English read fails the whole read fails, so the
+     * caller keeps the list it had rather than one sorted by translated
+     * titles; a card missing from an English read that worked has no English
+     * title (see [KeyedMix.englishTitle]).
      */
     suspend fun mixedForYouKeyed(): Result<List<KeyedMix>> = call("mixedForYouKeyed") {
         if (Innertube.cookie == null) return@call emptyList()
@@ -1259,23 +1261,19 @@ object YtMusicRepository {
                 null
             } else {
                 async {
-                    try {
-                        InnertubeParser.parseTwoRowItemsDeep(
-                            Innertube.browse("FEmusic_mixed_for_you", language = "en"),
-                        )
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.w(TAG, "mixedForYou in English failed; sorting by shown titles: ${e.message}")
-                        null
-                    }
+                    InnertubeParser.parseTwoRowItemsDeep(
+                        Innertube.browse("FEmusic_mixed_for_you", language = "en"),
+                    )
                 }
             }
             val items = shown.await()
-            val englishTitles = english?.await().orEmpty()
-                .associate { (it.browseId ?: it.title) to it.title }
-            items.map { KeyedMix(it, englishTitles[it.browseId ?: it.title] ?: it.title) }
-                .also { mixes -> Log.d(TAG, "mixedForYou: ${mixes.joinToString { it.englishTitle }}") }
+            val englishTitles = english?.await()
+                ?.associate { (it.browseId ?: it.title) to it.title }
+            items.map { item ->
+                // With the app in English there is no second read: a card's own title is its English one.
+                val english = if (englishTitles == null) item.title else englishTitles[item.browseId ?: item.title]
+                KeyedMix(item, english)
+            }.also { mixes -> Log.d(TAG, "mixedForYou: ${mixes.joinToString { it.englishTitle ?: "(none)" }}") }
         }
     }
 

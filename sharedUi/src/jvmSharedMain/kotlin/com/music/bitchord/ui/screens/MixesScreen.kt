@@ -396,6 +396,10 @@ internal class MixSections(
  *   (see [moodHeading]).
  * - Everything else is the listener's own: the My Mixes, which YouTube titles
  *   by what they sound like ("Modern Punjabi Beats") rather than by number.
+ *
+ * A card with no English title is left out: there is nothing to tell its kind
+ * by, and a translated mood mix would otherwise pass for one of the
+ * listener's own.
  */
 internal fun groupMixes(mixes: List<KeyedMix>): MixSections {
     val unique = mixes.distinctBy { it.item.browseId ?: it.item.title }
@@ -409,7 +413,7 @@ internal fun groupMixes(mixes: List<KeyedMix>): MixSections {
         moods.getOrPut(name.lowercase()) { name to mutableListOf() }.second += order to item
     }
     unique.forEach { mix ->
-        val key = mix.englishTitle.trim()
+        val key = mix.englishTitle?.trim() ?: return@forEach
         val rank = SIGNATURE_MIXES.indexOf(key.lowercase())
         val supermix = MOOD_SUPERMIX.matchEntire(key)
         val numbered = NUMBERED_MIX.matchEntire(key)
@@ -421,7 +425,7 @@ internal fun groupMixes(mixes: List<KeyedMix>): MixSections {
             else -> yours += mix.item
         }
     }
-    val englishByItem = unique.associate { it.item to it.englishTitle.trim() }
+    val englishByItem = unique.mapNotNull { mix -> mix.englishTitle?.let { mix.item to it.trim() } }.toMap()
     return MixSections(
         stations = stations.sortedBy { it.first }.map { it.second },
         yours = yours,
