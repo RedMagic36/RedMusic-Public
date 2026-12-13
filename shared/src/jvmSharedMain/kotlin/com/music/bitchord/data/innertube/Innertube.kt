@@ -359,6 +359,21 @@ object Innertube {
         channelOverride?.authUser ?: session?.authUser ?: "0"
 
     /**
+     * The signed-in account, and the channel acting for it, as a short hash:
+     * a key for remembering things about the account without keeping anything
+     * that names it. Null when signed out.
+     */
+    internal fun accountKey(): String? {
+        val jar = cookie?.takeIf { it.isNotBlank() } ?: return null
+        val session = scope
+        val identity = listOf(sapisidFrom(jar) ?: jar, authUserFor(session), dataSyncIdFor(session).orEmpty())
+            .joinToString("\n")
+        return MessageDigest.getInstance("SHA-256").digest(identity.toByteArray())
+            .take(8)
+            .joinToString("") { "%02x".format(Locale.ROOT, it) }
+    }
+
+    /**
      * The WEB_REMIX version to claim, live if the shell has been read.
      *
      * Worth taking from the shell rather than pinning: the stats pings carry it
