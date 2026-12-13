@@ -30,6 +30,8 @@ import java.util.concurrent.ConcurrentHashMap
  *  - [SimpMusicLyrics] — keyed on the video id, so it can't fetch the wrong edit.
  *  - [Unison] — contributed rather than licensed; thin, and occasionally the
  *    only place a track exists.
+ *  - [NetEase] — word-timed where it has the song, and strongest where
+ *    [KuGou] is.
  *  - [LrcLib], [Musixmatch], [KuGou] — line-synced only, but between them
  *    almost always up, and [KuGou] carries a lot that the others don't.
  *
@@ -285,6 +287,7 @@ object LyricsRepository {
             LyricsSource.PAXSENIX -> PaxSenix.lyrics(title, artist, durationMs, album)
             LyricsSource.PAXSENIX_SPOTIFY -> PaxSenix.spotifyLyrics(title, artist, durationMs)
             LyricsSource.PAXSENIX_MUSIXMATCH -> PaxSenix.musixmatchLyrics(title, artist, durationMs)
+            LyricsSource.NETEASE -> NetEase.lyrics(title, artist, durationMs)
             LyricsSource.KUGOU -> KuGou.lyrics(title, artist, durationMs, album)
             LyricsSource.MEGALOBIZ -> Megalobiz.lyrics(title, artist)
             LyricsSource.GENIUS -> Genius.lyrics(title, artist)
