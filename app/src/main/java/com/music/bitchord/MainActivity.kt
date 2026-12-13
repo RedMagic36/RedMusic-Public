@@ -3143,6 +3143,8 @@ private fun BitChordApp(
                         is AppRoute.SettingsChoice -> stringResource(route.choice.title)
                         AppRoute.EqualizerPresets -> stringResource(R.string.equalizer_preset)
                         AppRoute.EqualizerHeadphones -> stringResource(R.string.equalizer_headphones)
+                        AppRoute.JamesDsp -> stringResource(R.string.jamesdsp_title)
+                        is AppRoute.JamesDspModule -> route.page.title
                         AppRoute.Changelog -> stringResource(R.string.changelog)
                         AppRoute.Flow -> stringResource(R.string.flow)
                         AppRoute.Replay -> stringResource(R.string.replay)

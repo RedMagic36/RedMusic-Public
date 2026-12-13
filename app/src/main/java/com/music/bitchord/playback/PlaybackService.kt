@@ -1044,6 +1044,7 @@ class PlaybackService : MediaLibraryService() {
         applySettings(exoPlayer)
         applySettings(sparePlayer)
         observeSettings()
+        pipeline.observeJamesDsp()
         history.observeScrobbling()
         discord.observe()
         history.watchSleepTimer()

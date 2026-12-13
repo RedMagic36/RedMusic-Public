@@ -200,6 +200,8 @@ fun SettingsScreen(
     onAccountScrobbling: () -> Unit,
     onEqualizer: () -> Unit,
     onSoundFx: () -> Unit = onEqualizer,
+    /** Opens the JamesDSP page, under Playback. */
+    onJamesDsp: () -> Unit = {},
     onOpenReplay: () -> Unit,
     /** Opens [DriveBackupScreen], under Your data. */
     onDriveBackup: () -> Unit,
@@ -541,6 +543,7 @@ fun SettingsScreen(
                 onOpenChoice = onOpenChoice,
                 onEqualizer = onEqualizer,
                 onSoundFx = onSoundFx,
+                onJamesDsp = onJamesDsp,
                 onConfirmFixedVolume = onConfirmFixedVolume,
             )
         }

@@ -1248,6 +1248,13 @@ object AppSettings {
             context,
             likedTitle = context.getString(com.music.bitchord.R.string.auto_liked),
         )
+        // Installs the bundled IRs/DDCs/Liveprog scripts and loads the DSP
+        // preferences. Kept separate from this class because the namespaces
+        // and keys are RootlessJamesDSP's, so its preset archives load
+        // unchanged. Adapted from Auris
+        // (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+        com.music.bitchord.dsp.JamesDspPrefs.init(context)
+        com.music.bitchord.dsp.JamesDspProfiles.init(context)
         readAll()
         watchConnection(context)
         watchPowerSave(context)

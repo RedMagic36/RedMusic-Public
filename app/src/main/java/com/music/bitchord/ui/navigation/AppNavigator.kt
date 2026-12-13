@@ -3,6 +3,7 @@ package com.music.bitchord.ui.navigation
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateListOf
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.ui.screens.JamesDspPage
 import com.music.bitchord.ui.screens.SettingsCategory
 import com.music.bitchord.ui.screens.SettingsChoiceKind
 
@@ -60,6 +61,12 @@ sealed interface AppRoute {
 
     /** The Equalizer's headphone search: AutoEQ corrections by model. */
     data object EqualizerHeadphones : AppRoute
+
+    /** Settings → Playback → JamesDSP: the master switch and a row per module. */
+    data object JamesDsp : AppRoute
+
+    /** One JamesDSP module's page, opened from [JamesDsp]. */
+    data class JamesDspModule(val page: JamesDspPage) : AppRoute
 
     /** Software Update's Changelog: every release on GitHub and its notes. */
     data object Changelog : AppRoute

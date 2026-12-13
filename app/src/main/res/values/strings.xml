@@ -449,6 +449,8 @@
     <string translatable="false" name="sound_effects">Sound FX</string>
     <string translatable="false" name="sound_effects_title">Sound Effects</string>
     <string translatable="false" name="sound_effects_subtitle">Equaliser, 8D audio, reverb, speed &amp; pitch</string>
+    <string translatable="false" name="jamesdsp_title">JamesDSP</string>
+    <string translatable="false" name="jamesdsp_subtitle">Compander, convolver, ViPER DDC, Liveprog and more</string>
     <string translatable="false" name="eight_d_title">8D Audio</string>
     <string translatable="false" name="eight_d_description">Circular stereo rotation around your head</string>
     <string translatable="false" name="eight_d_rotation_speed">Rotation Speed</string>

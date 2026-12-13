@@ -37,6 +37,8 @@ import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.EqualizerScreen
 import com.music.bitchord.ui.screens.FlowPage
 import com.music.bitchord.ui.screens.HistoryScreen
+import com.music.bitchord.ui.screens.JamesDspPageScreen
+import com.music.bitchord.ui.screens.JamesDspScreen
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.ListenTogetherScreen
 import com.music.bitchord.ui.screens.MoodGridPage
@@ -114,7 +116,7 @@ fun handlesRoute(route: AppRoute?): Boolean = when (route) {
     AppRoute.Downloads, AppRoute.WearOs, AppRoute.ListenTogether, AppRoute.Equalizer, AppRoute.SoundFx,
     AppRoute.EqualizerPresets, AppRoute.EqualizerHeadphones, is AppRoute.SettingsChoice, AppRoute.Settings,
     is AppRoute.SettingsSection, AppRoute.Changelog, AppRoute.Flow, AppRoute.DriveBackup,
-    AppRoute.DriveDevices -> true
+    AppRoute.DriveDevices, AppRoute.JamesDsp, is AppRoute.JamesDspModule -> true
     else -> false
 }
 
@@ -343,6 +345,16 @@ fun RoutePage(
                 onApplied = { navigator.pop() },
                 contentPadding = listPadding,
             )
+        } else if (pageRoute == AppRoute.JamesDsp) {
+            JamesDspScreen(
+                contentPadding = listPadding,
+                onOpen = { navigator.push(AppRoute.JamesDspModule(it)) },
+            )
+        } else if (pageRoute is AppRoute.JamesDspModule) {
+            JamesDspPageScreen(
+                page = pageRoute.page,
+                contentPadding = listPadding,
+            )
         } else if (pageRoute == AppRoute.Changelog) {
             ChangelogScreen(contentPadding = listPadding)
         } else if (pageRoute == AppRoute.Flow) {
@@ -381,6 +393,7 @@ fun RoutePage(
                 onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
                 onEqualizer = { navigator.push(AppRoute.Equalizer) },
                 onSoundFx = { navigator.push(AppRoute.SoundFx) },
+                onJamesDsp = { navigator.push(AppRoute.JamesDsp) },
                 onOpenReplay = openReplay,
                 onDriveBackup = { navigator.push(AppRoute.DriveBackup) },
                 onLyricsSources = { showLyricsSources = true },

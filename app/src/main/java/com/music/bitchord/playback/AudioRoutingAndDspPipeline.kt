@@ -25,10 +25,16 @@ import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.EqualizerMode
+import com.music.bitchord.dsp.JamesDspPrefs
+import com.music.bitchord.dsp.JamesDspPresets
+import com.music.bitchord.dsp.JamesDspProfiles
+import com.music.bitchord.dsp.JamesDspSettings
 import com.music.bitchord.playback.EightDAudioProcessor
 import com.music.bitchord.playback.ReverbAudioProcessor
 import com.music.bitchord.playback.audio.DirectAudioProbe
 import com.music.bitchord.playback.audio.DspChain
+import com.music.bitchord.playback.audio.JamesDspNative
+import com.music.bitchord.playback.audio.JamesDspProcessor
 import com.music.bitchord.playback.audio.OutputNegotiator
 import com.music.bitchord.playback.audio.PcmEncoding
 import com.music.bitchord.playback.audio.PrecisionAudioSink
@@ -38,9 +44,12 @@ import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectRoutingSink
 import com.music.bitchord.playback.audio.bluetooth.BluetoothAudioTracker
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -89,6 +98,8 @@ internal class AudioRoutingAndDspPipeline(
         val reverb: ReverbAudioProcessor,
         val equalizer: EqualizerProcessor,
         val filter: TransitionFilterProcessor,
+        /** Runs between [equalizer] and [filter]; see [DspChain]. */
+        val jamesDsp: JamesDspProcessor = JamesDspProcessor(),
     )
 
     private val audioManager by lazy { context.getSystemService(AudioManager::class.java) }
@@ -217,6 +228,7 @@ internal class AudioRoutingAndDspPipeline(
         bluetoothConnectJob?.cancel()
         closeAudioEffectSession()
         bluetoothTracker.stop()
+        JamesDspProfiles.stop()
         audioManager?.unregisterAudioDeviceCallback(outputDeviceCallback)
     }
     /**
@@ -389,7 +401,7 @@ internal class AudioRoutingAndDspPipeline(
             // them for the same reason: it belongs to the listener and
             // the whole session, while the transition filter belongs to
             // one handoff and has to have the last word on it.
-            val dspChain = DspChain(deck.sing, deck.spatial, deck.eightD, deck.reverb, deck.equalizer, deck.filter, loudness)
+            val dspChain = DspChain(deck.sing, deck.spatial, deck.eightD, deck.reverb, deck.equalizer, deck.jamesDsp, deck.filter, loudness)
             val precision = PrecisionAudioSink(
                 delegate = defaultSink,
                 dspChain = dspChain,
@@ -718,6 +730,46 @@ internal class AudioRoutingAndDspPipeline(
             a.reverb.enabled = false
             b.reverb.enabled = false
         }
+    }
+
+    /**
+     * Keeps both decks' JamesDSP engines on the listener's settings, and
+     * switches presets as the output changes when device profiles are on.
+     *
+     * One snapshot per change, and both decks get the same one: the idle
+     * player is the one the next transition starts on, and a crossfade whose
+     * halves had different tone controls would sweep the settings in over the
+     * blend. [JamesDspProcessor] publishes it to the audio thread as an
+     * immutable value, so no lock is taken in the process path. The revision
+     * lets a payload reload (convolver, DDC, Liveprog) reach the engine even
+     * when the scalar settings are unchanged.
+     *
+     * A profile's preset is read off disk on the IO dispatcher; the settings
+     * flow then reaches the engine at its next block, so playback is not
+     * restarted or re-created.
+     *
+     * Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+     */
+    fun observeJamesDsp() {
+        scope.launch {
+            combine(JamesDspPrefs.settings, JamesDspPrefs.revision) { settings, revision -> settings to revision }
+                .distinctUntilChanged()
+                .collect { (settings, revision) -> applyJamesDsp(settings, revision) }
+        }
+        JamesDspProfiles.start(scope) { name ->
+            scope.launch(Dispatchers.IO) {
+                val preset = JamesDspPresets.file(context, name)
+                if (preset.isFile) JamesDspPresets.load(context, preset)
+            }
+        }
+    }
+
+    private fun applyJamesDsp(settings: JamesDspSettings, revision: Long) {
+        // The native library is loaded here, on the service thread, rather
+        // than on the audio thread, where dlopen could underrun the first block.
+        if (settings.enabled) JamesDspNative.warmUp()
+        a.jamesDsp.update(settings, revision)
+        b.jamesDsp.update(settings, revision)
     }
 
     fun applyReverb() {

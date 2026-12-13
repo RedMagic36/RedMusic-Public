@@ -97,6 +97,7 @@ internal fun PlaybackSettingsGroup(
     onOpenChoice: (SettingsChoiceKind) -> Unit,
     onEqualizer: () -> Unit,
     onSoundFx: () -> Unit = onEqualizer,
+    onJamesDsp: () -> Unit = {},
     onConfirmFixedVolume: () -> Unit,
 ) {
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
@@ -420,6 +421,18 @@ internal fun PlaybackSettingsGroup(
                     title = soundEffectsTitle,
                     subtitle = stringResource(R.string.sound_effects_subtitle),
                     onClick = if (openEffects) onSoundFx else onEqualizer,
+                )
+            }
+        }
+        // Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+        val jamesDspTitle = stringResource(R.string.jamesdsp_title)
+        row(jamesDspTitle, "jamesdsp", "dsp", "convolver", "ddc", "liveprog", "compander", "crossfeed", "tube") {
+            BypassedByBitPerfect(bitPerfectReady) {
+                SettingsRow(
+                    icon = SfIcons.GraphicEq,
+                    title = jamesDspTitle,
+                    subtitle = stringResource(R.string.jamesdsp_subtitle),
+                    onClick = onJamesDsp,
                 )
             }
         }

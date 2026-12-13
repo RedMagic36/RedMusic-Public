@@ -2,6 +2,7 @@ package com.music.bitchord.playback.audio
 
 import android.util.Log
 import com.music.bitchord.BuildConfig
+import com.music.bitchord.dsp.JamesDspPrefs
 import com.music.bitchord.playback.EightDAudioProcessor
 import com.music.bitchord.playback.EqualizerProcessor
 import com.music.bitchord.playback.LoudnessProcessor
@@ -14,10 +15,16 @@ import com.music.bitchord.playback.VocalCutProcessor
  * Composite DSP chain executing BitChord's custom audio processors in their canonical sequence:
  *
  * AudioBlock(Float32) -> VocalCutProcessor -> SpatialAudioProcessor -> EqualizerProcessor
- *   -> TransitionFilterProcessor -> LoudnessProcessor -> AudioBlock(Float32)
+ *   -> JamesDspProcessor -> TransitionFilterProcessor -> LoudnessProcessor -> AudioBlock(Float32)
  *
  * Sing's vocal cut runs first: it removes the center the other stages would
  * otherwise widen, equalise and level along with everything else.
+ *
+ * JamesDSP runs after the equaliser and before the per-track transition and
+ * loudness stages. It is a tone/space stage here, not a second output chain:
+ * its own limiter protects the boosts it applies, then LoudnessProcessor has
+ * the last word on level. It is bypassed entirely when switched off.
+ * Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
  *
  * Operates purely on in-place Float32 audio blocks without intermediate fixed-point quantization,
  * preserving full dynamic range and headroom.
@@ -43,6 +50,7 @@ class DspChain(
     val eightD: EightDAudioProcessor = EightDAudioProcessor(),
     val reverb: ReverbAudioProcessor = ReverbAudioProcessor(),
     val equalizer: EqualizerProcessor = EqualizerProcessor(),
+    val jamesDsp: JamesDspProcessor = JamesDspProcessor(),
     val transition: TransitionFilterProcessor = TransitionFilterProcessor(),
     val loudness: LoudnessProcessor = LoudnessProcessor(),
 ) : FloatAudioProcessor {
@@ -52,11 +60,15 @@ class DspChain(
 
     override fun configure(sampleRate: Int, channelCount: Int) {
         this.currentSampleRate = sampleRate
+        // The convolver is resampled to the stream's rate, so the payload has
+        // to be reloaded when the sink starts a different format.
+        JamesDspPrefs.setSampleRate(sampleRate)
         sing.configure(sampleRate, channelCount)
         spatial.configure(sampleRate, channelCount)
         eightD.configure(sampleRate, channelCount)
         reverb.configure(sampleRate, channelCount)
         equalizer.configure(sampleRate, channelCount)
+        jamesDsp.configure(sampleRate, channelCount)
         transition.configure(sampleRate, channelCount)
         loudness.configure(sampleRate, channelCount)
     }
@@ -96,6 +108,7 @@ class DspChain(
         eightD.process(block)
         reverb.process(block)
         equalizer.process(block)
+        jamesDsp.process(block)
         transition.process(block)
         // The equaliser leaves its overs in place for the stages after it to
         // see; the loudness stage's limiter is what catches whatever survives.
@@ -110,6 +123,7 @@ class DspChain(
         eightD.flush()
         reverb.flush()
         equalizer.flush()
+        jamesDsp.flush()
         transition.flush()
         loudness.flush()
     }
@@ -121,6 +135,7 @@ class DspChain(
         eightD.reset()
         reverb.reset()
         equalizer.reset()
+        jamesDsp.reset()
         transition.reset()
         loudness.reset()
     }
