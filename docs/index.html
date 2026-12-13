@@ -4,61 +4,506 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-site-verification" content="TCSpjtWiLygEA_i2L0enkkb6Df3VXWzhhELKgmydEyI">
-  <title>Plonker: a YouTube Music client for Android</title>
-  <meta name="description" content="Plonker is a free, open-source YouTube Music client for Android, with Android TV and Wear OS companions.">
+  <title>Plonker: Open-Source YouTube Music Player for Android</title>
+  <meta name="description" content="Plonker is a free, open-source YouTube Music player for Android with word-synced translated lyrics, Listen Together, Replay, 7-band equaliser, Shazam recognition, and optional Google Drive backup.">
+  <meta name="theme-color" content="#0e121e">
+  <meta property="og:title" content="Plonker: Open-Source YouTube Music Player for Android">
+  <meta property="og:description" content="Ad-free Android player with word-synced, translated lyrics, Flow mood radio, Jellyfin and Navidrome, a 7-band EQ, 8D audio and Shazam song recognition.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://a1b2d56.github.io/Plonker/">
+  <meta property="og:image" content="https://a1b2d56.github.io/Plonker/images/og-preview.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://a1b2d56.github.io/Plonker/">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@100,400;100,500;125,300&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="site">
-    <div class="wrap">
-      <a class="brand" href="./"><img class="icon" src="icon.svg" alt="" width="32" height="32">Plonker</a>
-      <nav>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <a class="brand" href="./" aria-label="Plonker home">
+        <img class="brand__icon" src="icon.svg" alt="" width="28" height="28">
+        <span>Plonker</span>
+      </a>
+      <input class="nav-search" id="mn-search" type="search" placeholder="Filter features (e.g. lyrics, eq, shazam, drive, party)" aria-label="Filter Plonker capabilities">
+      <nav class="site-nav" aria-label="Primary">
         <a href="./" aria-current="page">Home</a>
         <a href="privacy.html">Privacy</a>
         <a href="terms.html">Terms</a>
       </nav>
+      <a class="nav-action" href="https://github.com/a1b2d56/Plonker/releases/latest">Releases</a>
     </div>
   </header>
 
-  <main class="wrap">
-    <section class="hero">
-      <img class="icon" src="icon.svg" alt="Plonker icon" width="96" height="96">
-      <h1>Plonker</h1>
-      <p class="lede">A free, open-source YouTube Music client for Android, with Android TV and Wear OS companions.</p>
-      <p>
-        <a class="button" href="https://github.com/a1b2d56/Plonker/releases/latest">Download the latest release</a>
-        <a class="button secondary" href="https://github.com/a1b2d56/Plonker">Source code</a>
-      </p>
+  <main id="main">
+    <section class="hero settle" aria-labelledby="hero-title">
+      <div class="container hero__grid">
+        <div class="hero__copy">
+          <h1 id="hero-title">YouTube Music, ad-free and synced.</h1>
+          <p class="lead">Open-source Android music player with translated word-synced lyrics, Replay, and 7-band EQ.</p>
+          <div class="hero__facts">
+            <span>Zero ads, GNU GPL v3</span>
+            <span>YouTube Music, Jellyfin, Navidrome</span>
+          </div>
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="https://github.com/a1b2d56/Plonker/releases/latest">Download APK</a>
+            <a class="btn btn--secondary" href="https://github.com/a1b2d56/Plonker">Source code</a>
+          </div>
+        </div>
+
+        <div class="phone-deck" aria-label="Plonker phone preview stack">
+          <div class="phone-deck__stage" id="mn-deck">
+            <button class="deck-card" type="button" data-pos="left" data-index="0" data-label="01 of 03: Listen Now &amp; Replay ’26" aria-label="Show Home screen">
+              <img class="real-shot" src="images/screens/home.jpg" width="1080" height="2400" alt="Plonker Home Listen Now screen with Replay 26 pill, Top Picks, and Recents">
+            </button>
+            <button class="deck-card" type="button" data-pos="center" data-index="1" data-label="02 of 03: Now Playing, animated canvas" aria-label="Show Now Playing screen">
+              <img class="real-shot" src="images/screens/player.jpg" width="1080" height="2400" alt="Plonker full-screen player on Flying Cat with Best Part skip chip and lyric preview" fetchpriority="high">
+            </button>
+            <button class="deck-card" type="button" data-pos="right" data-index="2" data-label="03 of 03: Translated word-synced lyrics" aria-label="Show Translated Lyrics screen">
+              <img class="real-shot" src="images/screens/lyrics-translated.jpg" width="1080" height="2400" alt="Plonker word-synced Japanese lyrics paired line by line with English translation">
+            </button>
+          </div>
+          <div class="phone-deck__bar">
+            <button class="seg-btn" type="button" id="mn-deck-prev" aria-label="Previous preview screen">Previous</button>
+            <span class="phone-deck__label" id="mn-deck-label">02 of 03: Now Playing, animated canvas</span>
+            <button class="seg-btn" type="button" id="mn-deck-next" aria-label="Next preview screen">Next</button>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <h2>What it does</h2>
-    <ul>
-      <li>Search, browse and stream YouTube Music. Sign in to bring your library, playlists and likes.</li>
-      <li>A full-screen player with animated artwork, synced lyrics, and lyric translation into your language.</li>
-      <li>Offline downloads, a sleep timer, and SponsorBlock to skip the non-music parts of videos.</li>
-      <li>Listen Together: share a six-character code, and up to five devices play the same music in sync.</li>
-      <li>Replay, your own listening stats.</li>
-      <li>Scrobbling to Last.fm, Libre.fm and ListenBrainz, and your current song as your Discord status, if you turn them on.</li>
-      <li>Your Spotify and TIDAL playlists, played in Plonker, if you sign in to those services.</li>
-      <li>Optional Google Drive backup of your settings and listening.</li>
-    </ul>
+    <section class="section" aria-labelledby="grid-title">
+      <div class="container">
+        <div class="section-bar">
+          <h2 id="grid-title">YouTube Music without skits, silos, or static lyrics</h2>
+          <span class="section-status" id="mn-search-status" aria-live="polite">6 capabilities shown</span>
+        </div>
 
-    <section class="card" id="google-drive">
-      <h2>Google Drive backup</h2>
-      <p>Backup is optional and stays off until you connect it in <em>Settings → Your data → Google Drive backup</em>. Plonker asks Google only for its own hidden app folder in your Drive. It can't see, open or change any of your other files.</p>
-      <p>That folder holds each backed-up device's settings and listening history, so you can restore Plonker on a new phone and see all your devices' listening together in Replay. Backups go straight from your phone to your Drive, and nobody else can read them, including the people who make Plonker. The <a href="privacy.html#google-drive">privacy policy</a> has the details.</p>
+        <div class="bento" id="mn-bento">
+          <article class="bento-tile well bento-tile--2x1" data-search="before after sponsorblock skips lyrics netease lrclib kugou musixmatch spotify tidal jellyfin navidrome flow flac youtube music comparison">
+            <h3>Without video clutter or siloed libraries</h3>
+            <div class="bento-tile__rows">
+              <div class="bento-tile__row">
+                <span class="bento-tile__k">Non-music breaks</span>
+                <span class="bento-tile__v">SponsorBlock skips intros and spoken outros</span>
+              </div>
+              <div class="bento-tile__row">
+                <span class="bento-tile__k">One library</span>
+                <span class="bento-tile__v">YouTube Music, Jellyfin and Navidrome, plus your Spotify and TIDAL playlists</span>
+              </div>
+              <div class="bento-tile__row">
+                <span class="bento-tile__k">Word-synced lyrics</span>
+                <span class="bento-tile__v">NetEase, LRCLIB, romanization, and AI translation</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento-tile well well--raised bento-tile--2x1" data-search="equalizer eq autoeq bit-perfect dac usb crossfade 8d spatial reverb tilt contour sound fx audio pipeline">
+            <h3>7-Band Equaliser, AutoEQ, and 8D Audio</h3>
+            <div class="bento-tile__rows">
+              <div class="bento-tile__row">
+                <span class="bento-tile__k">Headphone curves</span>
+                <span class="bento-tile__v">AutoEQ curves paired with manual 7-band sliders</span>
+              </div>
+              <div class="bento-tile__row">
+                <span class="bento-tile__k">Sound FX</span>
+                <span class="bento-tile__v">8D spatial stereo rotation, depth, and room reverb</span>
+              </div>
+              <div class="bento-tile__row">
+                <span class="bento-tile__k">Output pipeline</span>
+                <span class="bento-tile__v">Bit-perfect USB DAC output, 32-bit float DSP, crossfade</span>
+              </div>
+            </div>
+            <a class="bento-tile__link" href="#inside">Inspect sound screens</a>
+          </article>
+
+          <article class="bento-tile well" data-search="listen together party code room five devices sync">
+            <h3>Five-phone Listen Together</h3>
+            <p class="bento-tile__body">Share a six-character code and up to five phones play the same song in sync.</p>
+            <a class="bento-tile__link" href="terms.html#use">Read party rules</a>
+          </article>
+
+          <article class="bento-tile well" data-search="offline downloads music folder storage local library shazam recognition headphones song finder">
+            <h3>Offline folder &amp; Shazam</h3>
+            <p class="bento-tile__body">Save songs, FLAC included, to your Music folder, and name what’s playing through the mic or your headphones.</p>
+            <a class="bento-tile__link" href="privacy.html#device">See storage details</a>
+          </article>
+
+          <article class="bento-tile well" data-search="replay 26 stats scrobble lastfm librefm listenbrainz discord musicbrainz">
+            <h3>Replay ’26 &amp; scrobblers</h3>
+            <p class="bento-tile__body">On-device yearly stats plus Last.fm, Libre.fm, ListenBrainz, and Discord.</p>
+            <a class="bento-tile__link" href="privacy.html#services">Connected services</a>
+          </article>
+
+          <article class="bento-tile well" data-search="sleep timer fork bitchord gpl source license deepl openai gemini">
+            <h3>BitChord fork under GPL v3</h3>
+            <p class="bento-tile__body">A Kotlin and Jetpack Compose app, with every line on GitHub.</p>
+            <a class="bento-tile__link" href="https://github.com/kushagrasinghx/BitChord">BitChord on GitHub</a>
+          </article>
+        </div>
+      </div>
     </section>
 
-    <h2>About</h2>
-    <p>Plonker is a fork of <a href="https://github.com/kushagrasinghx/BitChord">BitChord</a> by Kushagra Singh and its contributors, and is free software under the <a href="https://github.com/a1b2d56/Plonker/blob/main/LICENSE">GNU General Public License v3</a>. Questions and bug reports go to <a href="https://github.com/a1b2d56/Plonker/issues">GitHub issues</a>.</p>
-    <p class="meta">Plonker is not affiliated with, endorsed by, or connected to YouTube or Google.</p>
+    <section class="section--band" id="inside" aria-labelledby="inside-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="inside-title">Inside Plonker, screen by screen</h2>
+          <p class="lead">Pick a numbered screen to inspect how playback, lyrics, stats, and tuning work on Android.</p>
+        </div>
+
+        <div class="lineup-tabs" role="tablist" aria-label="Key phone screens">
+          <button class="seg-btn" type="button" role="tab" aria-selected="true" data-lineup-idx="0">01 Now Playing</button>
+          <button class="seg-btn" type="button" role="tab" aria-selected="false" data-lineup-idx="1" tabindex="-1">02 Translated Lyrics</button>
+          <button class="seg-btn" type="button" role="tab" aria-selected="false" data-lineup-idx="2" tabindex="-1">03 Replay ’26</button>
+          <button class="seg-btn" type="button" role="tab" aria-selected="false" data-lineup-idx="3" tabindex="-1">04 7-Band EQ</button>
+          <button class="seg-btn" type="button" role="tab" aria-selected="false" data-lineup-idx="4" tabindex="-1">05 8D Sound FX</button>
+        </div>
+
+        <div class="lineup-grid">
+          <div class="lineup-shot" data-active="true" data-lineup-card="0" data-title="01 · Full-screen Now Playing" data-desc="Animated canvas backgrounds adapt to artwork beside the Best Part skip chip, live lyric line preview, volume bar, and direct pipeline output selector.">
+            <button class="lineup-shot__btn" type="button" aria-label="Focus 01 Now Playing">
+              <img class="real-shot" src="images/screens/player.jpg" width="1080" height="2400" alt="Plonker Now Playing screen" loading="lazy" decoding="async">
+            </button>
+            <span class="lineup-shot__cap">01 · Now Playing</span>
+          </div>
+
+          <div class="lineup-shot" data-active="false" data-lineup-card="1" data-title="02 · Translated Synced Lyrics" data-desc="Syllable and line-level lyric timing paired live with Google Translate or your own DeepL, OpenAI, Anthropic, or Gemini API key, plus inline romanization.">
+            <button class="lineup-shot__btn" type="button" aria-label="Focus 02 Translated Lyrics">
+              <img class="real-shot" src="images/screens/lyrics-translated.jpg" width="1080" height="2400" alt="Plonker Translated Synced Lyrics screen" loading="lazy" decoding="async">
+            </button>
+            <span class="lineup-shot__cap">02 · Translated Lyrics</span>
+          </div>
+
+          <div class="lineup-shot" data-active="false" data-lineup-card="2" data-title="03 · Replay ’26 Listening Stats" data-desc="Yearly recap and monthly play breakdowns computed entirely from your local on-device listening history, with opt-out MusicBrainz genre matching.">
+            <button class="lineup-shot__btn" type="button" aria-label="Focus 03 Replay 26">
+              <img class="real-shot" src="images/screens/replay.jpg" width="1080" height="2400" alt="Plonker Replay 26 summary card screen" loading="lazy" decoding="async">
+            </button>
+            <span class="lineup-shot__cap">03 · Replay ’26</span>
+          </div>
+
+          <div class="lineup-shot" data-active="false" data-lineup-card="3" data-title="04 · 7-Band Equaliser &amp; AutoEQ" data-desc="Switch between dynamic and manual curves, load AutoEQ correction targets for your headphone model, or tune individual frequency bands inside Plonker.">
+            <button class="lineup-shot__btn" type="button" aria-label="Focus 04 7-Band EQ">
+              <img class="real-shot" src="images/screens/equaliser.jpg" width="1080" height="2400" alt="Plonker Sound Effects 7-band equaliser screen" loading="lazy" decoding="async">
+            </button>
+            <span class="lineup-shot__cap">04 · 7-Band EQ</span>
+          </div>
+
+          <div class="lineup-shot" data-active="false" data-lineup-card="4" data-title="05 · 8D Circular Sound FX" data-desc="Dial stereo spatial rotation speed, depth, and room reverb with Chill, Balanced, or Extreme presets without leaving playback.">
+            <button class="lineup-shot__btn" type="button" aria-label="Focus 05 8D Sound FX">
+              <img class="real-shot" src="images/screens/spatial-fx.jpg" width="1080" height="2400" alt="Plonker 8D Audio Sound FX circular radar screen" loading="lazy" decoding="async">
+            </button>
+            <span class="lineup-shot__cap">05 · 8D Sound FX</span>
+          </div>
+        </div>
+
+        <div class="lineup-detail">
+          <span class="lineup-detail__title" id="mn-lineup-title">01 · Full-screen Now Playing</span>
+          <p class="bento-tile__body" id="mn-lineup-desc">Animated canvas backgrounds adapt to artwork beside the Best Part skip chip, live lyric line preview, volume bar, and direct pipeline output selector.</p>
+          <button class="seg-btn" type="button" id="mn-inside-zoom">Inspect full screen</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--m" id="showcase" aria-labelledby="wall-title">
+      <div class="container">
+        <div class="wall-head">
+          <div class="section-head">
+            <h2 id="wall-title">Every screen from the phone app</h2>
+            <p class="lead">Four more unedited captures below, or open all nine side by side in the fullscreen viewer.</p>
+          </div>
+          <button class="seg-btn" type="button" id="mn-open-gallery">Browse all 9 screens</button>
+        </div>
+
+        <div class="wall-grid" id="mn-wall">
+          <div class="wall-item">
+            <div class="wall-item__thumb"><img class="real-shot" src="images/screens/home.jpg" width="1080" height="2400" alt="Listen Now Home screen" loading="lazy" decoding="async"></div>
+            <button class="wall-item__btn" type="button" data-zoom="0" data-caption="01 Home: Listen Now feed, Replay ’26 pill, Top Picks, and Recents">01 Home</button>
+          </div>
+          <div class="wall-item">
+            <div class="wall-item__thumb"><img class="real-shot" src="images/screens/lyrics-romanized.jpg" width="1080" height="2400" alt="Romanized Lyrics screen" loading="lazy" decoding="async"></div>
+            <button class="wall-item__btn" type="button" data-zoom="3" data-caption="04 Romanized Lyrics: Inline Latin pronunciation highlighting syllable timing">04 Romanized</button>
+          </div>
+          <div class="wall-item">
+            <div class="wall-item__thumb"><img class="real-shot" src="images/screens/library.jpg" width="1080" height="2400" alt="Library screen with experience pass" loading="lazy" decoding="async"></div>
+            <button class="wall-item__btn" type="button" data-zoom="7" data-caption="08 Library: Listening experience card, On Device audio, Playlists, and Artists">08 Library</button>
+          </div>
+          <div class="wall-item">
+            <div class="wall-item__thumb"><img class="real-shot" src="images/screens/listen-together.jpg" width="1080" height="2400" alt="Listen Together party start screen" loading="lazy" decoding="async"></div>
+            <button class="wall-item__btn" type="button" data-zoom="8" data-caption="09 Listen Together: Host or join synced queues with a six-character code or custom server">09 Listen Together</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--l" id="google-drive" aria-labelledby="drive-heading">
+      <div class="container close-grid">
+        <div class="close-copy">
+          <h2 id="drive-heading">Optional Google Drive backup</h2>
+          <p>Backup stays off until you connect it in <em>Settings, Your data, Google Drive backup</em>. It lets you restore Plonker on a new phone and see all your devices’ listening together in Replay. Plonker requests only its hidden <code>drive.appdata</code> folder and cannot view or modify your other Drive files.</p>
+          <p>Backups go straight from your phone to your Drive over an encrypted connection. They hold each device’s settings and month-by-month listening history, never passwords, sign-in tokens or API keys, and nobody else can read them, including the people who make Plonker. Read the details in the <a href="privacy.html#google-drive">privacy policy</a>, the <a href="https://github.com/a1b2d56/Plonker/blob/main/LICENSE">GNU GPL v3</a> licence, or report issues on <a href="https://github.com/a1b2d56/Plonker/issues">GitHub issues</a>. Plonker is not affiliated with YouTube, Google or any other service it works with.</p>
+
+          <div class="apk-box" aria-label="Android APK build selector">
+            <div class="apk-box__head">
+              <span class="apk-box__tag" id="mn-rel-tag">Latest release</span>
+              <span class="mn-row__label" id="mn-rel-note">Pick arm64-v8a for most modern Android phones</span>
+            </div>
+            <div class="apk-tabs" role="tablist" aria-label="Choose Android APK architecture">
+              <button class="seg-btn" type="button" role="tab" aria-selected="true" data-abi="arm64-v8a">arm64-v8a</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-abi="universal">Universal</button>
+              <button class="seg-btn" type="button" role="tab" aria-selected="false" tabindex="-1" data-abi="armeabi-v7a">armeabi-v7a</button>
+            </div>
+          </div>
+
+          <div class="close-actions">
+            <a class="btn btn--secondary" id="mn-dl-direct" href="https://github.com/a1b2d56/Plonker/releases/latest">Download arm64-v8a APK</a>
+            <a class="btn btn--secondary" href="https://github.com/a1b2d56/Plonker/releases/latest">Download the latest release</a>
+          </div>
+        </div>
+
+        <aside class="close-well well well--raised" aria-label="Hidden app folder scope">
+          <h3>Hidden app-folder summary</h3>
+          <p class="bento-tile__body">Off until you connect it, so nothing goes to Drive unless you choose to.</p>
+          <div class="mn-rows">
+            <div class="mn-row"><span class="mn-row__label">Drive permission scope</span><span class="mn-row__val">drive.appdata (hidden folder)</span></div>
+            <div class="mn-row"><span class="mn-row__label">Stored per device</span><span class="mn-row__val">Settings and monthly listening</span></div>
+            <div class="mn-row"><span class="mn-row__label">Never included</span><span class="mn-row__val">Passwords, sign-in tokens, API keys</span></div>
+            <div class="mn-row"><span class="mn-row__label">Upstream lineage</span><span class="mn-row__val">BitChord fork under GPL v3</span></div>
+          </div>
+        </aside>
+      </div>
+    </section>
   </main>
 
-  <footer class="site">
-    <div class="wrap">
-      <a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of service</a> · <a href="https://github.com/a1b2d56/Plonker">GitHub</a>
+  <dialog class="lightbox" id="mn-lightbox" aria-labelledby="mn-lb-title">
+    <div class="lightbox__head">
+      <span class="lightbox__title" id="mn-lb-title">01 Home</span>
+      <button class="seg-btn" type="button" id="mn-lb-close" aria-label="Close screenshot viewer">Close</button>
+    </div>
+    <div class="lightbox__stage">
+      <img class="real-shot" id="mn-lb-img" src="images/screens/home.jpg" width="1080" height="2400" alt="Plonker full size phone screenshot" loading="lazy">
+    </div>
+    <p class="lightbox__caption" id="mn-lb-cap"></p>
+    <div class="lightbox__nav">
+      <button class="seg-btn" type="button" id="mn-lb-prev">Previous</button>
+      <button class="seg-btn" type="button" id="mn-lb-next">Next</button>
+    </div>
+  </dialog>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__letter">
+        Built in the open under GNU GPL v3 by <a href="https://github.com/a1b2d56">a1b2d56</a> and contributors, forked from <a href="https://github.com/kushagrasinghx/BitChord">BitChord</a> by Kushagra Singh.
+        <span class="site-footer__sign">Plonker maintainers</span>
+      </div>
+      <div class="site-footer__bar">
+        <nav class="site-footer__links" aria-label="Footer">
+          <a href="./">Home</a>
+          <a href="privacy.html">Privacy policy</a>
+          <a href="terms.html">Terms of service</a>
+          <a href="https://github.com/a1b2d56/Plonker">GitHub</a>
+        </nav>
+        <p class="site-footer__credits" data-credits>Screenshots captured directly on Android from Plonker v1.2 (phone).</p>
+      </div>
     </div>
   </footer>
+
+  <script>
+    (function () {
+      /* Hero Fanned 3-Phone Deck */
+      const deckCards = Array.from(document.querySelectorAll('#mn-deck .deck-card'));
+      const deckLabel = document.getElementById('mn-deck-label');
+      const deckPrev = document.getElementById('mn-deck-prev');
+      const deckNext = document.getElementById('mn-deck-next');
+      let frontIdx = 1;
+      function updateDeck(idx) {
+        frontIdx = (idx + 3) % 3;
+        const left = (frontIdx + 2) % 3;
+        const right = (frontIdx + 1) % 3;
+        deckCards.forEach(function (c, i) {
+          c.dataset.pos = i === frontIdx ? 'center' : (i === left ? 'left' : 'right');
+        });
+        if (deckLabel) deckLabel.textContent = deckCards[frontIdx].dataset.label || '';
+      }
+      deckCards.forEach(function (c, i) { c.addEventListener('click', function () { updateDeck(i); }); });
+      if (deckPrev) deckPrev.addEventListener('click', function () { updateDeck(frontIdx - 1); });
+      if (deckNext) deckNext.addEventListener('click', function () { updateDeck(frontIdx + 1); });
+
+      /* Search filter across Bento tiles */
+      const search = document.getElementById('mn-search');
+      const tiles = Array.from(document.querySelectorAll('#mn-bento > *'));
+      const status = document.getElementById('mn-search-status');
+      if (search && tiles.length) {
+        search.addEventListener('input', function () {
+          const q = search.value.trim().toLowerCase();
+          let matched = 0;
+          tiles.forEach(function (tile) {
+            const hit = !q || (tile.dataset.search || '').includes(q) || tile.textContent.toLowerCase().includes(q);
+            tile.classList.toggle('is-dimmed', !hit);
+            if (hit) matched += 1;
+          });
+          if (status) status.textContent = q ? (matched + ' of ' + tiles.length + ' match “' + q + '”') : (tiles.length + ' capabilities shown');
+        });
+      }
+
+      /* Five-screen lineup */
+      const lTabs = Array.from(document.querySelectorAll('[data-lineup-idx]'));
+      const lCards = Array.from(document.querySelectorAll('[data-lineup-card]'));
+      const lTitle = document.getElementById('mn-lineup-title');
+      const lDesc = document.getElementById('mn-lineup-desc');
+      let activeLineup = 0;
+      const lineupToGalleryIdx = [1, 2, 4, 5, 6];
+      function selectLineup(idx, focusTab) {
+        activeLineup = idx;
+        lTabs.forEach(function (t, i) {
+          const on = i === idx;
+          t.setAttribute('aria-selected', String(on));
+          t.setAttribute('tabindex', on ? '0' : '-1');
+          if (on && focusTab) t.focus({ preventScroll: true });
+        });
+        lCards.forEach(function (card, i) {
+          card.dataset.active = String(i === idx);
+          if (i === idx) {
+            if (lTitle) lTitle.textContent = card.dataset.title || '';
+            if (lDesc) lDesc.textContent = card.dataset.desc || '';
+          }
+        });
+      }
+      lTabs.forEach(function (t, i) {
+        t.addEventListener('click', function () { selectLineup(i, false); });
+        t.addEventListener('keydown', function (e) {
+          if (e.key === 'ArrowRight') { e.preventDefault(); selectLineup((i + 1) % lTabs.length, true); }
+          else if (e.key === 'ArrowLeft') { e.preventDefault(); selectLineup((i - 1 + lTabs.length) % lTabs.length, true); }
+        });
+      });
+      lCards.forEach(function (card, i) {
+        const b = card.querySelector('.lineup-shot__btn');
+        if (b) b.addEventListener('click', function () { selectLineup(i, false); });
+      });
+
+      /* Lightbox across all nine screens */
+      const ALL_SHOTS = [
+        { src: 'images/screens/home.jpg', title: '01 Home', caption: '01 Home: Listen Now feed, Replay ’26 pill, Top Picks, and Recents', alt: 'Listen Now Home screen' },
+        { src: 'images/screens/player.jpg', title: '02 Now Playing', caption: '02 Now Playing: Animated artwork canvas, Best Part skip button, and synced lyric preview', alt: 'Now Playing screen' },
+        { src: 'images/screens/lyrics-translated.jpg', title: '03 Translated Lyrics', caption: '03 Translated Lyrics: Word-by-word timing paired with English translation below each line', alt: 'Translated Synced Lyrics screen' },
+        { src: 'images/screens/lyrics-romanized.jpg', title: '04 Romanized Lyrics', caption: '04 Romanized Lyrics: Inline Latin pronunciation highlighting syllable timing', alt: 'Romanized Lyrics screen' },
+        { src: 'images/screens/replay.jpg', title: '05 Replay ’26', caption: '05 Replay ’26: Annual listening summary built from your private on-device database', alt: 'Replay 26 recap card screen' },
+        { src: 'images/screens/equaliser.jpg', title: '06 Equaliser', caption: '06 Equaliser: AutoEQ headphone curves, presets, and 7-band gain controls', alt: 'Equaliser and AutoEQ screen' },
+        { src: 'images/screens/spatial-fx.jpg', title: '07 8D Spatial', caption: '07 8D Sound FX: Spatial rotation speed, stereo depth, and room reverb presets', alt: '8D Audio Sound FX screen' },
+        { src: 'images/screens/library.jpg', title: '08 Library', caption: '08 Library: Listening experience card, On Device audio, Playlists, and Artists', alt: 'Library screen with experience pass' },
+        { src: 'images/screens/listen-together.jpg', title: '09 Listen Together', caption: '09 Listen Together: Host or join synced queues with a six-character code or custom server', alt: 'Listen Together party start screen' }
+      ];
+      const lb = document.getElementById('mn-lightbox');
+      const lbImg = document.getElementById('mn-lb-img');
+      const lbTitle = document.getElementById('mn-lb-title');
+      const lbCap = document.getElementById('mn-lb-cap');
+      const lbPrev = document.getElementById('mn-lb-prev');
+      const lbNext = document.getElementById('mn-lb-next');
+      const lbClose = document.getElementById('mn-lb-close');
+      const zoomBtns = Array.from(document.querySelectorAll('[data-zoom]'));
+      const insideZoom = document.getElementById('mn-inside-zoom');
+      const openGallery = document.getElementById('mn-open-gallery');
+      let curZoom = 0;
+      function showZoom(idx) {
+        curZoom = (idx + ALL_SHOTS.length) % ALL_SHOTS.length;
+        const shot = ALL_SHOTS[curZoom];
+        if (lbImg) { lbImg.src = shot.src; lbImg.alt = shot.alt; }
+        if (lbTitle) lbTitle.textContent = shot.title;
+        if (lbCap) lbCap.textContent = shot.caption;
+      }
+      function openModalAt(idx) {
+        showZoom(idx);
+        if (lb && typeof lb.showModal === 'function') lb.showModal();
+      }
+      zoomBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          openModalAt(Number(btn.dataset.zoom || 0));
+        });
+      });
+      if (insideZoom) insideZoom.addEventListener('click', function () { openModalAt(lineupToGalleryIdx[activeLineup] || 1); });
+      if (openGallery) openGallery.addEventListener('click', function () { openModalAt(0); });
+      if (lbPrev) lbPrev.addEventListener('click', function () { showZoom(curZoom - 1); });
+      if (lbNext) lbNext.addEventListener('click', function () { showZoom(curZoom + 1); });
+      if (lbClose && lb) lbClose.addEventListener('click', function () { lb.close(); });
+      if (lb) {
+        lb.addEventListener('click', function (e) { if (e.target === lb) lb.close(); });
+        lb.addEventListener('keydown', function (e) {
+          if (e.key === 'ArrowLeft') { e.preventDefault(); showZoom(curZoom - 1); }
+          else if (e.key === 'ArrowRight') { e.preventDefault(); showZoom(curZoom + 1); }
+        });
+      }
+
+      /* Live GitHub release and per-ABI APK picker. Until the latest release
+         answers, or if GitHub can't be reached, every choice opens the
+         release page. Asset names follow the in-app updater:
+         Plonker-<version>.apk is the universal build and
+         Plonker-<version>_<abi>.apk a split. "PlonkerTV-..." never matches. */
+      const relTag = document.getElementById('mn-rel-tag');
+      const relNote = document.getElementById('mn-rel-note');
+      const dlDirect = document.getElementById('mn-dl-direct');
+      const abiTabs = Array.from(document.querySelectorAll('.apk-tabs [data-abi]'));
+      const LATEST_PAGE = 'https://github.com/a1b2d56/Plonker/releases/latest';
+      const ABI_NAMES = { 'arm64-v8a': 'arm64-v8a', 'universal': 'Universal', 'armeabi-v7a': 'armeabi-v7a' };
+      const ABI_NOTES = {
+        'arm64-v8a': 'Pick arm64-v8a for most modern Android phones',
+        'universal': 'Works on every Android CPU, but is the biggest download',
+        'armeabi-v7a': 'For older 32-bit phones'
+      };
+      const releaseState = { tag: null, assets: {} };
+      let selectedAbi = 'arm64-v8a';
+      function syncApkUi(focusTab) {
+        abiTabs.forEach(function (tab) {
+          const abi = tab.dataset.abi;
+          const on = abi === selectedAbi;
+          const asset = releaseState.assets[abi];
+          tab.textContent = ABI_NAMES[abi] + (asset ? ' (' + asset.sizeMb + ' MB)' : '');
+          tab.setAttribute('aria-selected', String(on));
+          tab.setAttribute('tabindex', on ? '0' : '-1');
+          if (on && focusTab) tab.focus({ preventScroll: true });
+        });
+        const info = releaseState.assets[selectedAbi];
+        if (dlDirect) {
+          dlDirect.href = info ? info.url : LATEST_PAGE;
+          dlDirect.textContent = 'Download ' + ABI_NAMES[selectedAbi] + ' APK';
+        }
+        if (relTag) relTag.textContent = releaseState.tag ? 'Direct APK (' + releaseState.tag + ')' : 'Latest release';
+        if (relNote) relNote.textContent = ABI_NOTES[selectedAbi];
+      }
+      abiTabs.forEach(function (tab, i) {
+        tab.addEventListener('click', function () { selectedAbi = tab.dataset.abi; syncApkUi(false); });
+        tab.addEventListener('keydown', function (e) {
+          if (e.key === 'ArrowRight') { e.preventDefault(); selectedAbi = abiTabs[(i + 1) % abiTabs.length].dataset.abi; syncApkUi(true); }
+          else if (e.key === 'ArrowLeft') { e.preventDefault(); selectedAbi = abiTabs[(i - 1 + abiTabs.length) % abiTabs.length].dataset.abi; syncApkUi(true); }
+        });
+      });
+      if (typeof fetch === 'function') {
+        fetch('https://api.github.com/repos/a1b2d56/Plonker/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            if (!data || !Array.isArray(data.assets)) return;
+            const phoneApks = data.assets.filter(function (a) { return /^Plonker-.*\.apk$/i.test(a.name); });
+            function base(a) { return a.name.replace(/\.apk$/i, ''); }
+            function split(abi) { return phoneApks.find(function (a) { return base(a).endsWith('_' + abi); }); }
+            const found = {
+              'arm64-v8a': split('arm64-v8a'),
+              'armeabi-v7a': split('armeabi-v7a'),
+              'universal': phoneApks.find(function (a) { return !/_(arm64-v8a|armeabi-v7a|x86_64|x86)$/i.test(base(a)); })
+            };
+            Object.keys(found).forEach(function (abi) {
+              const a = found[abi];
+              if (a) releaseState.assets[abi] = { url: a.browser_download_url, sizeMb: Math.max(1, Math.round(a.size / 1048576)) };
+            });
+            if (data.tag_name) releaseState.tag = data.tag_name;
+            syncApkUi(false);
+          })
+          .catch(function () {});
+      }
+    })();
+  </script>
 </body>
 </html>

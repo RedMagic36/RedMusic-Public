@@ -1,7 +1,8 @@
 # GitHub Pages builds this folder into https://a1b2d56.github.io/Plonker/
 # (Settings → Pages → Deploy from a branch → main, /docs). The site is the
-# three .html pages Google's sign-in screen links to; the technical notes
-# beside them stay in the repo and are not published. When the app starts
-# sending something new somewhere, privacy.html needs to say so.
+# home page and the privacy policy and terms Google's sign-in screen links
+# to, with their stylesheets and screenshots; the technical notes beside
+# them stay in the repo and are not published. When the app starts sending
+# something new somewhere, privacy.html needs to say so.
 exclude:
   - "*.md"

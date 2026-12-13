@@ -3,91 +3,196 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privacy policy · Plonker</title>
+  <title>Privacy policy, Plonker</title>
   <meta name="description" content="What the Plonker app does with your information.">
+  <meta property="og:image" content="https://a1b2d56.github.io/Plonker/images/og-preview.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@100,400;100,500;125,300&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="legal.css">
 </head>
 <body>
-  <header class="site">
-    <div class="wrap">
-      <a class="brand" href="./"><img class="icon" src="icon.svg" alt="" width="32" height="32">Plonker</a>
-      <nav>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <a class="brand" href="./" aria-label="Plonker home">
+        <img class="brand__icon" src="icon.svg" alt="" width="28" height="28">
+        <span>Plonker</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
         <a href="./">Home</a>
         <a href="privacy.html" aria-current="page">Privacy</a>
         <a href="terms.html">Terms</a>
       </nav>
+      <a class="nav-action" href="https://github.com/a1b2d56/Plonker/releases/latest">Releases</a>
     </div>
   </header>
 
-  <main class="wrap">
-    <h1>Privacy policy</h1>
-    <p class="meta">Effective 13 December 2026</p>
-    <p>This policy covers the Plonker apps for Android, Android TV and Wear OS, and the server they use. Plonker is free, open-source software maintained on GitHub by <a href="https://github.com/a1b2d56">a1b2d56</a>. "We" below means the people who make it.</p>
+  <main id="main">
+    <section class="doc-hero">
+      <div class="container doc-hero__grid">
+        <div class="doc-hero__meta">
+          <time class="doc-hero__date" datetime="2026-12-13">Effective 13 December 2026</time>
+          <p>Maintained on GitHub by <a href="https://github.com/a1b2d56">a1b2d56</a>.</p>
+        </div>
+        <div class="doc-hero__intro">
+          <h1>Privacy policy</h1>
+          <p class="doc-hero__lead">This policy covers the Plonker apps for Android, Android TV and Wear OS, and the server they use. Plonker is free, open-source software maintained on GitHub by <a href="https://github.com/a1b2d56">a1b2d56</a>. “We” below means the people who make it.</p>
+          <nav class="doc-toc" aria-label="Policy sections">
+            <a href="#device">On your device</a>
+            <a href="#google-drive">Google Drive backup</a>
+            <a href="#server">Plonker’s server</a>
+            <a href="#services">Connected services</a>
+            <a href="#contact">Contact</a>
+          </nav>
+        </div>
+      </div>
+    </section>
 
-    <h2>The short version</h2>
-    <ul>
-      <li>Plonker has no accounts of its own, no ads, and no analytics or tracking libraries.</li>
-      <li>Our own server only counts how many apps are open, using a random ID that changes every launch, and runs Listen Together when you use it.</li>
-      <li>Your library, listening history and settings are stored on your device.</li>
-      <li>Plonker talks to other services, such as YouTube Music and lyrics sites, directly from your device, to do what you ask.</li>
-      <li>Google Drive backup is optional, can only reach Plonker's own hidden folder in your Drive, and only you can read what is in it.</li>
-      <li>We don't sell or share your information.</li>
-    </ul>
+    <section class="doc-band" aria-labelledby="short-version-title">
+      <div class="container doc-band__rows">
+        <article class="doc-row">
+          <div class="doc-band__head">
+            <h2 id="short-version-title">The short version</h2>
+          </div>
+          <div class="doc-band__body">
+            <ul>
+              <li>Plonker has no accounts of its own, no ads, and no analytics or tracking libraries.</li>
+              <li>Our own server only counts how many apps are open, using a random ID that changes every launch, and runs Listen Together when you use it.</li>
+              <li>Your library, listening history and settings are stored on your device.</li>
+              <li>Plonker talks to other services, such as YouTube Music and lyrics sites, directly from your device, to do what you ask.</li>
+              <li>Google Drive backup is optional, can only reach Plonker’s own hidden folder in your Drive, and only you can read what is in it.</li>
+              <li>We don’t sell or share your information.</li>
+            </ul>
+          </div>
+        </article>
+      </div>
+    </section>
 
-    <h2 id="device">What stays on your device</h2>
-    <p>Your library, playlists, downloads, listening history (Replay), search history and settings are stored inside the app on your device. Uninstalling Plonker, or clearing its storage, deletes them, except downloaded songs, which are saved in your phone's Music folder.</p>
-    <p>Accounts you connect are stored on the device too, encrypted: your YouTube Music session, and any tokens, session keys, passwords or API keys you add for other services. You sign in to YouTube Music on Google's own sign-in page, shown inside the app, and Plonker keeps the session that sign-in creates.</p>
-    <p>If Android's own backup is turned on for your phone, Android may include Plonker's settings and library in your Google account's device backup. That backup is run by Google, and Plonker leaves its sign-ins and other secrets out of it.</p>
+    <section class="doc-band doc-band--alt" aria-labelledby="device-title">
+      <div class="container doc-band__rows">
+        <article class="doc-row" id="device">
+          <div class="doc-band__head">
+            <h2 id="device-title">What stays on your device</h2>
+          </div>
+          <div class="doc-band__body">
+            <p>Your library, playlists, downloads, listening history (Replay), search history and settings are stored inside the app on your device. Uninstalling Plonker, or clearing its storage, deletes them, except downloaded songs, which are saved in your phone’s Music folder.</p>
+            <p>Accounts you connect are stored on the device too, encrypted: your YouTube Music session, and any tokens, session keys, passwords or API keys you add for other services. You sign in to YouTube Music on Google’s own sign-in page, shown inside the app, and Plonker keeps the session that sign-in creates.</p>
+            <p>If Android’s own backup is turned on for your phone, Android may include Plonker’s settings and library in your Google account’s device backup. That backup is run by Google, and Plonker leaves its sign-ins and other secrets out of it.</p>
+          </div>
+        </article>
 
-    <h2 id="google-drive">Google Drive backup</h2>
-    <p>Google Drive backup is optional and stays off until you connect it in <em>Settings → Your data → Google Drive backup</em>.</p>
-    <ul>
-      <li><strong>What Plonker can access.</strong> Plonker asks Google for one permission, <code>drive.appdata</code>: a hidden folder in your Drive that only Plonker can see. Plonker cannot see, open or change any other file in your Drive. To show which account is connected, it also reads that account's name and email address from Drive and keeps them on your device.</li>
-      <li><strong>What it stores there.</strong> For each device you back up: the device's name, its settings, and its listening history, month by month. Backups never include passwords, sign-in tokens or API keys.</li>
-      <li><strong>How it is used.</strong> To restore Plonker on another phone, and to add the listening from your other devices to Replay. Nothing else.</li>
-      <li><strong>Who can see it.</strong> Backups travel over an encrypted connection straight between your device and Google's servers. They are never sent to us or to anyone else, so no one at Plonker can read them. We don't use them for advertising, sell them, or use them to develop, improve or train AI or machine-learning models.</li>
-      <li><strong>Keeping and deleting it.</strong> Backups stay in your Drive, and count toward your Google storage, until you delete them. In <em>Settings → Your data → Google Drive backup</em> you can delete any device's backup, or disconnect, which revokes Plonker's access. You can also remove Plonker's access in your <a href="https://myaccount.google.com/connections">Google Account</a>, and delete everything Plonker stored in Drive on the web under <em>Settings → Manage apps → Plonker → Options → Delete hidden app data</em>.</li>
-    </ul>
-    <p>Plonker's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+        <article class="doc-row" id="google-drive">
+          <div class="doc-band__head">
+            <h2 id="drive-title">Google Drive backup</h2>
+          </div>
+          <div class="doc-band__body">
+            <p>Google Drive backup is optional and stays off until you connect it in <em>Settings → Your data → Google Drive backup</em>.</p>
+            <ul>
+              <li><strong>What Plonker can access.</strong> Plonker asks Google for one permission, <code>drive.appdata</code>: a hidden folder in your Drive that only Plonker can see. Plonker cannot see, open or change any other file in your Drive. To show which account is connected, it also reads that account’s name and email address from Drive and keeps them on your device.</li>
+              <li><strong>What it stores there.</strong> For each device you back up: the device’s name, its settings, and its listening history, month by month. Backups never include passwords, sign-in tokens or API keys.</li>
+              <li><strong>How it is used.</strong> To restore Plonker on another phone, and to add the listening from your other devices to Replay. Nothing else.</li>
+              <li><strong>Who can see it.</strong> Backups travel over an encrypted connection straight between your device and Google’s servers. They are never sent to us or to anyone else, so no one at Plonker can read them. We don’t use them for advertising, sell them, or use them to develop, improve or train AI or machine-learning models.</li>
+              <li><strong>Keeping and deleting it.</strong> Backups stay in your Drive, and count toward your Google storage, until you delete them. In <em>Settings → Your data → Google Drive backup</em> you can delete any device’s backup, or disconnect, which revokes Plonker’s access. You can also remove Plonker’s access in your <a href="https://myaccount.google.com/connections">Google Account</a>, and delete everything Plonker stored in Drive on the web under <em>Settings → Manage apps → Plonker → Options → Delete hidden app data</em>.</li>
+            </ul>
+            <p>Plonker’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+          </div>
+        </article>
+      </div>
+    </section>
 
-    <h2 id="server">Plonker's server</h2>
-    <p>We run one small server, hosted by Render, for two things.</p>
-    <ul>
-      <li><strong>Counting open apps.</strong> While Plonker is on screen, it tells the server every few minutes that it is open, so we can see how many apps are open right now. Each message carries only a random ID, newly made every time the app starts, and the platform. Nothing about you or what you play is sent. The server forgets the ID a minute or two after it stops hearing from it.</li>
-      <li><strong>Listen Together</strong>, only when you create or join a party. To show other members who is there, the app sends the display name and profile picture link of your signed-in YouTube account, along with an account ID and a device ID. While the party runs, the server passes on what it is playing: the current song, the queue and the playback position. Parties are held in memory only, never in a database. A party is deleted two minutes after its last member disconnects, and after twelve hours at most. Server logs, kept by the host for a limited time, can include a party code and a member's display name when something goes out of sync.</li>
-    </ul>
-    <p>Like any web server, it sees your IP address. It uses it only to limit how often one address can make requests, such as creating parties.</p>
+    <section class="doc-band" aria-labelledby="server-title">
+      <div class="container doc-band__rows">
+        <article class="doc-row" id="server">
+          <div class="doc-band__head">
+            <h2 id="server-title">Plonker’s server</h2>
+          </div>
+          <div class="doc-band__body">
+            <p>We run one small server, hosted by Render, for two things.</p>
+            <ul>
+              <li><strong>Counting open apps.</strong> While Plonker is on screen, it tells the server every few minutes that it is open, so we can see how many apps are open right now. Each message carries only a random ID, newly made every time the app starts, and the platform. Nothing about you or what you play is sent. The server forgets the ID a minute or two after it stops hearing from it.</li>
+              <li><strong>Listen Together</strong>, only when you create or join a party. To show other members who is there, the app sends the display name and profile picture link of your signed-in YouTube account, along with an account ID and a device ID. While the party runs, the server passes on what it is playing: the current song, the queue and the playback position. Parties are held in memory only, never in a database. A party is deleted two minutes after its last member disconnects, and after twelve hours at most. Server logs, kept by the host for a limited time, can include a party code and a member’s display name when something goes out of sync.</li>
+            </ul>
+            <p>Like any web server, it sees your IP address. It uses it only to limit how often one address can make requests, such as creating parties.</p>
+          </div>
+        </article>
 
-    <h2 id="services">Services Plonker connects to for you</h2>
-    <p>Plonker talks to these services directly from your device, only when you use the feature that needs them. Each one sees your IP address and what is asked of it, and its own privacy policy applies.</p>
-    <ul>
-      <li><strong>YouTube and YouTube Music</strong> (Google), to search, browse and stream. If you sign in, Plonker uses your session to load your library, playlists and likes, and songs you play can be added to your YouTube Music history, as in YouTube Music's own app.</li>
-      <li><strong>Lyrics services</strong>, such as LRCLIB, Musixmatch, Genius, KuGou and NetEase, receive details of the song, such as its title, artist and length, to find its lyrics.</li>
-      <li><strong>Lyric translation.</strong> Lyrics you translate go to Google Translate, or to DeepL, OpenAI, Anthropic or Google Gemini if you choose one of those and add your own API key.</li>
-      <li><strong>Apple Music, TIDAL and Spotify</strong>, directly or through community-run mirrors, for animated artwork and artist pictures. They receive the song's title and artist. If you sign in to Spotify or TIDAL, Plonker uses that session to show your playlists from it.</li>
-      <li><strong>SponsorBlock</strong> receives a video's ID, to find the parts of it to skip.</li>
-      <li><strong>Shazam</strong>, when you identify a song, receives a fingerprint made from ten seconds of sound. Plonker records that sound through the microphone or, if you allow it when headphones are connected, from what your phone is playing. The recording itself stays on your device.</li>
-      <li><strong>Last.fm, Libre.fm and ListenBrainz</strong>, if you connect an account, receive the songs you play.</li>
-      <li><strong>MusicBrainz</strong> receives the names of artists you play, to find their genres for Replay. Only the name is sent. You can turn this off with Work out genres in settings.</li>
-      <li><strong>Discord</strong>, if you turn on the Discord status, receives the song you are playing and shows it on your profile.</li>
-      <li><strong>GitHub</strong>, to check for new versions of Plonker and download them.</li>
-      <li><strong>Servers you add yourself</strong>: music-source addons, and WebDAV or SMB servers. An addon receives your searches and the songs you ask it for, and, if it asks, Android's confirmation that the request comes from the real Plonker app.</li>
-    </ul>
+        <article class="doc-row" id="services">
+          <div class="doc-band__head">
+            <h2 id="services-title">Services Plonker connects to for you</h2>
+          </div>
+          <div class="doc-band__body">
+            <p>Plonker talks to these services directly from your device, only when you use the feature that needs them. Each one sees your IP address and what is asked of it, and its own privacy policy applies.</p>
+            <ul>
+              <li><strong>YouTube and YouTube Music</strong> (Google), to search, browse and stream. If you sign in, Plonker uses your session to load your library, playlists and likes, and songs you play can be added to your YouTube Music history, as in YouTube Music’s own app.</li>
+              <li><strong>Lyrics services</strong>, such as LRCLIB, Musixmatch, Genius, KuGou and NetEase, receive details of the song, such as its title, artist and length, to find its lyrics.</li>
+              <li><strong>Lyric translation.</strong> Lyrics you translate go to Google Translate, or to DeepL, OpenAI, Anthropic or Google Gemini if you choose one of those and add your own API key.</li>
+              <li><strong>Apple Music, TIDAL and Spotify</strong>, directly or through community-run mirrors, for animated artwork and artist pictures. They receive the song’s title and artist. If you sign in to Spotify or TIDAL, Plonker uses that session to show your playlists from it.</li>
+              <li><strong>SponsorBlock</strong> receives a video’s ID, to find the parts of it to skip.</li>
+              <li><strong>Shazam</strong>, when you identify a song, receives a fingerprint made from ten seconds of sound. Plonker records that sound through the microphone or, if you allow it when headphones are connected, from what your phone is playing. The recording itself stays on your device.</li>
+              <li><strong>Last.fm, Libre.fm and ListenBrainz</strong>, if you connect an account, receive the songs you play.</li>
+              <li><strong>MusicBrainz</strong> receives the names of artists you play, to find their genres for Replay. Only the name is sent. You can turn this off with Work out genres in settings.</li>
+              <li><strong>Discord</strong>, if you turn on the Discord status, receives the song you are playing and shows it on your profile.</li>
+              <li><strong>GitHub</strong>, to check for new versions of Plonker and download them.</li>
+              <li><strong>Servers you add yourself</strong>: Jellyfin and Subsonic servers (such as Navidrome), music-source addons, and WebDAV or SMB servers. A server receives the sign-in you give it and requests for the music you browse and play. An addon receives your searches and the songs you ask it for, and, if it asks, Android’s confirmation that the request comes from the real Plonker app.</li>
+            </ul>
+          </div>
+        </article>
+      </div>
+    </section>
 
-    <h2 id="children">Children</h2>
-    <p>Plonker is not made for children under 13, and we don't knowingly collect personal information from anyone.</p>
+    <section class="doc-band doc-band--alt" aria-labelledby="children-title">
+      <div class="container doc-band__rows">
+        <article class="doc-row" id="children">
+          <div class="doc-band__head">
+            <h2 id="children-title">Children</h2>
+          </div>
+          <div class="doc-band__body">
+            <p>Plonker is not made for children under 13, and we don’t knowingly collect personal information from anyone.</p>
+          </div>
+        </article>
 
-    <h2 id="changes">Changes to this policy</h2>
-    <p>If this policy changes, we will update this page and the date at the top.</p>
+        <article class="doc-row" id="changes">
+          <div class="doc-band__head">
+            <h2 id="changes-title">Changes to this policy</h2>
+          </div>
+          <div class="doc-band__body">
+            <p>If this policy changes, we will update this page and the date at the top.</p>
+          </div>
+        </article>
 
-    <h2 id="contact">Contact</h2>
-    <p>Questions about this policy go to <a href="https://github.com/a1b2d56/Plonker/issues">GitHub issues</a>.</p>
+        <article class="doc-row" id="contact">
+          <div class="doc-band__head">
+            <h2 id="contact-title">Contact</h2>
+          </div>
+          <div class="doc-band__body">
+            <p>Questions about this policy go to <a href="https://github.com/a1b2d56/Plonker/issues">GitHub issues</a>.</p>
+          </div>
+        </article>
+      </div>
+    </section>
   </main>
 
-  <footer class="site">
-    <div class="wrap">
-      <a href="./">Home</a> · <a href="terms.html">Terms of service</a> · <a href="https://github.com/a1b2d56/Plonker">GitHub</a>
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__letter">
+        Built in the open as free software for Android listeners who want dedicated playback, offline downloads, and backups stored inside their own Drive.
+        <span class="site-footer__sign">Plonker maintainers</span>
+      </div>
+      <div class="site-footer__bar">
+        <nav class="site-footer__links" aria-label="Footer">
+          <a href="./">Home</a>
+          <a href="privacy.html">Privacy policy</a>
+          <a href="terms.html">Terms of service</a>
+          <a href="https://github.com/a1b2d56/Plonker">GitHub</a>
+        </nav>
+      </div>
     </div>
   </footer>
 </body>
