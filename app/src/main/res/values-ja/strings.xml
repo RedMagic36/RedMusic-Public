@@ -302,6 +302,8 @@
     <string name="synced_lyrics_subtitle">歌われている歌詞をプレイヤー上でハイライト表示します</string>
     <string name="hide_lyrics_preview">歌詞プレビューを非表示</string>
     <string name="hide_lyrics_preview_subtitle">プレイヤーの歌詞の行を非表示にします</string>
+    <string name="coloros_lock_screen_lyrics">ロック画面の歌詞</string>
+    <string name="coloros_lock_screen_lyrics_subtitle">ロック画面で曲名の代わりに歌われている行を表示します</string>
     <string name="lyrics_sources">歌詞のソース</string>
     <string name="song_cache_limit">曲キャッシュの上限</string>
     <string name="clear_song_cache">曲のキャッシュを削除</string>

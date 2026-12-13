@@ -16,6 +16,11 @@ import java.util.Locale
  * [ServiceLyrics] fills it, with the lyrics the player screen settled on when
  * it has some for the track, and with its own lookup's otherwise.
  *
+ * Only while [com.music.bitchord.data.settings.AppSettings.colorOsLockScreenLyrics]
+ * is on. Those phones show the line being sung where the song's name was on
+ * their lock-screen player, and open their full lyrics page only for the apps
+ * on OPPO's own list in SystemUI, which this app isn't on.
+ *
  * Everything here belongs to one track at a time, named by a [Token]. Moving
  * to another track, or back to this one, starts a new generation, and lyrics
  * that arrive for a generation that has passed are turned away, so a slow

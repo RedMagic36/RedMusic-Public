@@ -307,6 +307,8 @@
     <string name="synced_lyrics_subtitle">Hebt die Wörter im Player passend zum Gesang hervor</string>
     <string name="hide_lyrics_preview">Songtext-Vorschau ausblenden</string>
     <string name="hide_lyrics_preview_subtitle">Blendet die Songtextzeile im Player aus</string>
+    <string name="coloros_lock_screen_lyrics">Songtext auf dem Sperrbildschirm</string>
+    <string name="coloros_lock_screen_lyrics_subtitle">Zeigt auf dem Sperrbildschirm die gesungene Zeile anstelle des Songtitels</string>
     <string name="lyrics_sources">Songtext-Quellen</string>
     <string name="song_cache_limit">Song-Cache-Limit</string>
     <string name="clear_song_cache">Song-Cache leeren</string>

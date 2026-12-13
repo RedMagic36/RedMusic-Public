@@ -452,6 +452,8 @@
     <string name="synced_lyrics_subtitle">지금 불리는 가사를 밝게 표시합니다</string>
     <string name="hide_lyrics_preview">가사 미리보기 숨기기</string>
     <string name="hide_lyrics_preview_subtitle">플레이어의 가사 줄을 숨깁니다</string>
+    <string name="coloros_lock_screen_lyrics">잠금 화면 가사</string>
+    <string name="coloros_lock_screen_lyrics_subtitle">잠금 화면에서 곡 제목 대신 지금 불리는 가사 줄을 표시합니다</string>
     <string name="lyrics_sources">가사 소스</string>
     <string name="song_cache_limit">음악 캐시 제한</string>
     <string name="clear_song_cache">음악 캐시 지우기</string>

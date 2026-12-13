@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 
 /**
  * The lyric line under the notification's title.
@@ -30,7 +31,8 @@ import kotlinx.coroutines.flow.collectLatest
  *
  * Also the loop mix's own lookup ([loopMixLyrics]), which plans a song's
  * instrumental stretches from when its lines are sung, and the lock-screen
- * lyrics of OPPO, OnePlus and realme phones ([colorOsLyricInfo]).
+ * lyrics of OPPO, OnePlus and realme phones ([colorOsLyricInfo]), for those
+ * who switched them on.
  */
 internal class ServiceLyrics(
     private val context: Context,
@@ -62,6 +64,11 @@ internal class ServiceLyrics(
             // included, is what the lock screen shows too.
             scope.launch(Dispatchers.Main) {
                 OriginOsMusicCard.playerLyrics.collect { takePlayerLyrics(it) }
+            }
+            // The lyrics are kept either way, so the switch only has to have
+            // the session read its metadata again, with or without them.
+            scope.launch(Dispatchers.Main) {
+                AppSettings.colorOsLockScreenLyrics.drop(1).collect { onColorOsLyricsChanged() }
             }
         }
         if (OriginOsMusicCard.isSupportedDevice()) {
@@ -233,11 +240,12 @@ internal class ServiceLyrics(
     /**
      * What the lock screen of a ColorOS or OxygenOS phone reads out of the
      * session's metadata, under [ColorOsLyrics.KEY]: null on any other phone,
-     * with lyrics switched off, and with nothing playing.
+     * with lyrics or [AppSettings.colorOsLockScreenLyrics] switched off, and
+     * with nothing playing.
      */
     fun colorOsLyricInfo(): String? {
         val colorOs = colorOs ?: return null
-        if (!AppSettings.syncedLyrics.value) return null
+        if (!AppSettings.syncedLyrics.value || !AppSettings.colorOsLockScreenLyrics.value) return null
         val song = player()?.currentMediaItem?.toSong() ?: return null
         return colorOs.payload(song, context.packageName)
     }

@@ -302,6 +302,8 @@
     <string name="synced_lyrics_subtitle">随着演唱在播放器上高亮显示歌词</string>
     <string name="hide_lyrics_preview">隐藏歌词预览</string>
     <string name="hide_lyrics_preview_subtitle">隐藏播放器上的歌词行</string>
+    <string name="coloros_lock_screen_lyrics">锁屏歌词</string>
+    <string name="coloros_lock_screen_lyrics_subtitle">在锁屏上以正在演唱的歌词行替换歌曲名</string>
     <string name="lyrics_sources">歌词来源</string>
     <string name="song_cache_limit">歌曲缓存上限</string>
     <string name="clear_song_cache">清除歌曲缓存</string>

@@ -320,6 +320,8 @@
     <string name="synced_lyrics_subtitle">Ilumina las palabras mientras se cantan</string>
     <string name="hide_lyrics_preview">Ocultar vista previa de la letra</string>
     <string name="hide_lyrics_preview_subtitle">Oculta la línea de la letra en el reproductor</string>
+    <string name="coloros_lock_screen_lyrics">Letra en la pantalla de bloqueo</string>
+    <string name="coloros_lock_screen_lyrics_subtitle">Muestra en la pantalla de bloqueo la línea que se canta en lugar del nombre de la canción</string>
     <string name="lyrics_sources">Fuentes de letras</string>
     <string name="song_cache_limit">Límite de caché de canciones</string>
     <string name="clear_song_cache">Borrar caché de canciones</string>

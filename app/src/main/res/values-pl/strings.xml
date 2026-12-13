@@ -305,6 +305,8 @@
     <string name="synced_lyrics_subtitle">Podświetla słowa na odtwarzaczu w miarę ich śpiewania</string>
     <string name="hide_lyrics_preview">Ukryj podgląd tekstu</string>
     <string name="hide_lyrics_preview_subtitle">Ukrywa wiersz tekstu w odtwarzaczu</string>
+    <string name="coloros_lock_screen_lyrics">Tekst na ekranie blokady</string>
+    <string name="coloros_lock_screen_lyrics_subtitle">Pokazuje na ekranie blokady śpiewany wiersz zamiast tytułu utworu</string>
     <string name="lyrics_sources">Źródła tekstów</string>
     <string name="song_cache_limit">Limit pamięci podręcznej utworów</string>
     <string name="clear_song_cache">Wyczyść pamięć podręczną utworów</string>

@@ -309,6 +309,8 @@
     <string name="synced_lyrics_subtitle">Destaca as palavras no player conforme são cantadas</string>
     <string name="hide_lyrics_preview">Ocultar prévia da letra</string>
     <string name="hide_lyrics_preview_subtitle">Oculta a linha da letra no player</string>
+    <string name="coloros_lock_screen_lyrics">Letra na tela de bloqueio</string>
+    <string name="coloros_lock_screen_lyrics_subtitle">Mostra na tela de bloqueio a linha cantada no lugar do nome da música</string>
     <string name="lyrics_sources">Fontes de letras</string>
     <string name="song_cache_limit">Limite de cache de músicas</string>
     <string name="clear_song_cache">Limpar cache de músicas</string>

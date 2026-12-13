@@ -9,12 +9,14 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.lyrics.LyricsTranslation
 import com.music.bitchord.data.lyrics.translationLanguageName
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.playback.ColorOsLyrics
 import com.music.bitchord.ui.components.IosMotion
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.icons.SfIcons
@@ -35,6 +37,9 @@ internal fun LyricsSettingsGroup(
 ) {
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
     val hideLyricsPreview by AppSettings.hideLyricsPreview.collectAsStateWithLifecycle()
+    val colorOsLockScreenLyrics by AppSettings.colorOsLockScreenLyrics.collectAsStateWithLifecycle()
+    // Only OPPO, OnePlus and realme phones read these lyrics off the session.
+    val lockScreenLyricsOffered = remember { ColorOsLyrics.isSupportedDevice() }
     val lyricsBlur by AppSettings.lyricsBlur.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
@@ -69,11 +74,18 @@ internal fun LyricsSettingsGroup(
         val romanizedLyricsTitle = stringResource(R.string.romanized_lyrics)
         val translatorTitle = stringResource(R.string.lyrics_translator)
         val apiKeyTitle = stringResource(R.string.translator_api_key)
+        val lockScreenLyricsTitle = stringResource(R.string.coloros_lock_screen_lyrics)
+        val lockScreenLyricsKeywords: Array<String> = if (lockScreenLyricsOffered) {
+            arrayOf(lockScreenLyricsTitle, "lock screen", "lockscreen", "coloros", "oxygenos")
+        } else {
+            emptyArray()
+        }
         row(
             lyricsBlurTitle, "lyrics", "blur", "sources", "translation",
             hideLyricsPreviewTitle, "hide", "preview",
             "romanize", "romanise", "romaji", "pinyin", "latin", "pronunciation",
             translatorTitle, "translator", "deepl", "openai", "chatgpt", "claude", "gemini", "api key",
+            *lockScreenLyricsKeywords,
             divided = false,
         ) {
             AnimatedVisibility(
@@ -99,6 +111,25 @@ internal fun LyricsSettingsGroup(
                         },
                         onClick = { AppSettings.setHideLyricsPreview(!hideLyricsPreview) },
                     )
+                    if (lockScreenLyricsOffered) {
+                        RowDivider()
+                        // Those phones put the line being sung where the song's
+                        // name was on their lock-screen player, and keep the full
+                        // lyrics page for the apps on OPPO's own list, so this
+                        // waits to be asked for. See ColorOsLyrics.
+                        SettingsRow(
+                            icon = SfIcons.Lock,
+                            title = lockScreenLyricsTitle,
+                            subtitle = stringResource(R.string.coloros_lock_screen_lyrics_subtitle),
+                            trailing = {
+                                IosSwitch(
+                                    checked = colorOsLockScreenLyrics,
+                                    onCheckedChange = AppSettings::setColorOsLockScreenLyrics,
+                                )
+                            },
+                            onClick = { AppSettings.setColorOsLockScreenLyrics(!colorOsLockScreenLyrics) },
+                        )
+                    }
                     RowDivider()
                     SettingsRow(
                         icon = SfIcons.BlurOn,
