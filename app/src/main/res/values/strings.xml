@@ -1617,6 +1617,17 @@
     <string translatable="false" name="recognition_history_empty">Songs you identify will appear here.</string>
     <string translatable="false" name="recognition_history_remove">Remove from history</string>
     <string translatable="false" name="recognition_history_source">Recognition History</string>
+    <string translatable="false" name="recognition_where_title">Where is the music playing?</string>
+    <string translatable="false" name="recognition_where_phone">On this phone</string>
+    <string translatable="false" name="recognition_where_phone_detail">In your headphones, from Plonker or another app</string>
+    <string translatable="false" name="recognition_where_room">Around you</string>
+    <string translatable="false" name="recognition_where_room_detail">Plonker listens through the microphone</string>
+    <string translatable="false" name="recognition_where_note">For music on this phone, Android asks to let Plonker record the screen. Plonker only takes the sound, for ten seconds.</string>
+    <string translatable="false" name="recognition_listening_phone">Listening to what this phone is playing</string>
+    <string translatable="false" name="recognition_nothing_heard">Nothing came through from this phone. Check that the music is playing; some apps don\'t allow their sound to be recorded.</string>
+    <string translatable="false" name="recognition_use_microphone">Use the microphone instead</string>
+    <string translatable="false" name="recognition_channel">Song recognition</string>
+    <string translatable="false" name="recognition_channel_description">Shown while Plonker listens to what this phone is playing</string>
         
     <string name="english_gb">English (GB)</string>
     <string name="english_us">English (US)</string>

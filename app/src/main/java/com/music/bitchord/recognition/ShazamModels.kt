@@ -313,9 +313,12 @@ data class RecognitionResult(
 
 sealed class RecognitionStatus {
     data object Ready : RecognitionStatus()
-    data object Listening : RecognitionStatus()
+    /** Recording; from what the phone is playing when [phone], from the microphone otherwise. */
+    data class Listening(val phone: Boolean = false) : RecognitionStatus()
     data object Processing : RecognitionStatus()
     data class Success(val result: RecognitionResult) : RecognitionStatus()
     data class NoMatch(val message: String = "No matches found") : RecognitionStatus()
+    /** A recording of the phone with nothing in it, or none allowed at all. */
+    data object NothingHeard : RecognitionStatus()
     data class Error(val message: String) : RecognitionStatus()
 }

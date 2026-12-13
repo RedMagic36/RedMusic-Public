@@ -16,10 +16,17 @@ package com.music.bitchord.recognition
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.projection.MediaProjection
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 // import Shazam
 // import RecognitionStatus
@@ -28,19 +35,24 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Service for recognizing music using audio fingerprinting.
- * Records audio from the microphone, generates a Shazam-compatible fingerprint,
- * and sends it to the Shazam API for recognition.
+ * Records audio from the microphone, or what the phone itself is playing (see
+ * [PlaybackCapture]), generates a Shazam-compatible fingerprint, and sends it
+ * to the Shazam API for recognition.
  */
 object MusicRecognitionService {
     
@@ -59,6 +71,13 @@ object MusicRecognitionService {
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var recognitionJob: Job? = null
 
+    /**
+     * One recording of the phone at a time, from its service's start to its
+     * stop: a new one waits for the last one to be let go, so that letting go
+     * can't stop the service the new one has just started.
+     */
+    private val captureLock = Mutex()
+
     fun startRecognizing(context: Context) {
         recognitionJob?.cancel()
         val appContext = context.applicationContext
@@ -66,6 +85,22 @@ object MusicRecognitionService {
             recognize(appContext)
         }
     }
+
+    /**
+     * Listens to what this phone is playing instead of the room, through the
+     * consent the listener has just given: [resultCode] and [data] are the
+     * system's answer to [PlaybackCapture.consentIntent].
+     */
+    fun startRecognizingPhone(context: Context, resultCode: Int, data: Intent) {
+        recognitionJob?.cancel()
+        val appContext = context.applicationContext
+        recognitionJob = serviceScope.launch {
+            recognize(appContext, Consent(resultCode, data))
+        }
+    }
+
+    /** The system's answer to the consent screen, for one recording of the phone. */
+    private class Consent(val resultCode: Int, val data: Intent)
 
     fun stopRecognizing() {
         recognitionJob?.cancel()
@@ -84,8 +119,12 @@ object MusicRecognitionService {
      * Start the music recognition process.
      * Records audio, generates fingerprint, and queries Shazam API.
      */
+    suspend fun recognize(context: Context): RecognitionStatus = recognize(context, consent = null)
+
+    /** As above, recording the phone rather than the microphone when given a [consent]. */
     @SuppressLint("MissingPermission")
-    suspend fun recognize(context: Context): RecognitionStatus = withContext(Dispatchers.IO) {
+    private suspend fun recognize(context: Context, consent: Consent?): RecognitionStatus = withContext(Dispatchers.IO) {
+        // Recording the phone needs the microphone permission as well.
         if (!hasRecordPermission(context)) {
             // Published as well as returned: the sheet draws what this flow
             // says, and a status left at Ready reads as "listening".
@@ -93,11 +132,24 @@ object MusicRecognitionService {
                 .also { _recognitionStatus.value = it }
         }
         
-        _recognitionStatus.value = RecognitionStatus.Listening
+        _recognitionStatus.value = RecognitionStatus.Listening(phone = consent != null)
         
         try {
-            // Step 1: Record audio
-            val audioData = recordAudio()
+            // Step 1: Record audio. An empty recording of the phone is said
+            // to be one, rather than sent off to come back as no match: then
+            // nothing was playing, or the app playing doesn't allow its sound
+            // to be recorded, and the microphone is the way left.
+            val audioData = if (consent != null) {
+                val heard = recordPhone(context, consent)
+                if (!isActive) return@withContext _recognitionStatus.value
+                if (heard == null || PlaybackCapture.isSilent(heard)) {
+                    _recognitionStatus.value = RecognitionStatus.NothingHeard
+                    return@withContext _recognitionStatus.value
+                }
+                heard
+            } else {
+                recordAudio()
+            }
             if (!isActive) return@withContext _recognitionStatus.value
             
             _recognitionStatus.value = RecognitionStatus.Processing
@@ -218,6 +270,93 @@ object MusicRecognitionService {
         outputStream.toByteArray()
     }
     
+    /**
+     * Ten seconds of what the phone is playing, or null where Android wouldn't
+     * allow it. Cut short, with what came through so far, if the listener
+     * stops the sharing from the status bar.
+     *
+     * Adapted from LastWave (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3).
+     */
+    @SuppressLint("MissingPermission")
+    private suspend fun recordPhone(context: Context, consent: Consent): ByteArray? = captureLock.withLock {
+        withContext(Dispatchers.IO) {
+            val ended = AtomicBoolean(false)
+            val callback = object : MediaProjection.Callback() {
+                override fun onStop() = ended.set(true)
+            }
+            var projection: MediaProjection? = null
+            var recorder: AudioRecord? = null
+            try {
+                val granted = PlaybackCaptureService.project(context, consent.resultCode, consent.data)
+                    ?: return@withContext null
+                projection = granted
+                granted.registerCallback(callback, Handler(Looper.getMainLooper()))
+
+                val bufferSize = AudioRecord.getMinBufferSize(
+                    RECORDING_SAMPLE_RATE,
+                    CHANNEL_CONFIG,
+                    AUDIO_FORMAT
+                )
+                // Music, games, and players that don't say what they are:
+                // calls, alarms and the like stay out of it.
+                val capture = AudioPlaybackCaptureConfiguration.Builder(granted)
+                    .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                    .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                    .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                    .build()
+                val audioRecord = AudioRecord.Builder()
+                    .setAudioPlaybackCaptureConfig(capture)
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AUDIO_FORMAT)
+                            .setSampleRate(RECORDING_SAMPLE_RATE)
+                            .setChannelMask(CHANNEL_CONFIG)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(bufferSize * 2)
+                    .build()
+                recorder = audioRecord
+                if (audioRecord.state != AudioRecord.STATE_INITIALIZED) return@withContext null
+                audioRecord.startRecording()
+                if (audioRecord.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    return@withContext null
+                }
+
+                val outputStream = ByteArrayOutputStream()
+                val buffer = ByteArray(bufferSize)
+                val startTime = SystemClock.elapsedRealtime()
+                // Reads that don't wait: with nothing playing, a waiting read
+                // could hold on past the ten seconds.
+                while (isActive && !ended.get() &&
+                    SystemClock.elapsedRealtime() - startTime < RECORDING_DURATION_MS
+                ) {
+                    val bytesRead = audioRecord.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
+                    when {
+                        bytesRead > 0 -> outputStream.write(buffer, 0, bytesRead)
+                        bytesRead == 0 -> delay(10)
+                        // The recording went with the projection.
+                        else -> break
+                    }
+                }
+                outputStream.toByteArray()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } finally {
+                recorder?.let {
+                    runCatching { it.stop() }
+                    runCatching { it.release() }
+                }
+                projection?.let {
+                    runCatching { it.unregisterCallback(callback) }
+                    runCatching { it.stop() }
+                }
+                PlaybackCaptureService.stop(context)
+            }
+        }
+    }
+
     /**
      * Back to the resting state. The recorder is not touched from here: it
      * belongs to the recording coroutine, which stops and releases it itself

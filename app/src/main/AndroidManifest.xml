@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Saving a track to Music outlives the screen it was asked from. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Song recognition hearing what the phone itself plays, into headphones. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Touch feedback. The system's own haptics switch is honoured on top of
@@ -378,6 +380,17 @@
             android:name=".download.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!--
+          Up only while song recognition records what the phone is playing:
+          Android requires it for as long as that consent is in use. Not
+          exported; the app starts and stops it. See PlaybackCapture.
+          (Adapted from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+        -->
+        <service
+            android:name=".recognition.PlaybackCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <!--
           WorkManager promotes the download recovery worker before it starts the

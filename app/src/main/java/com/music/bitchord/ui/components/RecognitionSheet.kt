@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.components
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -35,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -63,9 +65,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +81,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.bitchord.R
 import com.music.bitchord.recognition.MusicRecognitionService
+import com.music.bitchord.recognition.PlaybackCapture
 import com.music.bitchord.recognition.RecognitionHistory
 import com.music.bitchord.recognition.RecognitionResult
 import com.music.bitchord.recognition.RecognitionStatus
@@ -91,13 +96,56 @@ fun RecognitionSheet(
     val context = LocalContext.current
     val status by MusicRecognitionService.recognitionStatus.collectAsStateWithLifecycle()
     var hasPermission by remember { mutableStateOf(MusicRecognitionService.hasRecordPermission(context)) }
+    // Headphones keep the music from the microphone, so with them in, the
+    // sheet asks where the music is before it listens. True while it asks;
+    // set from the first frame, so the sheet doesn't open on the listening
+    // pulse and then swap it for the question.
+    var askingWhere by remember {
+        mutableStateOf(hasPermission && PlaybackCapture.headphonesConnected(context))
+    }
+    // What the last attempt listened to, so that Try again does the same.
+    var listenedToPhone by remember { mutableStateOf(false) }
+
+    val listenToRoom: () -> Unit = {
+        askingWhere = false
+        listenedToPhone = false
+        MusicRecognitionService.startRecognizing(context)
+    }
+
+    // Android's own consent for recording what the phone plays. Turned down,
+    // the question comes back, rather than the microphone nobody picked.
+    val consentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            askingWhere = false
+            listenedToPhone = true
+            MusicRecognitionService.startRecognizingPhone(context, result.resultCode, data)
+        } else {
+            askingWhere = true
+        }
+    }
+
+    // On a phone with no consent screen to show, the microphone is all there is.
+    val listenToPhone: () -> Unit = {
+        val consent = PlaybackCapture.consentIntent(context)
+        if (consent == null || runCatching { consentLauncher.launch(consent) }.isFailure) {
+            listenToRoom()
+        }
+    }
+
+    val begin: () -> Unit = {
+        if (PlaybackCapture.headphonesConnected(context)) askingWhere = true else listenToRoom()
+    }
+    val retry: () -> Unit = { if (listenedToPhone) listenToPhone() else listenToRoom() }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasPermission = granted
         if (granted) {
-            MusicRecognitionService.startRecognizing(context)
+            begin()
         }
     }
 
@@ -105,7 +153,7 @@ fun RecognitionSheet(
     // launcher's callback above, so this must not run again when it lands.
     LaunchedEffect(Unit) {
         if (hasPermission) {
-            MusicRecognitionService.startRecognizing(context)
+            begin()
         } else {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -115,7 +163,7 @@ fun RecognitionSheet(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (!hasPermission && MusicRecognitionService.hasRecordPermission(context)) {
             hasPermission = true
-            MusicRecognitionService.startRecognizing(context)
+            begin()
         }
     }
 
@@ -181,6 +229,8 @@ fun RecognitionSheet(
                         }
                     },
                 )
+            } else if (askingWhere) {
+                WhereView(onPhone = listenToPhone, onRoom = listenToRoom)
             } else AnimatedContent(
                 targetState = status,
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
@@ -188,7 +238,7 @@ fun RecognitionSheet(
             ) { currentStatus ->
                 when (currentStatus) {
                     is RecognitionStatus.Listening -> {
-                        ListeningView(onCancel = onDismiss)
+                        ListeningView(phone = currentStatus.phone, onCancel = onDismiss)
                     }
                     is RecognitionStatus.Processing -> {
                         ProcessingView()
@@ -211,17 +261,20 @@ fun RecognitionSheet(
                     is RecognitionStatus.NoMatch -> {
                         ErrorView(
                             message = stringResource(R.string.recognition_no_match),
-                            onRetry = { MusicRecognitionService.startRecognizing(context) },
+                            onRetry = retry,
                         )
+                    }
+                    is RecognitionStatus.NothingHeard -> {
+                        NothingHeardView(onRetry = listenToPhone, onMicrophone = listenToRoom)
                     }
                     is RecognitionStatus.Error -> {
                         ErrorView(
                             message = stringResource(R.string.recognition_failed),
-                            onRetry = { MusicRecognitionService.startRecognizing(context) },
+                            onRetry = retry,
                         )
                     }
                     is RecognitionStatus.Ready -> {
-                        ListeningView(onCancel = onDismiss)
+                        ListeningView(phone = listenedToPhone, onCancel = onDismiss)
                     }
                 }
             }
@@ -230,7 +283,7 @@ fun RecognitionSheet(
 }
 
 @Composable
-private fun ListeningView(onCancel: () -> Unit) {
+private fun ListeningView(phone: Boolean, onCancel: () -> Unit) {
     val transition = rememberInfiniteTransition(label = "rippleAnim")
     val pulseScale by transition.animateFloat(
         initialValue = 1f,
@@ -290,7 +343,7 @@ private fun ListeningView(onCancel: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Mic,
+                    imageVector = if (phone) Icons.Rounded.Headphones else Icons.Rounded.Mic,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(40.dp),
@@ -306,10 +359,141 @@ private fun ListeningView(onCancel: () -> Unit) {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = stringResource(R.string.recognition_hold_near),
+            text = stringResource(
+                if (phone) R.string.recognition_listening_phone else R.string.recognition_hold_near,
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
+    }
+}
+
+/**
+ * Asked when headphones are connected, where the microphone can't hear the
+ * music: listen to what the phone is playing, or to the room as before.
+ */
+@Composable
+private fun WhereView(onPhone: () -> Unit, onRoom: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = stringResource(R.string.recognition_where_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(16.dp))
+        WhereOption(
+            icon = Icons.Rounded.Headphones,
+            title = stringResource(R.string.recognition_where_phone),
+            detail = stringResource(R.string.recognition_where_phone_detail),
+            onClick = onPhone,
+        )
+        Spacer(Modifier.height(10.dp))
+        WhereOption(
+            icon = Icons.Rounded.Mic,
+            title = stringResource(R.string.recognition_where_room),
+            detail = stringResource(R.string.recognition_where_room_detail),
+            onClick = onRoom,
+        )
+        Spacer(Modifier.height(16.dp))
+        // Said before Android's own screen does, which asks to record the
+        // whole screen and doesn't say why.
+        Text(
+            text = stringResource(R.string.recognition_where_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun WhereOption(
+    icon: ImageVector,
+    title: String,
+    detail: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * A recording of the phone that came back empty. Trying again helps when
+ * nothing was playing; the microphone is the way left when the app playing
+ * won't allow its sound to be recorded.
+ */
+@Composable
+private fun NothingHeardView(onRetry: () -> Unit, onMicrophone: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Headphones,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(48.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = stringResource(R.string.recognition_nothing_heard),
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = onRetry,
+            shape = RoundedCornerShape(percent = 50),
+            modifier = Modifier.height(44.dp),
+        ) {
+            Icon(Icons.Rounded.Refresh, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.try_again))
+        }
+        TextButton(onClick = onMicrophone, modifier = Modifier.height(48.dp)) {
+            Text(stringResource(R.string.recognition_use_microphone))
+        }
     }
 }
 
