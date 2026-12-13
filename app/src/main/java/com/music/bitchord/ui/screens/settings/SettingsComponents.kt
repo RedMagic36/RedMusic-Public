@@ -55,6 +55,7 @@ import com.music.bitchord.ui.components.IosSlider
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.PillSegmentedControl
 import com.music.bitchord.ui.components.thumbnailBorder
+import com.music.bitchord.ui.haptics.HapticSettings
 import com.music.bitchord.ui.icons.SfIcons
 import java.util.Locale
 import kotlin.math.abs
@@ -658,7 +659,9 @@ internal fun <T> ChoiceGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = available) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (HapticSettings.enabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
                         onSelect(option)
                     }
                     .alpha(if (available) 1f else 0.45f)
