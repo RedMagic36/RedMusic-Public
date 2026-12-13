@@ -63,7 +63,6 @@ import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
 import com.music.bitchord.ui.components.ExplicitBadge
 import com.music.bitchord.ui.components.menuAnchor
-import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.theme.stableStatusBarInsets
 import com.music.bitchord.data.canvas.CanvasArtwork
@@ -469,16 +468,7 @@ internal fun LandscapeCredits(
         // guest — but a local file or a finished download is liked on the
         // device, which needs none.
         if (signedIn || song.localUri != null) {
-            val liked = likeStatus == LikeStatus.LIKE
-            CircleGlyph(
-                icon = if (liked) OpalineIcons.FavoritesFill else OpalineIcons.Favorites,
-                contentDescription = stringResource(
-                    if (liked) Res.string.remove_from_liked else Res.string.like,
-                ),
-                onClick = onToggleLike,
-                active = liked,
-                haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
-            )
+            LikeGlyph(liked = likeStatus == LikeStatus.LIKE, onToggleLike = onToggleLike)
             Spacer(Modifier.width(8.dp))
         }
         CircleGlyph(

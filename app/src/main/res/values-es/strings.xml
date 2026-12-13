@@ -352,6 +352,10 @@
     <string name="full_screen_detail_cover_subtitle">Lleva las portadas de álbumes y listas a los bordes de la página en lugar de enmarcarlas</string>
     <string name="show_total_duration">Mostrar duración total</string>
     <string name="show_total_duration_subtitle">Muestra la duración completa de la canción en lugar del tiempo restante</string>
+    <string name="waveform_seek_bar">Barra de progreso con ondas</string>
+    <string name="waveform_seek_bar_subtitle">Se elevan ondas desde la parte reproducida de la barra mientras suena la música</string>
+    <string name="like_animation">Animación de Me gusta</string>
+    <string name="like_animation_subtitle">Un corazón vuela hasta la portada al darle Me gusta a una canción y se rompe al quitarlo</string>
     <string name="animated_cover_art_subtitle">Reproduce el video en bucle que incluyen algunos lanzamientos</string>
     <string name="dont_repeat_songs_subtitle">La reproducción automática no sugerirá una canción ya reproducida o sugerida en esta sesión</string>
     <string name="download_quality_subtitle">%1$s por pista, sin importar la conexión</string>

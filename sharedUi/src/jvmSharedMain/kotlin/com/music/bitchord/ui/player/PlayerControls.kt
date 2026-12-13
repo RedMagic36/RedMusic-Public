@@ -206,10 +206,13 @@ internal fun PlayerScrubber(
     transitionWindow: ClosedFloatingPointRange<Float>?,
     onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
+    /** Whether the music is playing, which is when the waveform seek bar's waves are up. */
+    playing: Boolean = false,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val shown = shown()
     val showTotalDuration by PlayerSettings.showTotalDuration.collectAsStateWithLifecycle()
+    val waveformSeekBar by PlayerSettings.waveformSeekBar.collectAsStateWithLifecycle()
     // Held as a State and read only inside the bar's draw: the blend republishes
     // every fade tick, and collecting it by value here would recompose the
     // scrubber and its labels thirty times a second for a change only the
@@ -227,6 +230,8 @@ internal fun PlayerScrubber(
             mixing = mixing,
             mixPulse = mixPulse,
             transitionWindow = transitionWindow,
+            // Moving waves are what "Reduce animation" asks to be spared.
+            waves = waveformSeekBar && playing && !reduceAnimation,
             semanticsLabel = stringResource(Res.string.playback_position),
         )
         Box(
@@ -496,7 +501,8 @@ internal fun TransportRow(
     val playTouch = if (compact) 76.dp else 92.dp
     val skipSize = if (compact) 44.dp else PLAYER_SKIP_ICON_SIZE
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        // Where a broken heart's halves fall to — see [PlayerLikeOverlay].
+        modifier = Modifier.fillMaxWidth().likeControlsAnchor(LocalPlayerLikeMotion.current),
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically,
     ) {

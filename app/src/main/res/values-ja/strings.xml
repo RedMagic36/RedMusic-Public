@@ -334,6 +334,10 @@
     <string name="full_screen_detail_cover_subtitle">アルバムとプレイリストのカバーを枠に収めず、ページの端まで広げます</string>
     <string name="show_total_duration">合計時間を表示</string>
     <string name="show_total_duration_subtitle">残り時間の代わりに曲の長さを表示します</string>
+    <string name="waveform_seek_bar">波形シークバー</string>
+    <string name="waveform_seek_bar_subtitle">再生中、シークバーの再生済みの部分から波が立ち上がります</string>
+    <string name="like_animation">高評価アニメーション</string>
+    <string name="like_animation_subtitle">曲を高く評価するとハートがアートワークへ飛び、評価を取り消すとハートが割れます</string>
     <string name="animated_cover_art_subtitle">静止画のジャケットの代わりに一部のリリースが持つループ動画を再生します</string>
     <string name="dont_repeat_songs_subtitle">オートプレイは、このセッションで既に再生または提案された曲を再度提案しません</string>
     <string name="download_quality_subtitle">接続にかかわらず、1トラックあたり%1$s</string>

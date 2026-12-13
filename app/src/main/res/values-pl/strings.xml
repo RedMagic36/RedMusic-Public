@@ -337,6 +337,10 @@
     <string name="full_screen_detail_cover_subtitle">Wyświetla okładki albumów i playlist do krawędzi strony zamiast w ramce</string>
     <string name="show_total_duration">Pokazuj całkowity czas</string>
     <string name="show_total_duration_subtitle">Pokazuje pełną długość utworu zamiast pozostałego czasu</string>
+    <string name="waveform_seek_bar">Pasek postępu z falami</string>
+    <string name="waveform_seek_bar_subtitle">Fale unoszą się nad odtworzoną częścią paska podczas odtwarzania</string>
+    <string name="like_animation">Animacja polubienia</string>
+    <string name="like_animation_subtitle">Serce leci do okładki, gdy polubisz utwór, i pęka, gdy cofniesz polubienie</string>
     <string name="animated_cover_art_subtitle">Odtwarza animowaną okładkę dostępną w niektórych wydaniach zamiast statycznej</string>
     <string name="dont_repeat_songs_subtitle">AutoPlay nie zaproponuje utworu, który został już odtworzony lub zaproponowany w tej sesji</string>
     <string name="download_quality_subtitle">%1$s na utwór, niezależnie od połączenia</string>

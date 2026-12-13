@@ -58,6 +58,8 @@ internal fun AppearanceSettingsGroup(
     val fullBleedArtwork by AppSettings.fullBleedArtwork.collectAsStateWithLifecycle()
     val fullBleedDetailArtwork by AppSettings.fullBleedDetailArtwork.collectAsStateWithLifecycle()
     val showTotalDuration by AppSettings.showTotalDuration.collectAsStateWithLifecycle()
+    val waveformSeekBar by AppSettings.waveformSeekBar.collectAsStateWithLifecycle()
+    val likeAnimation by AppSettings.likeAnimation.collectAsStateWithLifecycle()
     val playerTheme by AppSettings.playerTheme.collectAsStateWithLifecycle()
     val animatedCanvas by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
     val canvasOverCellular by AppSettings.canvasOverCellular.collectAsStateWithLifecycle()
@@ -263,6 +265,40 @@ internal fun AppearanceSettingsGroup(
                         )
                     },
                     onClick = { AppSettings.setShowTotalDuration(!showTotalDuration) },
+                )
+            }
+            // Waves off the played part of the seek bar while the music plays.
+            // (Adapted from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+            val waveformSeekBarTitle = stringResource(R.string.waveform_seek_bar)
+            row(waveformSeekBarTitle, "seek bar", "waveform", "waves", "progress bar", "player") {
+                SettingsRow(
+                    icon = SfIcons.Waves,
+                    title = waveformSeekBarTitle,
+                    subtitle = stringResource(R.string.waveform_seek_bar_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = waveformSeekBar,
+                            onCheckedChange = AppSettings::setWaveformSeekBar,
+                        )
+                    },
+                    onClick = { AppSettings.setWaveformSeekBar(!waveformSeekBar) },
+                )
+            }
+            // The heart that flies to the artwork on a like and breaks on an unlike.
+            // (Adapted from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+            val likeAnimationTitle = stringResource(R.string.like_animation)
+            row(likeAnimationTitle, "like", "heart", "favourite", "favorite", "animation", "player") {
+                SettingsRow(
+                    icon = SfIcons.Heart,
+                    title = likeAnimationTitle,
+                    subtitle = stringResource(R.string.like_animation_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = likeAnimation,
+                            onCheckedChange = AppSettings::setLikeAnimation,
+                        )
+                    },
+                    onClick = { AppSettings.setLikeAnimation(!likeAnimation) },
                 )
             }
             val playerThemeTitle = stringResource(R.string.player_theme)

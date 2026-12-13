@@ -833,6 +833,22 @@ object AppSettings {
     val showTotalDuration = MutableStateFlow(false)
 
     /**
+     * Waves rising off the played part of the player's seek bar while the
+     * music plays. Off by default, the plain bar being the player's own look.
+     * (Adapted from LastWave, github.com/Clash-Projects/LastWave-Native,
+     * GPL-3.0.)
+     */
+    val waveformSeekBar = MutableStateFlow(false)
+
+    /**
+     * The player's like button sends a heart to the artwork on a like, and
+     * breaks it on an unlike. On by default: it plays only on that tap, and
+     * "Reduce animation" stops it anyway. (Adapted from LastWave,
+     * github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+     */
+    val likeAnimation = MutableStateFlow(true)
+
+    /**
      * What the main player stands on below the artwork.
      *
      * [PlayerTheme.DEFAULT] because that is the look people asked to have back,
@@ -1420,6 +1436,8 @@ object AppSettings {
         fullBleedArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_ARTWORK, true)
         fullBleedDetailArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_DETAIL_ARTWORK, false)
         showTotalDuration.value = prefs.getBoolean(KEY_SHOW_TOTAL_DURATION, false)
+        waveformSeekBar.value = prefs.getBoolean(KEY_WAVEFORM_SEEK_BAR, false)
+        likeAnimation.value = prefs.getBoolean(KEY_LIKE_ANIMATION, true)
         // The old legacy mesh switch answers until a theme has been picked.
         playerTheme.value = runCatching {
             PlayerTheme.valueOf(prefs.getString(KEY_PLAYER_THEME, null).orEmpty())
@@ -2572,6 +2590,16 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_SHOW_TOTAL_DURATION, value).apply()
     }
 
+    fun setWaveformSeekBar(value: Boolean) {
+        waveformSeekBar.value = value
+        prefs.edit().putBoolean(KEY_WAVEFORM_SEEK_BAR, value).apply()
+    }
+
+    fun setLikeAnimation(value: Boolean) {
+        likeAnimation.value = value
+        prefs.edit().putBoolean(KEY_LIKE_ANIMATION, value).apply()
+    }
+
     fun setPlayerTheme(value: PlayerTheme) {
         playerTheme.value = value
         prefs.edit().putString(KEY_PLAYER_THEME, value.name).apply()
@@ -3392,6 +3420,8 @@ object AppSettings {
     private const val KEY_FULL_BLEED_ARTWORK = "full_bleed_artwork"
     private const val KEY_FULL_BLEED_DETAIL_ARTWORK = "full_bleed_detail_artwork"
     private const val KEY_SHOW_TOTAL_DURATION = "show_total_duration"
+    private const val KEY_WAVEFORM_SEEK_BAR = "waveform_seek_bar"
+    private const val KEY_LIKE_ANIMATION = "like_animation"
     private const val KEY_PLAYER_THEME = "player_theme"
     private const val KEY_LEGACY_MESH_GRADIENT = "legacy_mesh_gradient"
     private const val KEY_LAST_PLAYER_SCREEN = "last_player_screen"

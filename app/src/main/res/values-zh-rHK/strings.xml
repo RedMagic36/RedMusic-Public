@@ -334,6 +334,10 @@
     <string name="full_screen_detail_cover_subtitle">讓專輯和播放清單封面延伸至頁面邊緣，而不是顯示為方形</string>
     <string name="show_total_duration">顯示總時長</string>
     <string name="show_total_duration_subtitle">顯示歌曲的完整長度，而非剩餘時間</string>
+    <string name="waveform_seek_bar">波形進度列</string>
+    <string name="waveform_seek_bar_subtitle">播放時，進度列已播放的部分會泛起波浪</string>
+    <string name="like_animation">喜歡動畫</string>
+    <string name="like_animation_subtitle">喜歡歌曲時愛心會飛向封面，取消喜歡時愛心會碎裂</string>
     <string name="animated_cover_art_subtitle">播放部分發行版自帶的迴圈影片，而不是靜態封面</string>
     <string name="dont_repeat_songs_subtitle">自動播放不會在本次會話中重複推薦已播放或已推薦過的歌曲</string>
     <string name="download_quality_subtitle">無論何種網路連線，每首曲目均為%1$s</string>

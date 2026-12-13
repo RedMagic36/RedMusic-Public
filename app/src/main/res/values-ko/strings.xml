@@ -486,6 +486,10 @@
     <string name="full_screen_detail_cover_subtitle">앨범과 재생목록 커버를 액자 대신 페이지 모서리까지 확대합니다</string>
     <string name="show_total_duration">전체 재생 시간 표시</string>
     <string name="show_total_duration_subtitle">남은 시간 대신 곡의 전체 길이를 표시합니다</string>
+    <string name="waveform_seek_bar">파형 탐색 막대</string>
+    <string name="waveform_seek_bar_subtitle">음악이 재생되는 동안 탐색 막대의 재생된 부분에서 물결이 일어납니다</string>
+    <string name="like_animation">좋아요 애니메이션</string>
+    <string name="like_animation_subtitle">곡에 좋아요를 누르면 하트가 아트워크로 날아가고, 좋아요를 취소하면 하트가 깨집니다</string>
     <string name="animated_cover_art_subtitle">일부 출시 버전에 반복 동영상이 있다면 정적 커버 대신 우선으로 재생합니다</string>
     <string name="dont_repeat_songs_subtitle">이번 세션에서 제안했거나 이미 재생한 곡은 다시 자동 재생으로 제안하지 않습니다</string>
     <string name="download_quality_subtitle">연결에 상관없이 곡당 %1$s</string>

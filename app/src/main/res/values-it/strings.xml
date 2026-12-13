@@ -382,6 +382,10 @@
     <string name="full_screen_detail_cover_subtitle">Estende le copertine di album e playlist fino ai bordi della pagina invece di incorniciarle</string>
     <string name="show_total_duration">Mostra durata totale</string>
     <string name="show_total_duration_subtitle">Mostra la durata completa del brano invece del tempo rimanente</string>
+    <string name="waveform_seek_bar">Barra di avanzamento a onde</string>
+    <string name="waveform_seek_bar_subtitle">Onde che si alzano dalla parte riprodotta della barra mentre la musica suona</string>
+    <string name="like_animation">Animazione Mi piace</string>
+    <string name="like_animation_subtitle">Un cuore vola sulla copertina quando metti Mi piace a un brano e si spezza quando lo togli</string>
     <string name="animated_cover_art_subtitle">Riproduce il video in loop fornito da alcune release invece di una copertina statica</string>
     <string name="dont_repeat_songs_subtitle">AutoPlay non suggerirà un brano già riprodotto o suggerito in questa sessione</string>
     <string name="download_quality_subtitle">%1$s per brano, indipendentemente dalla connessione</string>

@@ -103,6 +103,13 @@ fun ThinSlider(
      * unplayed bar so the mix is visible before it arrives.
      */
     transitionWindow: ClosedFloatingPointRange<Float>? = null,
+    /**
+     * Whether waves rise off the played part of the bar — see [SeekWave]. The
+     * caller says when they may: the waveform setting on and the music playing.
+     * The bar settles them itself while a finger holds it, a sheen runs along
+     * it or a blend covers it.
+     */
+    waves: Boolean = false,
     idleHeight: Dp = 8.dp,
     activeHeight: Dp = 14.dp,
     activeColor: Color = LocalPlayerInk.current.copy(alpha = 0.92f),
@@ -166,6 +173,7 @@ fun ThinSlider(
         animationSpec = tween(durationMillis = MORPH_MS, easing = FastOutSlowInEasing),
         label = "fillFactor",
     )
+    val wave = rememberSeekWave(rising = waves && !dragging && !sheenVisible && mixPulse?.active != true)
 
     Box(
         modifier = modifier
@@ -344,6 +352,8 @@ fun ThinSlider(
             // zero progress retires with the fill instead of sitting as a
             // dot under the sheen.
             val filled = size.width * fraction * fillFactor
+            // Under the fill, which hides each wave's foot.
+            drawSeekWave(wave, end = filled, color = activeColor)
             if (filled > 0f) {
                 val alpha = if (dragging) activeColor.alpha else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
                 drawRoundRect(

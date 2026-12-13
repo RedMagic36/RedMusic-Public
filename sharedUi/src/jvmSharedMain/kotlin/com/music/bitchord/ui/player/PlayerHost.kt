@@ -256,6 +256,19 @@ interface PlayerSettingsSource {
      * GPL-3.0.)
      */
     val showTotalDuration: StateFlow<Boolean>
+    /**
+     * Waves rise off the played part of the seek bar while the music plays —
+     * see [SeekWave]. (Adapted from LastWave,
+     * github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+     */
+    val waveformSeekBar: StateFlow<Boolean>
+    /**
+     * A heart flies to the artwork when the like button likes a song, and
+     * breaks and crumbles when it unlikes one — see [PlayerLikeOverlay].
+     * (Adapted from LastWave, github.com/Clash-Projects/LastWave-Native,
+     * GPL-3.0.)
+     */
+    val likeAnimation: StateFlow<Boolean>
     val hideSongStatus: StateFlow<Boolean>
     /**
      * Keep the current lyric line off the player, the strip under the sleeve

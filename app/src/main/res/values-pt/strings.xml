@@ -341,6 +341,10 @@
     <string name="full_screen_detail_cover_subtitle">Estende as capas de álbuns e playlists até as bordas da página em vez de emoldurá-las</string>
     <string name="show_total_duration">Mostrar duração total</string>
     <string name="show_total_duration_subtitle">Mostra a duração completa da música em vez do tempo restante</string>
+    <string name="waveform_seek_bar">Barra de progresso em ondas</string>
+    <string name="waveform_seek_bar_subtitle">Ondas sobem da parte tocada da barra enquanto a música toca</string>
+    <string name="like_animation">Animação de curtida</string>
+    <string name="like_animation_subtitle">Um coração voa até a capa quando você curte uma música e se parte quando você descurte</string>
     <string name="animated_cover_art_subtitle">Reproduz o vídeo em loop que alguns lançamentos trazem em vez de uma capa estática</string>
     <string name="dont_repeat_songs_subtitle">A reprodução automática não sugerirá uma música já tocada ou sugerida nesta sessão</string>
     <string name="download_quality_subtitle">%1$s por faixa, independentemente da conexão</string>

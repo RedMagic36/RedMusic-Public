@@ -1721,7 +1721,10 @@ fun NowPlayingScreen(
     DisposableEffect(Unit) { onDispose { reportLiveCanvas(false) } }
     val frostOff by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val frost = if (frostOff) null else PlayerPlatform.host.rememberPlayerFrost()
-    CompositionLocalProvider(LocalPlayerInk provides playerInk) {
+    // Where the like button, the artwork and the controls are, for the heart
+    // that flies between them — see [PlayerLikeOverlay].
+    val likeMotion = remember { PlayerLikeMotion() }
+    CompositionLocalProvider(LocalPlayerInk provides playerInk, LocalPlayerLikeMotion provides likeMotion) {
     FrostedPlayerFrame(
         modifier = modifier,
         // Off where a music video is the backdrop: it can go bright under the
@@ -1758,6 +1761,7 @@ fun NowPlayingScreen(
                                 ?.let { it.start..it.end },
                             onScrub = onScrub,
                             onScrubFinished = onScrubFinished,
+                            playing = isPlaying,
                         ) {
                             PlaybackQualityLabel(
                                 song = song,
@@ -1872,6 +1876,7 @@ fun NowPlayingScreen(
                             // cover sits flat in its bar.
                             shadowFraction = dockT,
                             modifier = artworkModifier
+                                .likeArtworkAnchor(likeMotion)
                                 .then(
                                     if (dock != null) {
                                         Modifier.onGloballyPositioned { dockFrame.landscapeArt = it }
@@ -1994,6 +1999,7 @@ fun NowPlayingScreen(
                                         ?.let { it.start..it.end },
                                     onScrub = onScrub,
                                     onScrubFinished = onScrubFinished,
+                                    playing = isPlaying,
                                 ) {
                                     PlaybackQualityLabel(
                                         song = song,
@@ -2997,6 +3003,9 @@ fun NowPlayingScreen(
                                         placeable.place(x, y)
                                     }
                                 }
+                                // Where a liked heart flies to: the sleeve as laid
+                                // out, whichever of its shapes it has.
+                                .likeArtworkAnchor(likeMotion)
                                 // While it docks the sleeve is drawn by the player
                                 // itself, over everything and outside the player's
                                 // fade, rather than here among the things fading
@@ -3590,16 +3599,7 @@ fun NowPlayingScreen(
                             // local file or a finished download, whose star is the
                             // device's own Liked playlist and needs no account.
                             if (signedIn || song.localUri != null) {
-                                val liked = likeStatus == LikeStatus.LIKE
-                                CircleGlyph(
-                                    icon = if (liked) OpalineIcons.FavoritesFill else OpalineIcons.Favorites,
-                                    contentDescription = stringResource(
-                                        if (liked) Res.string.remove_from_liked else Res.string.like,
-                                    ),
-                                    onClick = onToggleLike,
-                                    active = liked,
-                                    haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
-                                )
+                                LikeGlyph(liked = likeStatus == LikeStatus.LIKE, onToggleLike = onToggleLike)
                                 Spacer(Modifier.width(8.dp))
                             }
                             // While the lyrics are up the menu glyph becomes the share
@@ -3938,6 +3938,7 @@ fun NowPlayingScreen(
                             ?.let { it.start..it.end },
                         onScrub = onScrub,
                         onScrubFinished = onScrubFinished,
+                        playing = isPlaying,
                     ) {
                         PlaybackQualityLabel(
                             song = song,
@@ -4002,6 +4003,8 @@ fun NowPlayingScreen(
                 }
             }
         }
+        // Over everything the player draws: the like button's heart.
+        PlayerLikeOverlay(likeMotion, Modifier.fillMaxSize())
     }
     }
 }
