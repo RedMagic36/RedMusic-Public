@@ -605,6 +605,20 @@ private fun HomeShelf.browseKeys(): Set<String> = items.mapNotNullTo(HashSet()) 
 data class HomeFeed(
     val shelves: List<HomeShelf>,
     val continuation: String?,
+    /** The mood chips across the top of YouTube Music's Home; only the first page has them. */
+    val chips: List<HomeChip> = emptyList(),
+)
+
+/**
+ * One of the chips across the top of YouTube Music's Home: Energize, Workout,
+ * Relax, Podcasts and the rest. They're the server's own, named in the
+ * listener's language. [params] asks FEmusic_home for that chip's feed.
+ *
+ * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+ */
+data class HomeChip(
+    val title: String,
+    val params: String,
 )
 
 /** One server-defined group of the buttons shown on Explore. */

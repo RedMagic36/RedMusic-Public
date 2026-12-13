@@ -225,4 +225,6 @@
     <string name="best_part_description">Saltar a la mejor parte</string>
     <string name="mixes_yours">Tus mixes</string>
     <string name="mixes_none">Aún no hay mixes. Sigue escuchando y YouTube Music creará algunos para ti.</string>
+    <string name="home_chip_all">Todo</string>
+    <string name="home_chip_empty">Ahora mismo no hay nada aquí.</string>
 </resources>

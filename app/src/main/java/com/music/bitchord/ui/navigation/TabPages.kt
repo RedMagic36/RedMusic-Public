@@ -6,6 +6,7 @@ import com.music.bitchord.ui.components.RecognitionHistorySheet
 import com.music.bitchord.ui.components.RecognitionSheet
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 
@@ -26,6 +27,7 @@ import com.music.bitchord.data.flow.FlowStore
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.EntityType
+import com.music.bitchord.data.model.HomeChip
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.SearchHistoryEntity
@@ -34,6 +36,8 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.model.TopPickMood
 import com.music.bitchord.data.model.UiState
+import com.music.bitchord.data.model.withoutExplicit
+import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.model.withoutExplicitResults
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
@@ -60,6 +64,7 @@ import com.music.bitchord.ui.screens.SearchScreen
 import com.music.bitchord.ui.screens.SegmentedControl
 import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.libraryLinks
+import kotlinx.coroutines.launch
 
 /*
  * The four tab pages. Each collects the view-model and settings flows only it
@@ -148,9 +153,32 @@ fun HomeTab(
         null
     }
     val homeState = remember(visibleHomeState, flowShelf) { withFlowShelf(visibleHomeState, flowShelf) }
+    // YouTube Music's chips over the feed: Energize, Workout, Relax and the
+    // rest. A chip's feed is YouTube's own, so it goes through Home's filters
+    // too, while Flow, Top Picks and the moods, the page's own shelves, step
+    // aside. Offline there is nothing to narrow, so the chips step aside
+    // instead. (Adapted from BitChord, https://github.com/kushagrasinghx/BitChord,
+    // GNU GPL v3.)
+    val homeChips by viewModel.homeChips.collectAsStateWithLifecycle()
+    val selectedHomeChip by viewModel.selectedHomeChip.collectAsStateWithLifecycle()
+    val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
+    val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
+    val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
+    val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
+    val offline by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
+    val chip = selectedHomeChip.takeUnless { offline }
+    val chipState = remember(homeChipFeed, hideHomeVideos, hideExplicit) {
+        filteredChipFeed(homeChipFeed, hideVideos = hideHomeVideos, hideExplicit = hideExplicit)
+    }
+    val scope = rememberCoroutineScope()
+    val selectChip: (HomeChip?) -> Unit = { picked ->
+        viewModel.selectHomeChip(picked)
+        // The chips are at the head of the feed; a new feed starts there.
+        scope.launch { homeListState.scrollToItem(0) }
+    }
     with(alerts) { with(overlays) { with(actions) {
         HomeScreen(
-            state = homeState,
+            state = if (chip != null) chipState else homeState,
             listState = homeListState,
             currentSong = player.song,
             isPlaying = player.isPlaying,
@@ -182,13 +210,16 @@ fun HomeTab(
             },
             // Flow's card is a page, not a playlist, so it has no menu to hold for.
             onItemLongPress = { item -> if (item.browseId != FlowRules.FLOW_BROWSE_ID) onShelfLongPress(item) },
-            onRetry = viewModel::loadHome,
+            onRetry = { chip?.let(viewModel::selectHomeChip) ?: viewModel.loadHome() },
             refreshing = MainViewModel.Feed.HOME in refreshing,
             onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
             pullState = homePull,
             contentPadding = listPadding,
-            onLoadMore = viewModel::loadMoreHome,
-            loadingMore = homeLoadingMore,
+            onLoadMore = if (chip != null) viewModel::loadMoreHomeChip else viewModel::loadMoreHome,
+            loadingMore = if (chip != null) homeChipLoadingMore else homeLoadingMore,
+            chips = homeChips,
+            selectedChip = chip,
+            onChipSelect = selectChip.takeUnless { offline },
             recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideRecents,
             topPicks = topPicks,
             topPicksLoading = topPicksLoading,
@@ -215,6 +246,23 @@ fun HomeTab(
             },
         )
     } } }
+}
+
+/**
+ * A Home chip's feed as Home shows it: without music videos or explicit
+ * cards when those are hidden, as the whole feed is. Anything but a loaded
+ * feed, or no filter on, is left as it is.
+ */
+internal fun filteredChipFeed(
+    state: UiState<List<HomeShelf>>,
+    hideVideos: Boolean,
+    hideExplicit: Boolean,
+): UiState<List<HomeShelf>> {
+    if (state !is UiState.Success || (!hideVideos && !hideExplicit)) return state
+    var shelves = state.data
+    if (hideVideos) shelves = shelves.withoutVideos()
+    if (hideExplicit) shelves = shelves.withoutExplicit()
+    return UiState.Success(shelves)
 }
 
 /**
