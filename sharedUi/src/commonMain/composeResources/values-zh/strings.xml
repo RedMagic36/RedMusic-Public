@@ -217,6 +217,7 @@
     <string name="queue_close_selection">关闭选择模式</string>
     <string name="queue_selected_count">已选择 %1$d 项</string>
     <string name="queue_add_to_playlist">播放列表</string>
+    <string name="queue_swipe_add_to_playlist">添加到播放列表</string>
     <string name="queue_selection_remove">移除</string>
     <string name="queue_download">下载</string>
     <string name="queue_undo">撤销</string>

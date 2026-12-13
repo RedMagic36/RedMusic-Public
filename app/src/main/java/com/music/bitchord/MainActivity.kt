@@ -2641,6 +2641,10 @@ private fun BitChordApp(
                     playlistTarget = online
                     playlistTargetTitle = null
                     playlistTargetArtwork = null
+                } else if (songs.size == 1) {
+                    // One file on this device, swiped or picked on its own,
+                    // goes to the device's own playlists, as from its menu.
+                    offlinePlaylistTarget = songs.first()
                 }
             },
             onDownloadQueueRows = { songs -> startDownload(songs, null) },

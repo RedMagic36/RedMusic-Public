@@ -217,6 +217,7 @@
     <string name="queue_close_selection">Zamknij zaznaczanie</string>
     <string name="queue_selected_count">Wybrano: %1$d</string>
     <string name="queue_add_to_playlist">Playlista</string>
+    <string name="queue_swipe_add_to_playlist">Dodaj do playlisty</string>
     <string name="queue_selection_remove">Usuń</string>
     <string name="queue_download">Pobierz</string>
     <string name="queue_undo">Cofnij</string>

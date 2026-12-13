@@ -44,6 +44,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
@@ -252,7 +253,10 @@ internal fun InlineQueue(
      * leaves the queue without Select. Undo is the host's: see [undoNotice].
      */
     onRemoveRows: ((List<Int>) -> Unit)? = null,
-    /** Files the picked rows' songs in a playlist; null leaves that action out. */
+    /**
+     * Files songs in a playlist: the rows picked in Select, or one row swiped
+     * to the right. Null leaves both out.
+     */
     onAddRowsToPlaylist: ((List<Song>) -> Unit)? = null,
     /** Downloads the picked rows' songs; null leaves that action out. */
     onDownloadRows: ((List<Song>) -> Unit)? = null,
@@ -293,6 +297,7 @@ internal fun InlineQueue(
     val selection = remember { QueueSelectionState() }
     val selectable = remember(tracks) { tracks.selectable }
     val selecting = selection.active
+    val addToPlaylist: ((Song) -> Unit)? = onAddRowsToPlaylist?.let { add -> { song -> add(listOf(song)) } }
     // Rows that left the queue leave the selection, and a party host taking the
     // controls ends it: the queue is theirs to edit then.
     LaunchedEffect(selectable, controlsLocked) {
@@ -423,6 +428,7 @@ internal fun InlineQueue(
                             onClick = { if (selecting) selection.toggle(track) else onJumpTo(track.timelineIndex) },
                             onRemove = { onRemove(track.timelineIndex) },
                             locked = controlsLocked,
+                            onAddToPlaylist = addToPlaylist?.let { add -> { add(track.song) } },
                             selected = if (selecting) selection.isSelected(track) else null,
                             modifier = queueMotion(),
                         )
@@ -456,7 +462,7 @@ internal fun InlineQueue(
                             QueueClearButton(MaterialTheme.typography.labelLarge, controlsLocked, onClear)
                         }
                     }
-                    queueSection(tracks.user, QueueSection.USER, drag, effectiveLocked, onJumpTo, onRemove, selection)
+                    queueSection(tracks.user, QueueSection.USER, drag, effectiveLocked, onJumpTo, onRemove, selection, addToPlaylist)
                 }
                 if (tracks.context.isNotEmpty()) {
                     item(key = "header-context") {
@@ -469,13 +475,13 @@ internal fun InlineQueue(
                             modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
                         )
                     }
-                    queueSection(tracks.context, QueueSection.CONTEXT, drag, controlsLocked, onJumpTo, onRemove, selection)
+                    queueSection(tracks.context, QueueSection.CONTEXT, drag, controlsLocked, onJumpTo, onRemove, selection, addToPlaylist)
                 }
                 if (autoplayEnabled || tracks.autoplay.isNotEmpty()) {
                     item(key = "autoplay-heading") {
                         AutoplayHeading(hasTracks = tracks.autoplay.isNotEmpty(), modifier = queueMotion())
                     }
-                    queueSection(tracks.autoplay, QueueSection.AUTOPLAY, drag, controlsLocked, onJumpTo, onRemove, selection)
+                    queueSection(tracks.autoplay, QueueSection.AUTOPLAY, drag, controlsLocked, onJumpTo, onRemove, selection, addToPlaylist)
                 }
             }
             // The held row, drawn over the list where the finger is. Positioned
@@ -532,6 +538,7 @@ private fun LazyListScope.queueSection(
     onJumpTo: (Int) -> Unit,
     onRemove: (Int) -> Unit,
     selection: QueueSelectionState,
+    onAddToPlaylist: ((Song) -> Unit)?,
 ) {
     items(rows, key = { it.key }) { track ->
         val held = drag.held?.key == track.key
@@ -547,6 +554,7 @@ private fun LazyListScope.queueSection(
             onClick = { if (selecting) selection.toggle(track) else onJumpTo(track.timelineIndex) },
             onRemove = { onRemove(track.timelineIndex) },
             locked = locked,
+            onAddToPlaylist = onAddToPlaylist?.let { add -> { add(track.song) } },
             selected = if (selecting) selection.isSelected(track) else null,
             draggable = !locked && !selecting,
             onDragStart = { drag.start(track.key, section) },
@@ -872,6 +880,12 @@ private fun InlineQueueRow(
     /** @see InlineQueue */
     locked: Boolean = false,
     /**
+     * Swiping the row to the right files its song in a playlist; null leaves
+     * that swipe out. The queue lock doesn't hold it back, because adding a
+     * song to a playlist leaves the queue as it is.
+     */
+    onAddToPlaylist: (() -> Unit)? = null,
+    /**
      * Null outside Select. Inside it, whether this row is picked: the row then
      * shows a tick in place of its remove button, and neither swipes nor drags.
      */
@@ -889,6 +903,7 @@ private fun InlineQueueRow(
     val haptics = rememberHaptics()
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 72.dp.toPx() }
+    val addReachPx = with(density) { 120.dp.toPx() }
     // The swipe and handle detectors below start once and keep running across
     // recompositions, so they read the row's callbacks through these. A song
     // added, moved or taken out above this row changes its timeline index, and
@@ -896,6 +911,7 @@ private fun InlineQueueRow(
     // out whichever song had come to sit there. Adapted from Auris
     // (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
     val currentOnRemove by rememberUpdatedState(onRemove)
+    val currentOnAddToPlaylist by rememberUpdatedState(onAddToPlaylist)
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
@@ -905,22 +921,31 @@ private fun InlineQueueRow(
         }
     }
 
-    val swipeGesture = if (!isCurrent && !locked && !lifted && selected == null) {
-        Modifier.pointerInput(Unit) {
+    // Left takes the row out of the queue; right files its song in a playlist.
+    // Adapted from LastWave (https://github.com/Clash-Projects/LastWave-Native, GNU GPL v3).
+    val canRemove = !isCurrent && !locked && !lifted && selected == null
+    val canAdd = !isCurrent && !lifted && selected == null && onAddToPlaylist != null
+    val swipeGesture = if (canRemove || canAdd) {
+        Modifier.pointerInput(canRemove, canAdd) {
             var swiping = false
             try {
                 detectHorizontalDragGestures(
                     onDragStart = { swiping = true },
                     onDragEnd = {
                         swiping = false
-                        if (swipeOffset.value <= -dismissThresholdPx) {
-                            scope.launch {
+                        when (queueSwipeOutcome(swipeOffset.value, dismissThresholdPx, canRemove, canAdd)) {
+                            QueueSwipe.REMOVE -> scope.launch {
                                 haptics.play(Haptic.Tap)
                                 swipeOffset.animateTo(-1200f, tween(durationMillis = 180, easing = FastOutSlowInEasing))
                                 currentOnRemove()
                             }
-                        } else {
-                            settle()
+                            QueueSwipe.ADD_TO_PLAYLIST -> {
+                                haptics.play(Haptic.Tap)
+                                // The song stays in the queue, so its row comes back.
+                                settle()
+                                currentOnAddToPlaylist?.invoke()
+                            }
+                            QueueSwipe.SETTLE -> settle()
                         }
                     },
                     onDragCancel = {
@@ -928,9 +953,9 @@ private fun InlineQueueRow(
                         settle()
                     },
                     onHorizontalDrag = { change, dragAmount ->
-                        if (dragAmount < 0f || swipeOffset.value < 0f) {
+                        val newOffset = queueSwipeOffset(swipeOffset.value, dragAmount, canRemove, canAdd, addReachPx)
+                        if (newOffset != swipeOffset.value) {
                             change.consume()
-                            val newOffset = (swipeOffset.value + dragAmount).coerceAtMost(0f)
                             scope.launch { swipeOffset.snapTo(newOffset) }
                         }
                     }
@@ -949,6 +974,23 @@ private fun InlineQueueRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp)),
     ) {
+        if (swipeOffset.value > 0f) {
+            val addAlpha = (swipeOffset.value / dismissThresholdPx).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Color(0xFF43A047).copy(alpha = addAlpha * 0.9f))
+                    .padding(start = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    contentDescription = stringResource(Res.string.queue_swipe_add_to_playlist),
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
         if (!isCurrent && !locked && swipeOffset.value < 0f) {
             val deleteAlpha = (-swipeOffset.value / dismissThresholdPx).coerceIn(0f, 1f)
             Box(
