@@ -875,6 +875,7 @@ object InnertubeParser {
             ),
             isPodcast = true,
             isExplicit = renderer.hasExplicitBadge(),
+            feedbackToken = extractFeedbackToken(renderer),
         )
     }
 
@@ -1512,19 +1513,31 @@ object InnertubeParser {
     /**
      * The "Remove from history" feedback token on a history row's menu, or
      * null. The same plain menu items also carry other feedback actions —
-     * "Don't recommend this", for one — so only the item wearing the DELETE
+     * "Don't recommend this", for one — so only the item wearing the history
      * icon is taken; sending a stranger's token would quietly do something
-     * else to the account.
+     * else to the account. YouTube names that icon REMOVE_FROM_HISTORY now
+     * and DELETE before, and has moved the endpoint deeper into the item, so
+     * both names are accepted and the token is looked for anywhere inside
+     * that one item.
      */
-    private fun extractFeedbackToken(renderer: JsonObject): String? =
-        renderer.o("menu")
-            ?.o("menuRenderer")
-            ?.a("items")
-            ?.firstNotNullOfOrNull { item ->
-                val service = item.o("menuServiceItemRenderer") ?: return@firstNotNullOfOrNull null
-                if (service.o("icon")?.s("iconType") != "DELETE") return@firstNotNullOfOrNull null
-                service.o("serviceEndpoint")?.o("feedbackEndpoint")?.s("feedbackToken")
-            }
+    internal fun extractFeedbackToken(renderer: JsonObject): String? {
+        val items = renderer.o("menu")?.o("menuRenderer")?.a("items") ?: return null
+        for (item in items) {
+            val service = item.o("menuServiceItemRenderer") ?: continue
+            val iconType = service.o("icon")?.s("iconType") ?: service.o("defaultIcon")?.s("iconType")
+            if (iconType != "REMOVE_FROM_HISTORY" && iconType != "DELETE") continue
+            return feedbackTokenIn(service)
+        }
+        return null
+    }
+
+    /** The first `feedbackEndpoint.feedbackToken` anywhere under [element]. */
+    private fun feedbackTokenIn(element: JsonElement?): String? = when (element) {
+        is JsonObject -> element.o("feedbackEndpoint")?.s("feedbackToken")?.takeIf { it.isNotBlank() }
+            ?: element.values.firstNotNullOfOrNull(::feedbackTokenIn)
+        is JsonArray -> element.firstNotNullOfOrNull(::feedbackTokenIn)
+        else -> null
+    }
 
     /**
      * The account's own state for one track, read off the watch queue's row
