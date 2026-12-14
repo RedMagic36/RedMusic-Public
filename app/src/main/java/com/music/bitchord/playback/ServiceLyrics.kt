@@ -45,6 +45,8 @@ internal class ServiceLyrics(
 ) {
     private var serviceLyricsJob: Job? = null
     private var serviceLyrics: List<LyricLine>? = null
+    /** The song [serviceLyrics] belong to: the previous track's lines never time against the next one. */
+    private var serviceLyricsFor: String? = null
     /** What the session's subtitle last said, so an unchanged line is not re-sent. */
     var lastPublishedSubtitle: String? = null
         private set
@@ -158,6 +160,7 @@ internal class ServiceLyrics(
             }
             withContext(Dispatchers.Main) {
                 serviceLyrics = lines
+                serviceLyricsFor = currentSong.videoId
                 if (colorOs != null && colorOsToken != null && colorOsFromPlayer != colorOsToken &&
                     colorOs.accept(colorOsToken, lines?.let { ColorOsLyrics.lrcOf(it) })
                 ) {
@@ -172,9 +175,9 @@ internal class ServiceLyrics(
                         setSessionExtras(extras)
                     }
                 }
-                if (player()?.isPlaying == true) {
-                    update()
-                }
+                // Paused too: a track chosen while paused shows its own line
+                // now, not only once Play is pressed.
+                update()
             }
         }
     }
@@ -211,7 +214,9 @@ internal class ServiceLyrics(
     fun update() {
         val exoPlayer = player() ?: return
         val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return
-        val lines = serviceLyrics
+        // Between a track change and its own lookup, the last track's lines
+        // would otherwise be timed against this one.
+        val lines = serviceLyrics?.takeIf { serviceLyricsFor == currentSong.videoId }
         val pos = loopPositionMs() ?: exoPlayer.currentPosition
         val subtitleText = lyricSubtitle(
             lines = lines.takeIf { AppSettings.syncedLyrics.value },
