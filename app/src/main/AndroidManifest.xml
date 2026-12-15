@@ -82,6 +82,8 @@
         <package android:name="com.sec.android.app.soundalive" />
         <package android:name="com.miui.audioeffect" />
         <package android:name="com.miui.misound" />
+        <!-- Android Auto's car-connection provider: whether the phone is in a car. See playback/CarConnection. -->
+        <provider android:authorities="androidx.car.app.connection" />
     </queries>
 
     <application
@@ -131,6 +133,18 @@
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="com.google.android.gms.car.application.theme"
+            android:resource="@style/Theme.Plonker.Car" />
+        <!--
+          The Plonker mark Android Auto tints onto its own surfaces, such as the
+          dashboard's media card; without it the card shows an empty square.
+          The notification's silhouette is already the single-colour form it needs.
+          (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        -->
+        <meta-data
+            android:name="androidx.car.app.TintableAttributionIcon"
+            android:resource="@drawable/ic_notification_logo" />
 
         <!--
           No android:screenOrientation here, deliberately: the app follows the
@@ -515,6 +529,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!--
+          Covers for Android Auto's browse screens, which read only content://
+          artwork. Exported so the head unit can open it; it serves only covers
+          the media session handed out. See playback/CarArtwork.
+          (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        -->
+        <provider
+            android:name=".playback.CarArtworkProvider"
+            android:authorities="${applicationId}.carart"
+            android:exported="true" />
 
         <!-- Where the Cast framework asks how this app wants to cast. -->
         <meta-data

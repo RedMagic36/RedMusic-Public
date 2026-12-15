@@ -4,4 +4,19 @@
     <style name="Theme.BitChord" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
     </style>
+
+    <!--
+      Android Auto's colours for Plonker (manifest: com.google.android.gms.car.application.theme):
+      the car's highlights take Plonker's rose. Only accents: Now Playing keeps the colours
+      Android Auto takes from each song's album artwork.
+      (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+    -->
+    <style name="Theme.Plonker.Car" parent="">
+        <item name="colorPrimary">@color/plonker_red</item>
+        <item name="colorPrimaryDark">@color/plonker_red</item>
+        <item name="colorAccent">@color/plonker_red_light</item>
+        <item name="android:colorPrimary">@color/plonker_red</item>
+        <item name="android:colorPrimaryDark">@color/plonker_red</item>
+        <item name="android:colorAccent">@color/plonker_red_light</item>
+    </style>
 </resources>

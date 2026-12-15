@@ -13,4 +13,8 @@
     <color name="ic_launcher_accent">#FFE11D48</color>
     <color name="ic_launcher_fg">#FF14161A</color>
     <color name="ic_launcher_fg_subtle">#6614161A</color>
+
+    <!-- Plonker's rose, from the launcher icon's accent: Android Auto's accent. -->
+    <color name="plonker_red">#FFE11D48</color>
+    <color name="plonker_red_light">#FFFB7185</color>
 </resources>

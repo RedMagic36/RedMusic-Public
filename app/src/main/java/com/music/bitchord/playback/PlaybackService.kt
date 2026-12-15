@@ -115,6 +115,10 @@ const val ACTION_START_STATION = "com.music.bitchord.action.START_STATION"
 const val ACTION_REVERT_TO_ORIGINAL = "com.music.bitchord.action.REVERT_TO_ORIGINAL"
 const val ACTION_SWAP_TO_VERSION = "com.music.bitchord.action.SWAP_TO_VERSION"
 
+/** The car's Listen together controls: start a party here, or leave the one this phone is in. */
+const val ACTION_PARTY_START = "com.music.bitchord.action.PARTY_START"
+const val ACTION_PARTY_LEAVE = "com.music.bitchord.action.PARTY_LEAVE"
+
 /** Session commands bracketing an explicit radio queue replacement. */
 const val ACTION_BEGIN_RADIO_QUEUE = "com.music.bitchord.action.BEGIN_RADIO_QUEUE"
 const val ACTION_COMMIT_RADIO_QUEUE = "com.music.bitchord.action.COMMIT_RADIO_QUEUE"
@@ -176,17 +180,38 @@ class PlaybackService : MediaLibraryService() {
     private var mediaSession: MediaLibrarySession? = null
 
     /** The browse tree Android Auto and other media browsers see. */
-    private val library by lazy { LibraryBrowser(this, scope) }
+    private val library: LibraryBrowser by lazy { LibraryBrowser(this, scope, carMessages) }
 
-    /** Favorite, Shuffle, Radio and Revert on the notification and in the car. */
-    private val buttons by lazy {
+    /** Favorite and Shuffle on the notification, and in the car Radio and Listen together too. */
+    private val buttons: SessionButtons by lazy {
         SessionButtons(
             context = this,
             session = { mediaSession },
             currentItem = { player?.currentMediaItem },
             canLike = ::canLike,
             isLiked = ::isLiked,
+            inCar = { carConnection.inCar },
+            party = carParty,
         )
+    }
+
+    /** Whether the phone is in a car; the car's buttons and subtitle follow it. See [CarConnection]. */
+    private val carConnection: CarConnection by lazy {
+        CarConnection(this, scope) {
+            // The car's buttons, and the plain artist line in place of lyrics.
+            refreshCustomLayouts()
+            lyrics.update()
+        }
+    }
+
+    /** What the car tells the driver when something it asked for didn't happen. See [CarMessages]. */
+    private val carMessages: CarMessages by lazy {
+        CarMessages(context = this, scope = scope, session = { mediaSession }, sessionActivity = ::sessionActivity)
+    }
+
+    /** Listen together from the car's Now Playing. See [CarParty]. */
+    private val carParty: CarParty by lazy {
+        CarParty(context = this, scope = scope, messages = carMessages, refreshButtons = ::refreshCustomLayouts)
     }
 
     /**
@@ -353,6 +378,7 @@ class PlaybackService : MediaLibraryService() {
         loopPositionMs = { crossfade?.loopPositionMs() },
         setSessionExtras = { mediaSession?.setSessionExtras(it) },
         onColorOsLyricsChanged = { (mediaSession?.player as? SessionPlayer)?.announceMediaMetadata() },
+        inCar = { carConnection.inCar },
     )
 
     /** Auto-skips sponsor & non-music segments during playback — see [SponsorBlockCoordinator]. */
@@ -567,6 +593,9 @@ class PlaybackService : MediaLibraryService() {
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
+            // The new track's subtitle and queue title now, not on the next lyric tick:
+            // that ticker only runs while playing, so a change while paused kept the old ones.
+            lyrics.update()
             // A quality swap replaces the playing item, which Media3
             // reports here as a playlist change — indistinguishable, from
             // this callback's point of view, from the queue moving on. It
@@ -1088,6 +1117,22 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
         }
+        // In a car or not, from the platform: see [CarConnection].
+        carConnection.start()
+        // The car's Listen together folder, its QR tile and its listeners follow the party.
+        scope.launch {
+            ListenTogether.state
+                .map { s ->
+                    listOf(s.code, s.maxMembers, s.connection == ListenTogether.Connection.LIVE) +
+                        s.members.map { listOf(it.memberId, it.displayName, it.connected, it.isHost, it.avatarUrl) }
+                }
+                .distinctUntilChanged()
+                .collect {
+                    mediaSession?.notifyChildrenChanged(LibraryBrowser.MEDIA_MORE_ID, Int.MAX_VALUE, null)
+                    mediaSession?.notifyChildrenChanged(LibraryBrowser.MEDIA_PARTY_ID, Int.MAX_VALUE, null)
+                    mediaSession?.notifyChildrenChanged(LibraryBrowser.MEDIA_PARTY_LISTENERS_ID, Int.MAX_VALUE, null)
+                }
+        }
         scope.launch {
             var wasInParty = ListenTogether.state.value.inParty
             ListenTogether.state
@@ -1095,6 +1140,11 @@ class PlaybackService : MediaLibraryService() {
                 .distinctUntilChanged()
                 .collect { inParty ->
                     if (wasInParty && !inParty) bounded.rebuildBoundedContextAfterParty()
+                    // A party ended elsewhere must not leave Leave armed for the next one.
+                    carParty.onPartyChanged()
+                    // The car's Radio and party buttons come and go with the party.
+                    refreshCustomLayouts()
+                    mediaSession?.notifyChildrenChanged(LibraryBrowser.MEDIA_MORE_ID, Int.MAX_VALUE, null)
                     wasInParty = inParty
                 }
         }
@@ -1118,15 +1168,23 @@ class PlaybackService : MediaLibraryService() {
             this,
             newSessionPlayer(exoPlayer, controller),
             SessionCallback(
+                context = this,
                 scope = scope,
                 library = library,
-                buttons = buttons,
+                bounded = bounded,
+                messages = carMessages,
                 player = { player },
+                casting = { CastController.state.value.casting || castPlayback.active },
                 perform = ::performSessionCommand,
             ),
         )
             .setId(SESSION_ID)
             .setSessionActivity(sessionActivity())
+            // Media3 otherwise republishes the platform playback state every 3 s while playing,
+            // and Android Auto redraws its queue list from the top on each one: a driver who
+            // scrolled to see what's next was thrown back up. Controllers extrapolate position
+            // themselves, and seeks, track changes and pauses still send a fresh one.
+            .setPeriodicPositionUpdateEnabled(false)
             .build()
         refreshCustomLayouts()
 
@@ -1149,6 +1207,7 @@ class PlaybackService : MediaLibraryService() {
         shouldBlockPlay = { zeroVolumeObserver.shouldBlockPlayAction() },
         lyricInfo = { lyrics.colorOsLyricInfo() },
         versionSwapActive = { versionSync.active },
+        onLockedRefusal = carMessages::partyLocked,
     ) { lyrics.lastPublishedSubtitle }
 
     /**
@@ -1305,6 +1364,8 @@ class PlaybackService : MediaLibraryService() {
      * does not restart the song or lose the current position.
      */
     private fun startStationFromSession() {
+        // A party's queue is PartySync's; a station here would only drift from it.
+        if (ListenTogether.state.value.inParty) return
         val originalPlayer = player ?: return
         val currentItem = originalPlayer.currentMediaItem ?: return
         val seed = currentItem.toSong().takeIf { it.canStartStation() } ?: return
@@ -1394,10 +1455,17 @@ class PlaybackService : MediaLibraryService() {
         sessionListeners.attach(incoming)
         adoptFormatOf(incoming)
 
+        // The incoming deck carries its own playlist metadata, the car's queue title;
+        // set it right before the session first reads that deck.
+        lyrics.update()
         mediaSession?.player = newSessionPlayer(incoming, requireNotNull(crossfade))
     }
 
     private fun toggleShuffleFromSession() {
+        if (ListenTogether.state.value.controlsLocked) {
+            carMessages.partyLocked()
+            return
+        }
         if (bounded.requestShuffleToggle()) return
         // A party's queue is the server's, not the album last played here.
         // A stale canonical order would let turning shuffle off splice that
@@ -2080,6 +2148,8 @@ class PlaybackService : MediaLibraryService() {
         val newCrossfade = createCrossfadeController()
         crossfade = newCrossfade
         newCrossfade.start()
+        // The new deck's own playlist metadata, the car's queue title, before the session reads it.
+        lyrics.update()
         mediaSession?.player = newSessionPlayer(newActive, newCrossfade)
         pipeline.applyOutputRoute()
         if (items.isNotEmpty()) newActive.prepare()
@@ -2330,6 +2400,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        carConnection.stop()
         WearBridge.attachStreams(null)
         WearBridge.releaseSpeaker()
         // Let go of the receiver's player but leave its session alone: a
@@ -2390,9 +2461,15 @@ class PlaybackService : MediaLibraryService() {
     when (action) {
             ACTION_START_BOUNDED_CONTEXT -> bounded.startBoundedContext(args)
             ACTION_CLEAR_BOUNDED_CONTEXT -> bounded.clearBoundedContext()
-            ACTION_TOGGLE_AUTOPLAY -> autoplay.toggleFromNotification()
+            ACTION_TOGGLE_AUTOPLAY -> {
+                // A locked guest's toggle would flip their own saved AutoPlay and then be
+                // refused by the server; refuse it here, with the host-only notice, before either.
+                if (ListenTogether.state.value.controlsLocked) carMessages.partyLocked() else autoplay.toggleFromNotification()
+            }
             ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
             ACTION_START_STATION -> startStationFromSession()
+            ACTION_PARTY_START -> carParty.start()
+            ACTION_PARTY_LEAVE -> carParty.leave()
             ACTION_REVERT_TO_ORIGINAL -> versionSync.revertCurrentToOriginal()
             ACTION_SWAP_TO_VERSION -> versionSync.swapCurrentToVersion(args)
             ACTION_BEGIN_RADIO_QUEUE -> beginRadioQueue()

@@ -68,6 +68,11 @@ internal class SessionPlayer(
     private val lyricInfo: () -> String? = { null },
     /** Whether a version swap is blending the song into another cut of it; see [VersionAudioSynchronizer]. */
     private val versionSwapActive: () -> Boolean = { false },
+    /**
+     * Something was refused because the party's host holds the controls: the
+     * surface that asked, a car above all, is told why. See [CarMessages.partyLocked].
+     */
+    private val onLockedRefusal: () -> Unit = {},
     private val getSubtitle: () -> String?,
 ) : ForwardingPlayer(player), CastSink {
 
@@ -439,12 +444,23 @@ internal class SessionPlayer(
      */
     private fun locked(): Boolean = ListenTogether.state.value.controlsLocked
 
+    /** [locked], for an action being refused: the surface that asked hears why. */
+    private fun refused(): Boolean = locked().also { if (it) onLockedRefusal() }
+
+    /** A locked play while the host has paused does nothing here; say so, as the phone does. */
+    private fun explainLockedPlay() {
+        if (locked() && !ListenTogether.state.value.playback.isPlaying) onLockedRefusal()
+    }
+
     override fun play() {
         if (shouldBlockPlay()) return
         // Locked, this plays only here — the party carries on untouched and
         // this device rejoins it wherever it has got to. See
         // [PartySync.onLockedTransport], which owns that catch-up.
-        if (lockedTransport(true)) return
+        if (lockedTransport(true)) {
+            explainLockedPlay()
+            return
+        }
         onUserIntent()
         // Held back only when a party will schedule the start for everyone
         // at once — see [PartySync.shouldDeferPlay], which starts the player
@@ -494,7 +510,10 @@ internal class SessionPlayer(
 
     override fun setPlayWhenReady(playWhenReady: Boolean) {
         if (playWhenReady && shouldBlockPlay()) return
-        if (lockedTransport(playWhenReady)) return
+        if (lockedTransport(playWhenReady)) {
+            if (playWhenReady) explainLockedPlay()
+            return
+        }
         onUserIntent()
         if (playWhenReady && deferPlayToParty()) return
         if (cast.active) {
@@ -565,7 +584,7 @@ internal class SessionPlayer(
     // host puts it, and a local seek would only be dragged back by the next
     // reconcile anyway.
     override fun seekTo(positionMs: Long) {
-        if (locked()) return refuse()
+        if (refused()) return refuse()
         onUserMove()
         if (cast.active) {
             cast.seekTo(positionMs)
@@ -575,7 +594,7 @@ internal class SessionPlayer(
     }
 
     override fun seekBack() {
-        if (locked()) return refuse()
+        if (refused()) return refuse()
         onUserMove()
         if (cast.active) {
             cast.seekTo(cast.positionMs - seekBackIncrement)
@@ -585,7 +604,7 @@ internal class SessionPlayer(
     }
 
     override fun seekForward() {
-        if (locked()) return refuse()
+        if (refused()) return refuse()
         onUserMove()
         if (cast.active) {
             cast.seekTo(cast.positionMs + seekForwardIncrement)
@@ -595,7 +614,7 @@ internal class SessionPlayer(
     }
 
     override fun seekToPrevious() {
-        if (locked()) return refuse()
+        if (refused()) return refuse()
         onUserMove()
         if (cast.active) {
             castPrevious()
@@ -605,7 +624,7 @@ internal class SessionPlayer(
     }
 
     override fun seekToDefaultPosition() {
-        if (locked()) return refuse()
+        if (refused()) return refuse()
         onUserMove()
         if (cast.active) {
             cast.seekTo(0L)
@@ -625,7 +644,7 @@ internal class SessionPlayer(
     }
 
     override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
-        if (locked()) return
+        if (refused()) return
         onUserMove()
         super.setMediaItems(mediaItems, resetPosition)
     }
@@ -635,7 +654,7 @@ internal class SessionPlayer(
         startIndex: Int,
         startPositionMs: Long,
     ) {
-        if (locked()) return
+        if (refused()) return
         onUserMove()
         super.setMediaItems(mediaItems, startIndex, startPositionMs)
     }
@@ -648,37 +667,37 @@ internal class SessionPlayer(
     // All refused while locked: the queue is what plays next, so a listener
     // who can reorder it is still choosing the music.
     override fun addMediaItems(index: Int, mediaItems: List<MediaItem>) {
-        if (locked()) return
+        if (refused()) return
         onUserMove()
         super.addMediaItems(index, mediaItems)
     }
 
     override fun addMediaItems(mediaItems: List<MediaItem>) {
-        if (locked()) return
+        if (refused()) return
         onUserMove()
         super.addMediaItems(mediaItems)
     }
 
     override fun removeMediaItem(index: Int) {
-        if (locked()) return
+        if (refused()) return
         onUserMove()
         super.removeMediaItem(index)
     }
 
     override fun removeMediaItems(fromIndex: Int, toIndex: Int) {
-        if (locked()) return
+        if (refused()) return
         onUserMove()
         super.removeMediaItems(fromIndex, toIndex)
     }
 
     override fun moveMediaItem(currentIndex: Int, newIndex: Int) {
-        if (locked()) return
+        if (refused()) return
         onUserMove()
         super.moveMediaItem(currentIndex, newIndex)
     }
 
     override fun moveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int) {
-        if (locked()) return
+        if (refused()) return
         onUserMove()
         super.moveMediaItems(fromIndex, toIndex, newIndex)
     }
@@ -688,20 +707,21 @@ internal class SessionPlayer(
         toIndex: Int,
         mediaItems: List<MediaItem>,
     ) {
-        if (locked()) return
+        if (refused()) return
         onUserMove()
         super.replaceMediaItems(fromIndex, toIndex, mediaItems)
     }
 
     override fun clearMediaItems() {
-        if (locked()) return
+        if (refused()) return
         onUserMove()
         super.clearMediaItems()
     }
 
     override fun getMediaMetadata(): MediaMetadata {
         val base = wrappedPlayer.mediaMetadata
-        val subtitle = getSubtitle()?.takeUnless { it.isBlank() }
+        // Nothing queued, nothing to caption: the last track's line stays with it.
+        val subtitle = getSubtitle()?.takeUnless { it.isBlank() }?.takeIf { wrappedPlayer.currentMediaItem != null }
         val lyrics = lyricInfo()
         if (subtitle == null && lyrics == null) return base
         return base.buildUpon().apply {
@@ -729,7 +749,7 @@ internal class SessionPlayer(
     }
 
     override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-        if (locked()) return refuse()
+        if (refused()) return refuse()
         onUserMove()
         crossfade.onSkipRequested()
         if (mediaItemIndex !in 0 until wrappedPlayer.mediaItemCount) return
@@ -760,7 +780,7 @@ internal class SessionPlayer(
     }
 
     override fun seekToPreviousMediaItem() {
-        if (locked()) return refuse()
+        if (refused()) return refuse()
         onUserMove()
         crossfade.onSkipRequested()
         if (cast.active) {
@@ -771,14 +791,14 @@ internal class SessionPlayer(
     }
 
     override fun seekToNextMediaItem() {
-        if (locked()) return refuse()
+        if (refused()) return refuse()
         onUserMove()
         crossfade.onSkipRequested()
         wrappedPlayer.seekToNextMediaItem()
     }
 
     override fun seekToNext() {
-        if (locked()) return refuse()
+        if (refused()) return refuse()
         onUserMove()
         crossfade.onSkipRequested()
         wrappedPlayer.seekToNext()

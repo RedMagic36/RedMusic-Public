@@ -9,6 +9,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionCommands as Media3SessionCommands
 import com.music.bitchord.R
+import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.Song
 
 /** The custom commands the session accepts, beyond Media3's own. */
@@ -20,6 +21,8 @@ object SessionCommands {
     val autoplay = SessionCommand(ACTION_TOGGLE_AUTOPLAY, Bundle.EMPTY)
     val shuffle = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
     val startStation = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
+    val partyStart = SessionCommand(ACTION_PARTY_START, Bundle.EMPTY)
+    val partyLeave = SessionCommand(ACTION_PARTY_LEAVE, Bundle.EMPTY)
     val revertToOriginal = SessionCommand(ACTION_REVERT_TO_ORIGINAL, Bundle.EMPTY)
     val swapToVersion = SessionCommand(ACTION_SWAP_TO_VERSION, Bundle.EMPTY)
     val beginRadioQueue = SessionCommand(ACTION_BEGIN_RADIO_QUEUE, Bundle.EMPTY)
@@ -42,6 +45,8 @@ object SessionCommands {
             .add(autoplay)
             .add(shuffle)
             .add(startStation)
+            .add(partyStart)
+            .add(partyLeave)
             .add(revertToOriginal)
             .add(swapToVersion)
             .add(beginRadioQueue)
@@ -62,16 +67,33 @@ internal fun Song.canStartStation(): Boolean =
         !videoId.startsWith("content://") &&
         !videoId.startsWith("file://")
 
+/** The car's Listen together button, as it shows now. */
+enum class CarPartyButton {
+    /** Create a party. */
+    START,
+
+    /** Creating one; a sleeping party server can take a while to answer. */
+    CREATING,
+
+    /** Leave the party. */
+    LEAVE,
+
+    /** Tapped once: a second tap leaves. */
+    CONFIRM_LEAVE,
+}
+
 /**
  * What the transport surfaces show beside play, pause and skip.
  *
  * @property favorite null when the track can't be liked from here; otherwise whether it is.
+ * @property station Radio, in the car.
+ * @property party the car's Listen together button; null when there's none to offer.
  */
 data class ButtonPlan(
     val favorite: Boolean?,
     val shuffleOn: Boolean,
     val station: Boolean,
-    val revert: Boolean,
+    val party: CarPartyButton?,
 )
 
 /** The pure half of [SessionButtons]: which buttons, in which state. */
@@ -81,31 +103,40 @@ object SessionButtonRules {
         canLike: Boolean,
         liked: Boolean,
         shuffleOn: Boolean,
-        pinnedToOriginal: Boolean,
+        inParty: Boolean = false,
+        canStartParty: Boolean = false,
+        partyStarting: Boolean = false,
+        leaveArmed: Boolean = false,
     ): ButtonPlan = ButtonPlan(
         favorite = if (canLike) liked else null,
         shuffleOn = shuffleOn,
-        station = song?.canStartStation() == true,
-        // A substituted track can go back to the YouTube upload it was
-        // queued as, unless it is already pinned there or is a local file.
-        revert = song != null && song.hasYouTubeOriginal() && song.localUri == null && !pinnedToOriginal,
+        // In a party the queue is shared: Radio acts on this player alone,
+        // behind PartySync's back, so it's left out there.
+        station = !inParty && song?.canStartStation() == true,
+        party = when {
+            inParty -> if (leaveArmed) CarPartyButton.CONFIRM_LEAVE else CarPartyButton.LEAVE
+            canStartParty -> if (partyStarting) CarPartyButton.CREATING else CarPartyButton.START
+            else -> null
+        },
     )
 }
 
 /**
  * The secondary buttons on every transport surface: Favorite and Shuffle on
- * the phone's notification and lock screen, with Radio and Revert added for
- * controllers that have room for them, Android Auto above all.
+ * the phone's notification and lock screen, and in a car Radio and Listen
+ * together too.
  *
- * The phone/lock-screen notification is driven by Media3's own internal
- * controller, so it gets an explicit override limited to Favorite/Shuffle;
- * every other connected controller falls back to the broadcast list, which
- * also carries Radio/Revert.
+ * The phone's media panel, Android Auto and a car's own media centre all
+ * read the platform session's custom actions, and Media3 has one slot for
+ * those that both the broadcast list and the notification controller's
+ * override write into: whichever lands last wins. So both get the same
+ * list, the car's while the phone is in one ([inCar]). A broadcast that
+ * always carried the car buttons put Start radio and Revert on the phone's
+ * panel and made its buttons flicker between two and four, depending on
+ * which write a playback update caught.
  *
- * Media3 mirrors the notification controller's buttons into the platform
- * session's custom actions, and Android Auto reads the platform session, not
- * the broadcast list. So while a car is connected the notification override
- * carries the car buttons too, or Radio/Revert vanish from Auto.
+ * Revert to original stays on the phone's player: on a wide car screen every
+ * button shows as an unlabelled icon, and a bare ↻ reads as repeat to a driver.
  *
  * Every button goes out as a media button preference pinned to the overflow,
  * not as a custom layout. A custom layout lets its first
@@ -118,54 +149,63 @@ object SessionButtonRules {
  * vivo, Sony, Nothing), whose seek bar doesn't stretch over an empty slot.
  */
 @UnstableApi
-class SessionButtons(
+internal class SessionButtons(
     private val context: Context,
     private val session: () -> MediaSession?,
     private val currentItem: () -> MediaItem?,
     private val canLike: (MediaItem?) -> Boolean,
     private val isLiked: (MediaItem?) -> Boolean,
+    /** Whether the phone is in a car; see [CarConnection]. */
+    private val inCar: () -> Boolean,
+    /** The car's Listen together button's state; see [CarParty]. */
+    private val party: CarParty,
     private val shuffleOn: () -> Boolean = { QueueShuffle.enabled.value },
-    private val pinnedToOriginal: (String) -> Boolean = OriginalVersion::isPinned,
 ) {
-    /** Android Auto / Automotive controllers currently connected to the session. */
-    private val carControllers = mutableSetOf<MediaSession.ControllerInfo>()
-
-    fun onConnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
-        if (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller)) {
-            carControllers += controller
-            refresh()
-        }
-    }
-
-    fun onDisconnected(controller: MediaSession.ControllerInfo) {
-        if (carControllers.remove(controller)) refresh()
-    }
+    /** What [refresh] last published, and to which session and notification controller. */
+    private var publishedButtons: List<CommandButton>? = null
+    private var publishedSession: MediaSession? = null
+    private var publishedController: MediaSession.ControllerInfo? = null
 
     /** Pushes the current button state to every surface. */
     fun refresh() {
         val session = session() ?: return
         val plan = plan()
-        val car = carButtons(plan)
-        session.setMediaButtonPreferences(car)
-        session.mediaNotificationControllerInfo?.let {
-            session.setMediaButtonPreferences(it, if (carControllers.isEmpty()) notificationButtons(plan) else car)
-        }
+        val buttons = if (inCar()) carButtons(plan) else notificationButtons(plan, forCar = false)
+        // Media3 republishes the platform playback state on every call, changed or not, and
+        // Android Auto redraws its queue from the top on each one. This runs on every timeline
+        // change and like-state lookup, several times around a song change, so a driver who
+        // had scrolled the queue was thrown back up again.
+        val controller = session.mediaNotificationControllerInfo
+        if (buttons == publishedButtons && session === publishedSession && controller === publishedController) return
+        publishedButtons = buttons
+        publishedSession = session
+        publishedController = controller
+        session.setMediaButtonPreferences(buttons)
+        // The broadcast reaches the notification controller and the platform
+        // session too, but only this per-controller call republishes the
+        // platform playback state straight away.
+        controller?.let { session.setMediaButtonPreferences(it, buttons) }
     }
 
     private fun plan(): ButtonPlan {
         val item = currentItem()
-        val song = item?.toSong()
+        val party = ListenTogether.state.value
         return SessionButtonRules.plan(
-            song = song,
+            song = item?.toSong(),
             canLike = canLike(item),
             liked = isLiked(item),
             shuffleOn = shuffleOn(),
-            pinnedToOriginal = song?.let { pinnedToOriginal(it.videoId) } == true,
+            inParty = party.inParty,
+            // SharePlay's place in the car: start a party from Now Playing, then
+            // passengers scan its QR under Library > Listen together.
+            canStartParty = ListenTogether.hasServer && ListenTogether.canJoin(),
+            partyStarting = this.party.creating,
+            leaveArmed = this.party.leaveArmed,
         )
     }
 
     /** Favorite and Shuffle: the only actions shown on the phone notification. */
-    private fun notificationButtons(plan: ButtonPlan): List<CommandButton> {
+    private fun notificationButtons(plan: ButtonPlan, forCar: Boolean): List<CommandButton> {
         // The icon constant tells controllers like Android Auto what the button
         // means; the custom drawable renders the Opaline/Apple SF heart icon
         // on the notification itself.
@@ -173,32 +213,57 @@ class SessionButtons(
             CommandButton.Builder(if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
                 .setCustomIconResId(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart)
                 .setSessionCommand(SessionCommands.favorite)
-                .setDisplayName(if (liked) "Unlike" else "Like")
+                .setDisplayName(context.getString(if (liked) R.string.remove_from_liked else R.string.like))
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build()
         }
         val shuffle = CommandButton.Builder(
             if (plan.shuffleOn) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF,
         )
+            .apply {
+                // Android Auto dims only disabled buttons, so in the car "off" is the plain
+                // strands and "on" gains a dot, as other car media apps mark a toggle.
+                if (forCar) setCustomIconResId(if (plan.shuffleOn) R.drawable.ic_auto_shuffle_on else R.drawable.ic_auto_shuffle_off)
+            }
             .setSessionCommand(SessionCommands.shuffle)
-            .setDisplayName(if (plan.shuffleOn) "Shuffle off" else "Shuffle on")
+            .setDisplayName(context.getString(if (plan.shuffleOn) R.string.shuffle_off else R.string.shuffle_on))
             .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()
         return listOfNotNull(favorite, shuffle)
     }
 
-    /** Adds Radio/Revert for controllers with room for them, e.g. Android Auto. */
+    /** Adds Radio and Listen together for Android Auto. */
     private fun carButtons(plan: ButtonPlan): List<CommandButton> {
         val station = if (!plan.station) null else CommandButton.Builder(CommandButton.ICON_RADIO)
             .setSessionCommand(SessionCommands.startStation)
             .setDisplayName(context.getString(R.string.start_radio))
             .setSlots(CommandButton.SLOT_OVERFLOW)
             .build()
-        val revert = if (!plan.revert) null else CommandButton.Builder(CommandButton.ICON_SYNC)
-            .setSessionCommand(SessionCommands.revertToOriginal)
-            .setDisplayName(context.getString(R.string.revert_to_original))
-            .setSlots(CommandButton.SLOT_OVERFLOW)
-            .build()
-        return notificationButtons(plan) + listOfNotNull(station, revert)
+        val party = plan.party?.let { state ->
+            val leaving = state == CarPartyButton.LEAVE || state == CarPartyButton.CONFIRM_LEAVE
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(
+                    when (state) {
+                        CarPartyButton.START -> R.drawable.ic_auto_party_start
+                        CarPartyButton.CREATING -> R.drawable.ic_auto_party_creating
+                        CarPartyButton.LEAVE -> R.drawable.ic_auto_party_leave
+                        CarPartyButton.CONFIRM_LEAVE -> R.drawable.ic_auto_party_leave_confirm
+                    },
+                )
+                .setSessionCommand(if (leaving) SessionCommands.partyLeave else SessionCommands.partyStart)
+                .setDisplayName(
+                    context.getString(
+                        when (state) {
+                            CarPartyButton.START -> R.string.listen_together_create
+                            CarPartyButton.CREATING -> R.string.listen_together_creating
+                            CarPartyButton.LEAVE -> R.string.listen_together_leave
+                            CarPartyButton.CONFIRM_LEAVE -> R.string.auto_party_leave_confirm
+                        },
+                    ),
+                )
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build()
+        }
+        return notificationButtons(plan, forCar = true) + listOfNotNull(station, party)
     }
 }
