@@ -39,6 +39,8 @@
     <string name="signed_in">ログイン済み</string>
     <string name="not_signed_in">未ログイン</string>
     <string name="retry">再試行</string>
+    <string name="web_check_title">%1$s の簡単な確認</string>
+    <string name="web_check_body">%1$s で再生するには、ボックスをタップしてください</string>
     <string name="shuffle">シャッフル</string>
     <string name="more">その他</string>
     <string name="add_to_playlist">プレイリストに追加</string>

@@ -50,6 +50,8 @@
     <string name="signed_in">Signed in</string>
     <string name="not_signed_in">Not signed in</string>
     <string name="retry">Retry</string>
+    <string name="web_check_title">Quick check for %1$s</string>
+    <string name="web_check_body">Tap the box so %1$s can play</string>
     <string name="shuffle">Shuffle</string>
     <string name="more">More</string>
     <string name="lyrics_offset">Lyrics offset</string>

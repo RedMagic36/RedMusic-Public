@@ -504,6 +504,8 @@ object HiResMonochromeBackend {
                         failedHere += candidate
                         markDown(candidate, verdict.reason)
                     }
+                    // Not down: the check may pass with a tap a moment from now.
+                    FileVerdict.NeedsCheck -> failedHere += candidate
                 }
             }
         }
@@ -519,17 +521,38 @@ object HiResMonochromeBackend {
 
         /** No answer worth believing: unreachable, overloaded, or turning this client away. */
         data class Failed(val reason: String) : FileVerdict
+
+        /** One of Monochrome's own hosts, which streams only after its quick check has passed. See [MonochromeSession]. */
+        data object NeedsCheck : FileVerdict
     }
 
     private suspend fun resolveFileOn(url: String, duration: Long?, deadline: Long): FileVerdict {
+        // Monochrome's own hosts stream only with the session from its quick
+        // check, carried in the URL, so the player's own requests carry it too.
+        // [url] stays the one logged, without it.
+        val gated = MonochromeSession.gates(url)
+        var signed = if (gated) MonochromeSession.withSession(url, MonochromeSession.current()) else url
+        var renewed = false
         repeat(RETRY_DELAYS_MS.size + 1) { attempt ->
             coroutineContext.ensureActive()
             val probe = try {
-                probeStream(url)
+                probeStream(signed)
             } catch (e: IOException) {
                 coroutineContext.ensureActive()
                 TrackLog.d(TAG, "  ✗ hires direct probe failed on $url: ${e.message}")
                 return FileVerdict.Failed(e.message ?: "no answer")
+            }
+            if (probe.code == 401 && gated && !renewed) {
+                // No session, or one Monochrome no longer takes: run the check, once.
+                renewed = true
+                MonochromeSession.forget()
+                val fresh = MonochromeSession.fresh()
+                if (fresh == null) {
+                    TrackLog.d(TAG, "  ✗ hires direct: ${MonochromeSession.NOT_PASSED}")
+                    return FileVerdict.NeedsCheck
+                }
+                signed = MonochromeSession.withSession(url, fresh)
+                return@repeat
             }
             if (probe.code == 200 || probe.code == 206) {
                 if (probe.flacInfo == null) {
@@ -541,7 +564,7 @@ object HiResMonochromeBackend {
                     TrackLog.w(TAG, "  ✗ hires direct file below lossless floor; refusing")
                     return FileVerdict.Refused
                 }
-                return FileVerdict.Found(fileFrom(url, probe.lengthBytes, duration, probe.flacInfo))
+                return FileVerdict.Found(fileFrom(signed, probe.lengthBytes, duration, probe.flacInfo))
             }
             // Not there is about the file; any other 4xx (403, 429) is about
             // this client, and no other file on the host will fare better.
@@ -589,7 +612,7 @@ object HiResMonochromeBackend {
 
     private fun readRange(url: String, from: Long): RangeRead {
         val request = Request.Builder().url(url)
-            .header("User-Agent", BROWSER_UA)
+            .header("User-Agent", MonochromeSession.userAgent)
             .header("Range", "bytes=$from-${from + HEADER_PROBE_BYTES - 1}")
             .build()
         client.newCall(request).execute().use { response ->
@@ -617,7 +640,7 @@ object HiResMonochromeBackend {
     /** The file's size from a HEAD, for a server that withheld it from the ranged answer. 0 when unknown. */
     private fun headLength(url: String): Long = try {
         val request = Request.Builder().url(url).head()
-            .header("User-Agent", BROWSER_UA)
+            .header("User-Agent", MonochromeSession.userAgent)
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) 0L
@@ -870,7 +893,7 @@ object HiResMonochromeBackend {
         val request = try {
             Request.Builder().url(url)
                 .header("Accept", accept)
-                .header("User-Agent", BROWSER_UA)
+                .header("User-Agent", MonochromeSession.userAgent)
                 .build()
         } catch (e: IllegalArgumentException) {
             return null
@@ -887,22 +910,38 @@ object HiResMonochromeBackend {
         }
     }
 
-    private fun get(url: String): String {
+    /**
+     * A JSON read. On one of Monochrome's own hosts it carries the session from
+     * its quick check when one is held, and a refusal for want of one runs the
+     * check and asks once more. See [MonochromeSession].
+     */
+    private suspend fun get(url: String): String {
+        if (!MonochromeSession.gates(url)) return fetchJson(url)
+        try {
+            return fetchJson(MonochromeSession.withSession(url, MonochromeSession.current()))
+        } catch (e: HttpStatusException) {
+            if (e.code != 401) throw e
+        }
+        MonochromeSession.forget()
+        val fresh = MonochromeSession.fresh() ?: throw IOException(MonochromeSession.NOT_PASSED)
+        return fetchJson(MonochromeSession.withSession(url, fresh))
+    }
+
+    private class HttpStatusException(val code: Int) : IOException("HTTP $code")
+
+    private fun fetchJson(url: String): String {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
             .header("Accept-Language", "en-US,en;q=0.9")
-            .header("User-Agent", BROWSER_UA)
+            .header("User-Agent", MonochromeSession.userAgent)
             .build()
         return client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            if (!response.isSuccessful) throw HttpStatusException(response.code)
             response.body.string().takeIf { it.isNotBlank() }
                 ?: throw IOException("Empty response")
         }
     }
-
-    private const val BROWSER_UA =
-        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
 
     private fun encode(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
 }

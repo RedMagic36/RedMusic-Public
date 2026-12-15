@@ -41,6 +41,8 @@
     <string name="signed_in">Sesión iniciada</string>
     <string name="not_signed_in">Sesión no iniciada</string>
     <string name="retry">Reintentar</string>
+    <string name="web_check_title">Comprobación rápida de %1$s</string>
+    <string name="web_check_body">Toca la casilla para que %1$s pueda reproducir</string>
     <string name="shuffle">Aleatorio</string>
     <string name="more">Más</string>
     <string name="add_to_playlist">Añadir a la lista</string>

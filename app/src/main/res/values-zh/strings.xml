@@ -39,6 +39,8 @@
     <string name="signed_in">已登录</string>
     <string name="not_signed_in">未登录</string>
     <string name="retry">重试</string>
+    <string name="web_check_title">%1$s 快速验证</string>
+    <string name="web_check_body">点按方框，%1$s 即可播放</string>
     <string name="shuffle">随机播放</string>
     <string name="more">更多</string>
     <string name="add_to_playlist">添加到播放列表</string>

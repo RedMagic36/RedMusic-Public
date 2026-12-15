@@ -110,9 +110,12 @@ class HiresDirectSource(
             TrackLog.d(TAG, "  ✗ hires direct stream failed: ${e.message}")
             null
         } ?: return null
-        TrackLog.d(TAG, "  ✓ hires direct ${file.kbps}kbps ${file.url.take(96)}")
+        // Without its query, which can carry Monochrome's session.
+        TrackLog.d(TAG, "  ✓ hires direct ${file.kbps}kbps ${file.url.substringBefore('?').take(96)}")
         return SourceStream(
             url = file.url,
+            // Plonker's own name, as Monochrome asks; see [MonochromeSession].
+            headers = mapOf("User-Agent" to MonochromeSession.userAgent),
             format = com.music.bitchord.data.sources.StreamFormat(
                 codec = "flac",
                 kbps = file.kbps,

@@ -41,6 +41,8 @@
     <string name="signed_in">Connecté</string>
     <string name="not_signed_in">Non connecté</string>
     <string name="retry">Réessayer</string>
+    <string name="web_check_title">Vérification rapide pour %1$s</string>
+    <string name="web_check_body">Touchez la case pour que %1$s puisse lire</string>
     <string name="shuffle">Aléatoire</string>
     <string name="more">Plus</string>
     <string name="add_to_playlist">Ajouter à la playlist</string>

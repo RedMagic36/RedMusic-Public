@@ -4703,6 +4703,10 @@ private fun BitChordApp(
             },
         )
 
+        // A source's site check, Monochrome's, shows here over everything,
+        // and only when it wants a tap. See [WebCheckRunner].
+        com.music.bitchord.ui.components.WebCheckCardHost()
+
     }
 }
 
