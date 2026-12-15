@@ -357,6 +357,8 @@
     <string name="like_animation">Animación de Me gusta</string>
     <string name="like_animation_subtitle">Un corazón vuela hasta la portada al darle Me gusta a una canción y se rompe al quitarlo</string>
     <string name="animated_cover_art_subtitle">Reproduce el video en bucle que incluyen algunos lanzamientos</string>
+    <string name="disable_artist_video">Desactivar el vídeo en bucle del artista</string>
+    <string name="disable_artist_video_subtitle">Muestra una foto fija en lugar del vídeo en bucle en las páginas de artistas y en las recomendaciones de Inicio</string>
     <string name="dont_repeat_songs_subtitle">La reproducción automática no sugerirá una canción ya reproducida o sugerida en esta sesión</string>
     <string name="download_quality_subtitle">%1$s por pista, sin importar la conexión</string>
     <string name="filter_non_music_audio">Filtrar audios que no son música</string>

@@ -491,6 +491,8 @@
     <string name="like_animation">좋아요 애니메이션</string>
     <string name="like_animation_subtitle">곡에 좋아요를 누르면 하트가 아트워크로 날아가고, 좋아요를 취소하면 하트가 깨집니다</string>
     <string name="animated_cover_art_subtitle">일부 출시 버전에 반복 동영상이 있다면 정적 커버 대신 우선으로 재생합니다</string>
+    <string name="disable_artist_video">아티스트 반복 동영상 끄기</string>
+    <string name="disable_artist_video_subtitle">아티스트 페이지와 홈의 추천 항목에서 반복 동영상 대신 정지 사진을 표시합니다</string>
     <string name="dont_repeat_songs_subtitle">이번 세션에서 제안했거나 이미 재생한 곡은 다시 자동 재생으로 제안하지 않습니다</string>
     <string name="download_quality_subtitle">연결에 상관없이 곡당 %1$s</string>
     <string name="filter_non_music_audio">음악이 아닌 소리 필터링</string>

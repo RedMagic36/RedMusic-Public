@@ -346,6 +346,8 @@
     <string name="like_animation">Animação de curtida</string>
     <string name="like_animation_subtitle">Um coração voa até a capa quando você curte uma música e se parte quando você descurte</string>
     <string name="animated_cover_art_subtitle">Reproduz o vídeo em loop que alguns lançamentos trazem em vez de uma capa estática</string>
+    <string name="disable_artist_video">Desativar vídeo em loop do artista</string>
+    <string name="disable_artist_video_subtitle">Mostra uma foto estática em vez do vídeo em loop nas páginas de artistas e nas principais escolhas do Início</string>
     <string name="dont_repeat_songs_subtitle">A reprodução automática não sugerirá uma música já tocada ou sugerida nesta sessão</string>
     <string name="download_quality_subtitle">%1$s por faixa, independentemente da conexão</string>
     <string name="filter_non_music_audio">Filtrar áudio não musical</string>

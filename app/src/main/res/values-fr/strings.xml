@@ -345,6 +345,8 @@
     <string name="like_animation">Animation J\'aime</string>
     <string name="like_animation_subtitle">Un cœur s\'envole vers la pochette quand vous aimez un titre et se brise quand vous retirez le J\'aime</string>
     <string name="animated_cover_art_subtitle">Lit la vidéo en boucle que proposent certaines sorties au lieu d\'une pochette fixe</string>
+    <string name="disable_artist_video">Désactiver la vidéo en boucle de l\'artiste</string>
+    <string name="disable_artist_video_subtitle">Affiche une photo fixe au lieu de la vidéo en boucle sur les pages d\'artiste et dans les meilleurs choix de l\'accueil</string>
     <string name="dont_repeat_songs_subtitle">La lecture automatique ne proposera pas une chanson déjà jouée ou suggérée pendant cette session</string>
     <string name="download_quality_subtitle">%1$s par piste, quelle que soit la connexion</string>
     <string name="filter_non_music_audio">Filtrer l\'audio non musical</string>

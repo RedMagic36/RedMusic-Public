@@ -339,6 +339,8 @@
     <string name="like_animation">高評価アニメーション</string>
     <string name="like_animation_subtitle">曲を高く評価するとハートがアートワークへ飛び、評価を取り消すとハートが割れます</string>
     <string name="animated_cover_art_subtitle">静止画のジャケットの代わりに一部のリリースが持つループ動画を再生します</string>
+    <string name="disable_artist_video">アーティストのループ動画をオフ</string>
+    <string name="disable_artist_video_subtitle">アーティストページとホームのトップピックで、ループ動画の代わりに静止画を表示します</string>
     <string name="dont_repeat_songs_subtitle">オートプレイは、このセッションで既に再生または提案された曲を再度提案しません</string>
     <string name="download_quality_subtitle">接続にかかわらず、1トラックあたり%1$s</string>
     <string name="filter_non_music_audio">音楽以外の音声を除外</string>

@@ -387,6 +387,8 @@
     <string name="like_animation">Animazione Mi piace</string>
     <string name="like_animation_subtitle">Un cuore vola sulla copertina quando metti Mi piace a un brano e si spezza quando lo togli</string>
     <string name="animated_cover_art_subtitle">Riproduce il video in loop fornito da alcune release invece di una copertina statica</string>
+    <string name="disable_artist_video">Disattiva il video in loop dell\'artista</string>
+    <string name="disable_artist_video_subtitle">Mostra una foto fissa al posto del video in loop nelle pagine degli artisti e nelle scelte top della Home</string>
     <string name="dont_repeat_songs_subtitle">AutoPlay non suggerirà un brano già riprodotto o suggerito in questa sessione</string>
     <string name="download_quality_subtitle">%1$s per brano, indipendentemente dalla connessione</string>
     <string name="filter_non_music_audio">Filtra audio non musicale</string>

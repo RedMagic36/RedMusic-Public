@@ -344,6 +344,8 @@
     <string name="like_animation">„Gefällt mir“-Animation</string>
     <string name="like_animation_subtitle">Ein Herz fliegt zum Cover, wenn dir ein Song gefällt, und zerbricht, wenn du das zurücknimmst</string>
     <string name="animated_cover_art_subtitle">Spielt das Endlosvideo ab, das manche Veröffentlichungen anstelle eines Standbilds mitbringen</string>
+    <string name="disable_artist_video">Loop-Video des Künstlers deaktivieren</string>
+    <string name="disable_artist_video_subtitle">Zeigt auf Künstlerseiten und in den Top-Empfehlungen auf der Startseite ein Standbild statt des Loop-Videos</string>
     <string name="dont_repeat_songs_subtitle">Die automatische Wiedergabe schlägt in dieser Sitzung keinen bereits gespielten oder vorgeschlagenen Song erneut vor</string>
     <string name="download_quality_subtitle">%1$s pro Track, unabhängig von der Verbindung</string>
     <string name="filter_non_music_audio">Nicht-Musik-Audio filtern</string>
