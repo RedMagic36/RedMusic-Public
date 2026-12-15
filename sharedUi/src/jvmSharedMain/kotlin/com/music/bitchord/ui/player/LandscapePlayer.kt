@@ -1,7 +1,6 @@
 package com.music.bitchord.ui.player
 
 import com.music.bitchord.sharedui.resources.*
-import com.music.bitchord.ui.icons.OpalineIcons
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedContent
@@ -463,16 +462,16 @@ internal fun LandscapeCredits(
                 )
             }
         }
-        Spacer(Modifier.width(10.dp))
+        // The glyphs' own touch boxes carry the rest of the gap.
+        Spacer(Modifier.width(4.dp))
         // Same gate as the portrait player's: no account to like against for a
         // guest — but a local file or a finished download is liked on the
         // device, which needs none.
         if (signedIn || song.localUri != null) {
             LikeGlyph(liked = likeStatus == LikeStatus.LIKE, onToggleLike = onToggleLike)
-            Spacer(Modifier.width(8.dp))
         }
-        CircleGlyph(
-            icon = if (showRevertCue) Icons.AutoMirrored.Rounded.Undo else OpalineIcons.MoreCircle,
+        TitleGlyph(
+            icon = if (showRevertCue) Icons.AutoMirrored.Rounded.Undo else BitChordIcons.PlayerEllipsis,
             contentDescription = stringResource(Res.string.more),
             onClick = onOpenMenu,
             modifier = Modifier.menuAnchor(),

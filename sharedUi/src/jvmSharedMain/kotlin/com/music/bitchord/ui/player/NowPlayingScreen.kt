@@ -180,7 +180,6 @@ import com.music.bitchord.ui.LyricsProviderState
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
-import com.music.bitchord.ui.icons.OpalineIcons
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.lyrics.LyricLine
@@ -3622,7 +3621,8 @@ fun NowPlayingScreen(
                                     }
                                 }
                             }
-                            Spacer(Modifier.width(10.dp))
+                            // The glyphs' own touch boxes carry the rest of the gap.
+                            Spacer(Modifier.width(4.dp))
                             // Beside the credits rather than down in the toggle row:
                             // liking is about *this song*, and the row below is about
                             // how the queue plays. Guests get nothing to tap, since
@@ -3631,7 +3631,6 @@ fun NowPlayingScreen(
                             // device's own Liked playlist and needs no account.
                             if (signedIn || song.localUri != null) {
                                 LikeGlyph(liked = likeStatus == LikeStatus.LIKE, onToggleLike = onToggleLike)
-                                Spacer(Modifier.width(8.dp))
                             }
                             // While the lyrics are up the menu glyph becomes the share
                             // entry: the same pick mode a long-press on a line opens,
@@ -3646,12 +3645,12 @@ fun NowPlayingScreen(
                             // whichever way the controls are.
                             val lyricsShareGlyphVisible = lyricsOpen && collapseDone && lyricsShareEnabled &&
                                 !lyrics.isNullOrEmpty() && (!lyricsControlsOpen || lyricPicker.picking)
-                            CircleGlyph(
+                            TitleGlyph(
                                 icon = when {
                                     showRevertCue -> Icons.AutoMirrored.Rounded.Undo
                                     lyricsShareGlyphVisible && lyricPicker.picking -> Icons.Rounded.Close
                                     lyricsShareGlyphVisible -> Icons.Rounded.IosShare
-                                    else -> OpalineIcons.MoreCircle
+                                    else -> BitChordIcons.PlayerEllipsis
                                 },
                                 contentDescription = stringResource(
                                     when {

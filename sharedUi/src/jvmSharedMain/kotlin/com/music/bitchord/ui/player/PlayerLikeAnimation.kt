@@ -66,9 +66,9 @@ import kotlin.random.Random
  * Adapted from LastWave (https://github.com/Clash-Projects/LastWave-Native,
  * GNU GPL v3). LastWave draws both in its pink-red, with Android's own canvas
  * and regions, and leans the falling halves with the phone's tilt sensor. Here
- * the heart is the like button's own and in the player's ink, everything is
- * drawn with Compose alone so the desktop player shares it, and the halves fall
- * straight down.
+ * the heart is the like button's own, in its red ([LikedHeartRed]), everything
+ * is drawn with Compose alone so the desktop player shares it, and the halves
+ * fall straight down.
  */
 
 /** A tap on the like button, as the animations hear it. */
@@ -112,13 +112,14 @@ private fun LayoutCoordinates.centreInRoot(): Offset =
     positionInRoot() + Offset(size.width / 2f, size.height / 2f)
 
 /**
- * The player's like button: the heart in a [CircleGlyph], which also tells the
- * like animations where it is and when it is tapped.
+ * The player's like button: a bare heart ([TitleGlyph]), filled red once the
+ * song is liked, which also tells the like animations where it is and when it
+ * is tapped.
  */
 @Composable
 internal fun LikeGlyph(liked: Boolean, onToggleLike: () -> Unit) {
     val motion = LocalPlayerLikeMotion.current
-    CircleGlyph(
+    TitleGlyph(
         icon = if (liked) OpalineIcons.FavoritesFill else OpalineIcons.Favorites,
         contentDescription = stringResource(
             if (liked) Res.string.remove_from_liked else Res.string.like,
@@ -127,7 +128,7 @@ internal fun LikeGlyph(liked: Boolean, onToggleLike: () -> Unit) {
             motion?.tapped(liked)
             onToggleLike()
         },
-        active = liked,
+        tint = if (liked) LikedHeartRed else LocalPlayerInk.current,
         haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
         modifier = Modifier.likeButtonAnchor(motion),
     )
@@ -150,7 +151,6 @@ internal fun PlayerLikeOverlay(motion: PlayerLikeMotion, modifier: Modifier = Mo
     val enabled by PlayerSettings.likeAnimation.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val running = enabled && !reduceAnimation
-    val ink = LocalPlayerInk.current
     val density = LocalDensity.current
     val frame = remember { OverlayFrame() }
     val outline = remember { heartOutlineOf(OpalineIcons.FavoritesFill) }
@@ -209,7 +209,7 @@ internal fun PlayerLikeOverlay(motion: PlayerLikeMotion, modifier: Modifier = Mo
                             controlsYLocal = controlsY,
                             overlayW = host.size.width.toFloat(),
                             overlayH = host.size.height.toFloat(),
-                            buttonWidth = button?.size?.width?.toFloat() ?: (GLYPH_DISC_DP * dpPx),
+                            buttonWidth = button?.size?.width?.toFloat() ?: (GLYPH_TOUCH_DP * dpPx),
                             iconSizePx = iconPx,
                             dpPx = dpPx,
                             halves = halves,
@@ -239,11 +239,14 @@ internal fun PlayerLikeOverlay(motion: PlayerLikeMotion, modifier: Modifier = Mo
         val currentFlight = flight
         val currentBreak = heartbreak
         if (currentFlight != null || currentBreak != null) {
-            val crackColor = if (ink.luminance() > 0.5f) Color.Black else Color.White
+            // In the like button's red: the heart that flies out, and the one that
+            // breaks, is the one the button showed.
+            val heartColor = LikedHeartRed
+            val crackColor = if (heartColor.luminance() > 0.5f) Color.Black else Color.White
             Canvas(Modifier.fillMaxSize()) {
-                currentBreak?.let { drawHeartbreak(it, ink, crackColor, layerPaint) }
+                currentBreak?.let { drawHeartbreak(it, heartColor, crackColor, layerPaint) }
                 if (currentFlight != null && flightPath != null) {
-                    drawHeartFlight(currentFlight, flightPath, ink)
+                    drawHeartFlight(currentFlight, flightPath, heartColor)
                 }
             }
         }
@@ -1324,9 +1327,11 @@ private val FLIGHT_HEART_SIZE = 88.dp
 /** How far out the burst's rings and rays reach from the artwork's middle. */
 private val BURST_RADIUS = 90.dp
 
-/** The like glyph's heart against its disc: 19dp in 34dp — see [CircleGlyph]. */
-private const val GLYPH_SHARE = 19f / 34f
+/** The like glyph's heart against its touch box: 24dp in 40dp, see [TitleGlyph]. */
+private const val GLYPH_SHARE = 24f / 40f
 
-private const val GLYPH_SIZE_DP = 19f
+/** The heart's size, for a button that hasn't reported its own yet: [TITLE_GLYPH_SIZE]. */
+private const val GLYPH_SIZE_DP = 24f
 
-private const val GLYPH_DISC_DP = 34f
+/** The button's width, likewise: [TITLE_GLYPH_TOUCH]. */
+private const val GLYPH_TOUCH_DP = 40f

@@ -15,6 +15,7 @@ import com.music.bitchord.data.model.creditSegments
 import com.music.bitchord.sharedui.resources.*
 
 import org.jetbrains.compose.resources.DrawableResource
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedContent
@@ -842,38 +843,40 @@ private fun Modifier.queueBadgeDisc(
     }
 }
 
-/** How much more of the ink [CircleGlyph]'s disc takes than its plain white — 0.45 at rest, 0.85 lit. */
-private const val CIRCLE_DISC_DODGE_GAIN = 2.5f
+/** The liked heart's red: Apple Music's, the same red as the app's AccentRed. */
+internal val LikedHeartRed = Color(0xFFFA2D48)
+
+/** What [TitleGlyph] draws its glyph at, and the box that takes its taps. */
+internal val TITLE_GLYPH_SIZE = 24.dp
+internal val TITLE_GLYPH_TOUCH = 40.dp
 
 /**
- * Translucent circular button used for the track menu and the like control.
+ * A bare glyph beside the track's title: the like button and the track menu.
  *
- * [active] brightens the disc rather than only the glyph: this sits on album
- * artwork of any colour, and a white icon on a white-ish sleeve has no tint
- * change left to make. The filled star carries the state as a shape too —
- * see [BitChordIcons.StarFilled].
+ * Nothing behind it, as ArchiveTune draws them: a disc round the menu's three
+ * dots read as a ring inside a ring. The glyph is in the player's ink, or in
+ * [tint] when the caller lights it, as the like button does in red once the
+ * song is liked.
+ *
+ * (Bare like and menu glyphs as in ArchiveTune's player,
+ * github.com/rukamori/ArchiveTune, GPL-3.0.)
  */
 @Composable
-internal fun CircleGlyph(
+internal fun TitleGlyph(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-    active: Boolean = false,
+    tint: Color = LocalPlayerInk.current,
     haptic: Haptic = Haptic.Tap,
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
-    val ink = LocalPlayerInk.current
-    val discAlpha by animateFloatAsState(
-        targetValue = if (active) 0.34f else 0.18f,
-        label = "glyphDisc",
-    )
-    val chrome = LocalPlayerChrome.current
+    val color by animateColorAsState(targetValue = tint, label = "titleGlyphTint")
     Box(
         modifier = modifier
             .glyphPressBounce(interaction)
-            .size(34.dp)
+            .size(TITLE_GLYPH_TOUCH)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -883,39 +886,17 @@ internal fun CircleGlyph(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clip(CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            // The disc carries the blend, dodged as the bottom row's glyphs are, and
-            // the glyph sits on it in plain white. The ink is mixed in at a few times
-            // the plain disc's strength: a dodge laid on this thinly is next to nothing.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .vibrantChrome(chrome)
-                    .background(
-                        if (chrome) {
-                            VibrantChromeInk.copy(alpha = (discAlpha * CIRCLE_DISC_DODGE_GAIN).coerceAtMost(1f))
-                        } else {
-                            ink.copy(alpha = discAlpha)
-                        },
-                    ),
+        Crossfade(
+            targetState = icon,
+            animationSpec = tween(durationMillis = 180),
+            label = "playerMenuGlyph",
+        ) { glyph ->
+            Icon(
+                imageVector = glyph,
+                contentDescription = contentDescription,
+                tint = color,
+                modifier = Modifier.size(TITLE_GLYPH_SIZE),
             )
-            Crossfade(
-                targetState = icon,
-                animationSpec = tween(durationMillis = 180),
-                label = "playerMenuGlyph",
-            ) { glyph ->
-                Icon(
-                    imageVector = glyph,
-                    contentDescription = contentDescription,
-                    tint = ink,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
         }
     }
 }
@@ -1263,7 +1244,7 @@ private fun PillSegment(
         modifier = Modifier
             .width(width)
             .height(BOTTOM_ACTION_SIZE)
-            // Round the highlight and both fades, not inside them — see [CircleGlyph].
+            // Round the highlight and both fades, not inside them.
             .additiveChrome(chrome && !vibrant)
             .background(if (highlighted) ink.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(
