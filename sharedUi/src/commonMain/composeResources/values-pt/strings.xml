@@ -204,6 +204,7 @@
     <string name="bedside_night_dim">Escurecimento noturno</string>
     <string name="bedside_dim_low">Baixa</string>
     <string name="bedside_dim_normal">Normal</string>
+    <string name="bedside_covered_hint">A tela está coberta, por isso fica escura. Toque duas vezes para mostrá-la.</string>
     <string name="search_top_result">Resultado principal</string>
     <string name="recognition_identify_title">Identificar música com Shazam</string>
     <string name="recognition_identify_subtitle">Toque para ouvir e identificar as músicas que tocam ao seu redor</string>

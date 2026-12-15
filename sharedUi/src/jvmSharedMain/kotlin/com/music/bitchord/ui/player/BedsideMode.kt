@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +49,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.sharedui.resources.Res
+import com.music.bitchord.sharedui.resources.bedside_covered_hint
 import com.music.bitchord.sharedui.resources.bedside_dim_low
 import com.music.bitchord.sharedui.resources.bedside_dim_normal
 import com.music.bitchord.sharedui.resources.bedside_night_dim
@@ -89,6 +92,18 @@ private const val DRIFT_GLIDE_MS = 2_000
 private val DRIFT_PATH = listOf(0 to 0, 1 to 0, 1 to -1, 0 to -1, -1 to -1, -1 to 0, -1 to 1, 0 to 1, 1 to 1)
 
 /**
+ * How long the proximity sensor has to stay covered before the page goes dark:
+ * a hand reaching for the phone passes over it on the way.
+ */
+private const val COVER_SETTLE_MS = 800L
+
+/** How long the note on the dark page stays up after a tap. */
+private const val COVERED_HINT_MS = 3_000L
+
+/** Nearer than this, in centimetres, is covered, on a sensor that measures distance at all. */
+private const val PROXIMITY_NEAR_CM = 5f
+
+/**
  * Mochy-Music inspired Bedside Mode:
  *
  * An ambient, ultra-clean night display featuring a high-legibility OLED clock,
@@ -105,6 +120,12 @@ private val DRIFT_PATH = listOf(0 to 0, 1 to 0, 1 to -1, 0 to -1, -1 to -1, -1 t
  * Kept composed by its caller with [visible] following whether it is open, so
  * it fades in and out; while hidden it composes nothing. The page drifts a few
  * dp a minute so the clock's pixels don't burn in on an OLED panel.
+ *
+ * In a pocket or face down, with the proximity sensor covered, the page goes
+ * black and the screen as dark as it goes, taking no touches. It stops holding
+ * the screen on then, so a phone left in a pocket sleeps as it would anywhere
+ * else. (As in ArchiveTune's screen saver, github.com/rukamori/ArchiveTune,
+ * GPL-3.0.)
  */
 @Composable
 fun BedsideMode(
@@ -140,7 +161,24 @@ fun BedsideMode(
         enter = fadeIn(tween(400)),
         exit = fadeOut(tween(300)),
     ) {
-        KeepScreenOn(enabled = true)
+        // Uncovered, the page comes straight back. A double-tap on the dark
+        // page shows it anyway, for a sensor that reads near with nothing
+        // there, until the sensor next reads far.
+        val covered = rememberScreenCovered()
+        var settledCovered by remember { mutableStateOf(false) }
+        var shownAnyway by remember { mutableStateOf(false) }
+        LaunchedEffect(covered) {
+            if (covered) {
+                delay(COVER_SETTLE_MS)
+                settledCovered = true
+            } else {
+                settledCovered = false
+                shownAnyway = false
+            }
+        }
+        val blackedOut = settledCovered && !shownAnyway
+        KeepScreenOn(enabled = !blackedOut)
+        DarkenWindow(enabled = blackedOut)
         val sleepTimerText = sleepTimerStatus()
 
         var currentTime by remember { mutableStateOf("") }
@@ -226,7 +264,9 @@ fun BedsideMode(
                     indication = null,
                 ) {
                     showControls = !showControls
-                },
+                }
+                // Under the dark page, TalkBack reads only that.
+                .then(if (blackedOut) Modifier.clearAndSetSemantics { } else Modifier),
         ) {
             Column(
                 modifier = Modifier
@@ -297,22 +337,29 @@ fun BedsideMode(
                         }
                     }
 
+                    // The circle is drawn inside the button, not on it. Sized
+                    // on the button, it was laid out at 36 dp and then drawn
+                    // at the 48 dp every button gets for a finger, so the
+                    // page's edge cut it off at the top and right.
                     val dismissLabel = stringResource(Res.string.dismiss)
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .semantics { contentDescription = dismissLabel },
+                        modifier = Modifier.semantics { contentDescription = dismissLabel },
                     ) {
-                        Text(
-                            text = "✕",
-                            color = Color.White.copy(alpha = 0.75f),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clearAndSetSemantics { },
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .background(Color.White.copy(alpha = 0.08f), CircleShape),
+                        ) {
+                            Text(
+                                text = "✕",
+                                color = Color.White.copy(alpha = 0.75f),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clearAndSetSemantics { },
+                            )
+                        }
                     }
                 }
 
@@ -496,5 +543,65 @@ fun BedsideMode(
                 }
             }
         }
+        // Over the page, not inside it, so not one touch reaches the page:
+        // not its controls, and not the swipe that closes it.
+        if (blackedOut) CoveredPage(onShow = { shownAnyway = true })
     }
 }
+
+/**
+ * The page while the phone is covered: black, and taking every touch, so a
+ * pocket can't press anything. A tap puts up a faint note saying why it's
+ * dark; a double-tap shows the page again.
+ */
+@Composable
+private fun CoveredPage(onShow: () -> Unit) {
+    var hintTaps by remember { mutableIntStateOf(0) }
+    var hintShown by remember { mutableStateOf(false) }
+    LaunchedEffect(hintTaps) {
+        if (hintTaps == 0) return@LaunchedEffect
+        hintShown = true
+        delay(COVERED_HINT_MS)
+        hintShown = false
+    }
+    val show by rememberUpdatedState(onShow)
+    val hint = stringResource(Res.string.bedside_covered_hint)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { hintTaps++ },
+                    onDoubleTap = { show() },
+                )
+            }
+            .clearAndSetSemantics {
+                contentDescription = hint
+                onClick {
+                    show()
+                    true
+                }
+            },
+    ) {
+        if (hintShown) {
+            Text(
+                text = hint,
+                color = Color.White.copy(alpha = 0.35f),
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 48.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Whether a proximity reading means the screen is covered. Most sensors only
+ * know near and far, and report them as 0 and their full range; a few report
+ * centimetres. So near is closer than [PROXIMITY_NEAR_CM], or than the full
+ * range on a sensor that reaches less far than that.
+ */
+internal fun proximityReadsNear(distance: Float, maximumRange: Float): Boolean =
+    distance >= 0f && distance < minOf(maximumRange, PROXIMITY_NEAR_CM)

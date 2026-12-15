@@ -18,6 +18,18 @@ internal expect val supportsLyricStripMarquee: Boolean
 @Composable
 internal expect fun KeepScreenOn(enabled: Boolean)
 
+/**
+ * Whether something is right over the screen's proximity sensor: a pocket, a
+ * pillow, the phone lying face down. Always false where there is no sensor to
+ * ask, and while this isn't on screen.
+ */
+@Composable
+internal expect fun rememberScreenCovered(): Boolean
+
+/** Turns the window's brightness down to the lowest the screen goes, for as long as [enabled]. */
+@Composable
+internal expect fun DarkenWindow(enabled: Boolean)
+
 /** The app's language, as a BCP 47 tag. */
 @Composable
 internal expect fun appLanguageTag(): String

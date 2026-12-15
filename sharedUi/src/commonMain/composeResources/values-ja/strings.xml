@@ -204,6 +204,7 @@
     <string name="bedside_night_dim">夜間減光</string>
     <string name="bedside_dim_low">低</string>
     <string name="bedside_dim_normal">標準</string>
+    <string name="bedside_covered_hint">画面が覆われているため、暗いままです。ダブルタップで表示します。</string>
     <string name="search_top_result">トップの検索結果</string>
     <string name="recognition_identify_title">Shazamで音楽を識別</string>
     <string name="recognition_identify_subtitle">タップして、周りで流れている曲を識別</string>

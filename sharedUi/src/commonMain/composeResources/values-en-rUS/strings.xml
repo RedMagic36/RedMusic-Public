@@ -305,6 +305,7 @@
     <string name="bedside_night_dim">Night dim</string>
     <string name="bedside_dim_low">Low</string>
     <string name="bedside_dim_normal">Normal</string>
+    <string name="bedside_covered_hint">The screen is covered, so it stays dark. Double-tap to show it.</string>
     <string name="search_top_result">Top result</string>
     <string name="recognition_identify_title">Identify Music with Shazam</string>
     <string name="recognition_identify_subtitle">Tap to listen and identify songs playing around you</string>

@@ -221,6 +221,8 @@
     <string name="resume_on_bluetooth_subtitle">Carry on playing when headphones, a speaker or a car connect over Bluetooth</string>
     <string name="keep_screen_on_in_player">Keep screen on in player</string>
     <string name="keep_screen_on_in_player_subtitle">Stops the screen from turning off while the main player is open</string>
+    <string name="bedside_screen_saver">Bedside screen saver</string>
+    <string name="bedside_screen_saver_subtitle">Shows Bedside mode while the phone charges. Pick Plonker on the next page</string>
     <string name="network_proxy">Proxy</string>
     <string name="network_proxy_subtitle">Send Plonker’s connections through an HTTP or SOCKS5 proxy</string>
     <string name="network_proxy_description">Plonker’s own connections go through this proxy, except to this device and your local network. If the proxy can’t be reached, nothing loads until you turn it off.</string>

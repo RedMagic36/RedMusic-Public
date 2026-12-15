@@ -1,8 +1,13 @@
 package com.music.bitchord.ui.player
 
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
 import android.os.SystemClock
 import android.view.View
+import android.view.WindowManager
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.compose.BackHandler
@@ -12,9 +17,17 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.music.bitchord.ui.theme.findWindow
 import java.util.Date
 import java.util.Locale
 import java.util.WeakHashMap
@@ -45,6 +58,67 @@ internal actual fun KeepScreenOn(enabled: Boolean) {
             val left = (screenOnHolds[view] ?: 1) - 1
             if (left > 0) screenOnHolds[view] = left else screenOnHolds.remove(view)
             view.keepScreenOn = left > 0
+        }
+    }
+}
+
+/**
+ * Listens to the proximity sensor only while the page is started: with the
+ * screen off there is nothing to darken, and the sensor is one that wakes the
+ * phone to report.
+ */
+@Composable
+internal actual fun rememberScreenCovered(): Boolean {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var covered by remember { mutableStateOf(false) }
+    DisposableEffect(context, lifecycle) {
+        val sensors = context.getSystemService(SensorManager::class.java)
+        val sensor = sensors?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+        if (sensors == null || sensor == null) return@DisposableEffect onDispose { }
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent?) {
+                val distance = event?.values?.firstOrNull() ?: return
+                covered = proximityReadsNear(distance, sensor.maximumRange)
+            }
+
+            override fun onAccuracyChanged(changed: Sensor?, accuracy: Int) = Unit
+        }
+        var listening = false
+        val observer = LifecycleEventObserver { owner, _ ->
+            val wanted = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            if (wanted != listening) {
+                listening = wanted
+                if (wanted) {
+                    sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+                } else {
+                    sensors.unregisterListener(listener)
+                    covered = false
+                }
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (listening) sensors.unregisterListener(listener)
+            covered = false
+        }
+    }
+    return covered
+}
+
+@Composable
+internal actual fun DarkenWindow(enabled: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, enabled) {
+        val window = if (enabled) findWindow(view) else null
+        if (window == null) return@DisposableEffect onDispose { }
+        val before = window.attributes.screenBrightness
+        window.attributes = window.attributes.apply {
+            screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF
+        }
+        onDispose {
+            window.attributes = window.attributes.apply { screenBrightness = before }
         }
     }
 }

@@ -204,6 +204,7 @@
     <string name="bedside_night_dim">Atenuación nocturna</string>
     <string name="bedside_dim_low">Baja</string>
     <string name="bedside_dim_normal">Normal</string>
+    <string name="bedside_covered_hint">La pantalla está tapada, así que se queda a oscuras. Toca dos veces para mostrarla.</string>
     <string name="search_top_result">Resultado principal</string>
     <string name="recognition_identify_title">Identificar música con Shazam</string>
     <string name="recognition_identify_subtitle">Toca para escuchar e identificar las canciones que suenan a tu alrededor</string>

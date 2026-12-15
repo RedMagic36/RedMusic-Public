@@ -180,6 +180,8 @@
     <string name="resume_on_bluetooth_subtitle">Odtwarza dalej, gdy słuchawki, głośnik lub samochód połączą się przez Bluetooth</string>
     <string name="keep_screen_on_in_player">Nie wygaszaj ekranu w odtwarzaczu</string>
     <string name="keep_screen_on_in_player_subtitle">Ekran nie wyłącza się, gdy główny odtwarzacz jest otwarty</string>
+    <string name="bedside_screen_saver">Bedside jako wygaszacz ekranu</string>
+    <string name="bedside_screen_saver_subtitle">Pokazuje tryb Bedside podczas ładowania telefonu. Na następnej stronie wybierz Plonker</string>
     <string name="network_proxy">Proxy</string>
     <string name="network_proxy_subtitle">Kieruj połączenia Plonkera przez serwer proxy HTTP lub SOCKS5</string>
     <string name="network_proxy_description">Własne połączenia Plonkera przechodzą przez to proxy, z wyjątkiem tego urządzenia i sieci lokalnej. Jeśli proxy jest nieosiągalne, nic się nie wczyta, dopóki go nie wyłączysz.</string>

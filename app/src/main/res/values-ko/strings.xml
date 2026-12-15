@@ -211,6 +211,8 @@
     <string name="resume_on_bluetooth_subtitle">헤드폰, 스피커 또는 차량이 블루투스로 연결되면 이어서 재생합니다</string>
     <string name="keep_screen_on_in_player">플레이어에서 화면 켜짐 유지</string>
     <string name="keep_screen_on_in_player_subtitle">메인 플레이어가 열려 있는 동안 화면이 꺼지지 않게 합니다</string>
+    <string name="bedside_screen_saver">Bedside 화면 보호기</string>
+    <string name="bedside_screen_saver_subtitle">휴대전화를 충전하는 동안 Bedside 모드를 표시합니다. 다음 페이지에서 Plonker를 선택하세요</string>
     <string name="network_proxy">프록시</string>
     <string name="network_proxy_subtitle">Plonker의 연결을 HTTP 또는 SOCKS5 프록시를 통해 보냅니다</string>
     <string name="network_proxy_description">이 기기와 로컬 네트워크로의 연결을 제외한 Plonker 자체의 연결은 이 프록시를 거칩니다. 프록시에 연결할 수 없으면 끌 때까지 아무것도 로드되지 않습니다.</string>

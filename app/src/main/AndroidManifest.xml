@@ -504,6 +504,21 @@
             </intent-filter>
         </service>
 
+        <!--
+          Bedside mode as the phone's screen saver, picked under Screen saver in
+          the system's display settings. See BedsideDreamService. Only the
+          system may bind it, and it takes the app's name and icon there.
+        -->
+        <service
+            android:name=".ui.player.BedsideDreamService"
+            android:exported="true"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
         <!-- The transport buttons. Reached only by this app's own PendingIntents. -->
         <receiver
             android:name=".widget.MediaWidgetActions"

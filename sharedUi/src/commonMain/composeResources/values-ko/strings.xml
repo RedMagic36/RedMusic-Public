@@ -286,6 +286,7 @@
     <string name="bedside_night_dim">야간 어둡게</string>
     <string name="bedside_dim_low">낮음</string>
     <string name="bedside_dim_normal">보통</string>
+    <string name="bedside_covered_hint">화면이 가려져 있어 어둡게 유지됩니다. 두 번 탭하면 표시됩니다.</string>
     <string name="search_top_result">상위 결과</string>
     <string name="recognition_identify_title">Shazam으로 음악 인식</string>
     <string name="recognition_identify_subtitle">탭하여 주변에서 재생 중인 노래를 인식하세요</string>

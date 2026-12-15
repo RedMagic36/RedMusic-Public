@@ -178,6 +178,8 @@
     <string name="resume_on_bluetooth_subtitle">Reprend la lecture quand un casque, une enceinte ou une voiture se connecte en Bluetooth</string>
     <string name="keep_screen_on_in_player">Garder l’écran allumé dans le lecteur</string>
     <string name="keep_screen_on_in_player_subtitle">Empêche l’écran de s’éteindre tant que le lecteur principal est ouvert</string>
+    <string name="bedside_screen_saver">Bedside en économiseur d’écran</string>
+    <string name="bedside_screen_saver_subtitle">Affiche le mode Bedside pendant que le téléphone charge. Choisissez Plonker sur la page suivante</string>
     <string name="network_proxy">Proxy</string>
     <string name="network_proxy_subtitle">Faire passer les connexions de Plonker par un proxy HTTP ou SOCKS5</string>
     <string name="network_proxy_description">Les connexions de Plonker passent par ce proxy, sauf vers cet appareil et votre réseau local. Si le proxy est injoignable, rien ne se charge tant que vous ne l’avez pas désactivé.</string>

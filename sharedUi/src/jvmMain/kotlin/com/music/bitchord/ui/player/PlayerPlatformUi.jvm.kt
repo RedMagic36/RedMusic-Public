@@ -34,6 +34,13 @@ internal actual val supportsLyricStripMarquee: Boolean = false
 @Composable
 internal actual fun KeepScreenOn(enabled: Boolean) = Unit
 
+// No proximity sensor on a desktop, and its brightness isn't the app's to set.
+@Composable
+internal actual fun rememberScreenCovered(): Boolean = false
+
+@Composable
+internal actual fun DarkenWindow(enabled: Boolean) = Unit
+
 @Composable
 internal actual fun appLanguageTag(): String = Locale.getDefault().toLanguageTag()
 

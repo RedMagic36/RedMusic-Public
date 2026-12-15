@@ -204,6 +204,7 @@
     <string name="bedside_night_dim">Nachtdimmung</string>
     <string name="bedside_dim_low">Niedrig</string>
     <string name="bedside_dim_normal">Normal</string>
+    <string name="bedside_covered_hint">Der Bildschirm ist verdeckt und bleibt deshalb dunkel. Zum Anzeigen doppelt tippen.</string>
     <string name="search_top_result">Top-Ergebnis</string>
     <string name="recognition_identify_title">Musik mit Shazam erkennen</string>
     <string name="recognition_identify_subtitle">Tippen, um Songs in deiner Umgebung zu erkennen</string>

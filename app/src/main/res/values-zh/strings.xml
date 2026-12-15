@@ -172,6 +172,8 @@
     <string name="resume_on_bluetooth_subtitle">耳机、音箱或车载设备通过蓝牙连接时继续播放</string>
     <string name="keep_screen_on_in_player">播放器中保持屏幕常亮</string>
     <string name="keep_screen_on_in_player_subtitle">主播放器打开时屏幕不会自动关闭</string>
+    <string name="bedside_screen_saver">Bedside 屏保</string>
+    <string name="bedside_screen_saver_subtitle">手机充电时显示 Bedside 模式。在下一页选择 Plonker</string>
     <string name="network_proxy">代理</string>
     <string name="network_proxy_subtitle">通过 HTTP 或 SOCKS5 代理发送 Plonker 的连接</string>
     <string name="network_proxy_description">除了本设备和局域网的连接，Plonker 自身的连接都会通过此代理。如果无法连接代理，在关闭它之前将无法加载任何内容。</string>

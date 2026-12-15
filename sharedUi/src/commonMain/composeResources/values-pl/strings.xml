@@ -204,6 +204,7 @@
     <string name="bedside_night_dim">Przyciemnienie nocne</string>
     <string name="bedside_dim_low">Niskie</string>
     <string name="bedside_dim_normal">Normalne</string>
+    <string name="bedside_covered_hint">Ekran jest zasłonięty, więc pozostaje ciemny. Stuknij dwukrotnie, aby go pokazać.</string>
     <string name="search_top_result">Najlepszy wynik</string>
     <string name="recognition_identify_title">Rozpoznaj muzykę z Shazam</string>
     <string name="recognition_identify_subtitle">Dotknij, aby rozpoznać utwory grające wokół ciebie</string>

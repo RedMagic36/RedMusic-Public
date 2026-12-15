@@ -179,6 +179,8 @@
     <string name="resume_on_bluetooth_subtitle">Continua tocando quando fones, uma caixa de som ou o carro se conectam por Bluetooth</string>
     <string name="keep_screen_on_in_player">Manter a tela ligada no player</string>
     <string name="keep_screen_on_in_player_subtitle">Impede que a tela se apague enquanto o player principal estiver aberto</string>
+    <string name="bedside_screen_saver">Bedside como protetor de tela</string>
+    <string name="bedside_screen_saver_subtitle">Mostra o modo Bedside enquanto o celular carrega. Escolha Plonker na próxima página</string>
     <string name="network_proxy">Proxy</string>
     <string name="network_proxy_subtitle">Envia as conexões do Plonker por um proxy HTTP ou SOCKS5</string>
     <string name="network_proxy_description">As conexões do próprio Plonker passam por este proxy, exceto as para este dispositivo e a sua rede local. Se o proxy não puder ser acessado, nada carrega até você desativá-lo.</string>

@@ -204,6 +204,7 @@
     <string name="bedside_night_dim">夜間調暗</string>
     <string name="bedside_dim_low">低</string>
     <string name="bedside_dim_normal">正常</string>
+    <string name="bedside_covered_hint">螢幕被遮住了，所以保持黑屏。輕觸兩下即可顯示。</string>
     <string name="search_top_result">最佳結果</string>
     <string name="recognition_identify_title">使用 Shazam 識別音樂</string>
     <string name="recognition_identify_subtitle">輕按即可聆聽並識別周圍正在播放的歌曲</string>

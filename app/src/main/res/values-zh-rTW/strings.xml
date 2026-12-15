@@ -172,6 +172,8 @@
     <string name="resume_on_bluetooth_subtitle">耳機、喇叭或車用裝置透過藍牙連線時繼續播放</string>
     <string name="keep_screen_on_in_player">播放器中保持螢幕開啟</string>
     <string name="keep_screen_on_in_player_subtitle">主播放器開啟時螢幕不會自動關閉</string>
+    <string name="bedside_screen_saver">Bedside 螢幕保護程式</string>
+    <string name="bedside_screen_saver_subtitle">手機充電時顯示 Bedside 模式。在下一頁選擇 Plonker</string>
     <string name="network_proxy">代理伺服器</string>
     <string name="network_proxy_subtitle">透過 HTTP 或 SOCKS5 代理伺服器傳送 Plonker 的連線</string>
     <string name="network_proxy_description">除了本裝置和區域網路的連線，Plonker 本身的連線都會經過此代理伺服器。如果無法連線到代理伺服器，在關閉它之前將無法載入任何內容。</string>

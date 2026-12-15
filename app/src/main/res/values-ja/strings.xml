@@ -172,6 +172,8 @@
     <string name="resume_on_bluetooth_subtitle">ヘッドホン、スピーカー、車が Bluetooth で接続されたら再生を続けます</string>
     <string name="keep_screen_on_in_player">プレイヤーで画面をオンのままにする</string>
     <string name="keep_screen_on_in_player_subtitle">メインプレイヤーを開いている間、画面が消えないようにします</string>
+    <string name="bedside_screen_saver">Bedside をスクリーンセーバーに</string>
+    <string name="bedside_screen_saver_subtitle">充電中に Bedside モードを表示します。次のページで Plonker を選んでください</string>
     <string name="network_proxy">プロキシ</string>
     <string name="network_proxy_subtitle">Plonker の通信を HTTP または SOCKS5 プロキシ経由にします</string>
     <string name="network_proxy_description">このデバイスとローカルネットワークへの接続を除き、Plonker 自身の通信はこのプロキシを経由します。プロキシに接続できない場合、オフにするまで何も読み込まれません。</string>

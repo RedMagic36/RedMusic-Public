@@ -272,6 +272,15 @@ internal fun MiscellaneousSettingsGroup(
                 onClick = { AppSettings.setKeepScreenOnInPlayer(!keepScreenOn) },
             )
         }
+        val bedsideSaverTitle = stringResource(R.string.bedside_screen_saver)
+        row(bedsideSaverTitle, "bedside", "screen saver", "daydream", "charging", "clock", "night") {
+            SettingsRow(
+                icon = SfIcons.Clock,
+                title = bedsideSaverTitle,
+                subtitle = stringResource(R.string.bedside_screen_saver_subtitle),
+                onClick = { openScreenSaverSettings(context) },
+            )
+        }
         val showQueueHistoryTitle = stringResource(R.string.show_queue_history)
         row(showQueueHistoryTitle, "player", "queue", "history", "previously played") {
             SettingsRow(
@@ -357,6 +366,16 @@ internal fun MiscellaneousSettingsGroup(
                 onClick = onEditProxy,
             )
         }
+    }
+}
+
+/**
+ * The system's screen saver page, where Plonker's Bedside mode is picked and
+ * told when to start. Display settings on a phone whose maker has moved it.
+ */
+private fun openScreenSaverSettings(context: Context) {
+    for (action in listOf(Settings.ACTION_DREAM_SETTINGS, Settings.ACTION_DISPLAY_SETTINGS)) {
+        if (runCatching { context.startActivity(Intent(action)) }.isSuccess) return
     }
 }
 
