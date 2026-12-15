@@ -1,22 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" role="img" aria-label="Plonker">
-  <!-- The launcher icon (res/drawable/ic_launcher_*.xml), cropped to the part a launcher shows. -->
-  <style>
-    .bg { fill: #f5f6f8; }
-    .accent { fill: #e11d48; }
-    .fg { stroke: #14161a; }
-    .subtle { stroke: #14161a; stroke-opacity: 0.4; }
-    @media (prefers-color-scheme: dark) {
-      .bg { fill: #0e1015; }
-      .accent { fill: #fa233b; }
-      .fg, .subtle { stroke: #ffffff; }
-    }
-  </style>
-  <rect class="bg" x="18" y="18" width="72" height="72" rx="16"/>
-  <g transform="translate(54 54) scale(0.72) translate(-50 -50)" fill="none">
-    <path class="accent" d="M26,16C29.314,16 32,18.686 32,22L32,78C32,81.314 29.314,84 26,84C22.686,84 20,81.314 20,78L20,22C20,18.686 22.686,16 26,16Z"/>
-    <path class="fg" stroke-width="7" d="M56,18C69.255,18 80,28.745 80,42C80,55.255 69.255,66 56,66C42.745,66 32,55.255 32,42C32,28.745 42.745,18 56,18Z"/>
-    <path class="subtle" stroke-width="2.2" d="M56,26.5C64.56,26.5 71.5,33.44 71.5,42C71.5,50.56 64.56,57.5 56,57.5C47.44,57.5 40.5,50.56 40.5,42C40.5,33.44 47.44,26.5 56,26.5Z"/>
-    <path class="accent" d="M56,34.5C60.142,34.5 63.5,37.858 63.5,42C63.5,46.142 60.142,49.5 56,49.5C51.858,49.5 48.5,46.142 48.5,42C48.5,37.858 51.858,34.5 56,34.5Z"/>
-    <path class="fg" stroke-width="4.5" stroke-linecap="round" d="M32,42L48.5,42"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="18 18 72 72" role="img" aria-label="Plonker">
+  <defs>
+    <clipPath id="plonkerClip">
+      <rect x="18" y="18" width="72" height="72" rx="16" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#plonkerClip)">
+    <rect x="0" y="0" width="108" height="108" fill="#EFA73A" />
+    <g transform="translate(54 54) scale(0.75) translate(-50 -50)">
+      <circle cx="50" cy="50" r="23" fill="#1D1512" />
+      <circle cx="50" cy="50" r="29.5" fill="none" stroke="#1D1512" stroke-width="3.6" />
+      <path d="M 38.8,-25 V 125" fill="none" stroke="#FFF3DC" stroke-width="2.4" opacity="0.56" />
+      <path d="M 61.2,-25 V 125" fill="none" stroke="#FFF3DC" stroke-width="2.4" opacity="0.56" />
+      <path d="M 50,-25 V 27.5 C 50,31.2 55.6,33.0 55.6,37.5 C 55.6,42.0 44.4,45.5 44.4,50.0 C 44.4,54.5 55.6,58.0 55.6,62.5 C 55.6,67.0 50,68.8 50,72.5 V 125" fill="none" stroke="#FFF3DC" stroke-width="4.6" stroke-linecap="round" />
+    </g>
   </g>
 </svg>
