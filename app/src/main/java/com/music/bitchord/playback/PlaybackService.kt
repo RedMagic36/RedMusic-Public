@@ -2579,17 +2579,17 @@ internal fun retireThenStart(oldActive: ExoPlayer, oldSpare: ExoPlayer, newActiv
 /**
  * The stock renderers, plus FFmpeg after the MediaCodec one.
  *
- * FFmpeg comes last so it only gets a track no platform decoder takes: Dolby
- * Digital (Plus, Atmos) on phones without Dolby's own decoder. Atmos
+ * FFmpeg comes last so it only gets a track no platform decoder takes: AC-4
+ * and Dolby Digital (Plus, Atmos) on phones without Dolby's own decoder. Atmos
  * then plays as its 5.1 bed, folded down to stereo — the object layer needs
  * Dolby's decoder, which is the only thing that can read it. Same sink as the
  * MediaCodec renderer, so the DSP chain and the precision path see no
  * difference between the two.
  *
- * ALAC and AC-4 go to FFmpeg on every device, because MediaCodec is never
- * offered them ([withoutUnreliablePlatformDecoders]); the platform AC-4
- * decoders proved unreliable, much as the ALAC ones below did. Samsung ships
- * no ALAC codec, which is where FFmpeg
+ * ALAC goes to FFmpeg on every device, because MediaCodec is never offered
+ * it ([withoutUnreliablePlatformDecoders]). AC-4 tries the platform decoder
+ * first, Dolby's where the phone has it, and falls to FFmpeg only where none
+ * claims it. Samsung ships no ALAC codec, which is where FFmpeg
  * was proved; Qualcomm vendor images ship `c2.qti.alac.sw.decoder`, which
  * released itself on its first input buffer (realme RMX3842, Android 16) and
  * misreports position on the tracks it does play. A codec that fails mid-
@@ -2632,25 +2632,22 @@ internal open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRe
 
 
 /**
- * [selector] with no decoders for ALAC or AC-4, so `MediaCodecAudioRenderer`
- * reports them unsupported and the track selector hands them to FFmpeg —
- * unless this build's FFmpeg cannot decode one (an ABI it was not built for),
- * where a vendor codec is still better than none. Wraps rather than replaces,
- * so a subclass's own selector (the FLAC one) keeps working underneath.
+ * [selector] with no decoders for ALAC, so `MediaCodecAudioRenderer` reports
+ * it unsupported and the track selector hands it to FFmpeg — unless this
+ * build's FFmpeg cannot decode it (an ABI it was not built for), where a
+ * vendor codec is still better than none. Wraps rather than replaces, so a
+ * subclass's own selector (the FLAC one) keeps working underneath.
  *
- * AC-4 joins ALAC for the same reason: the platform decoders that claim it
- * misbehave mid-track, and a codec that fails mid-playback is never retried
- * on the next renderer.
+ * AC-4 is deliberately not excluded: it goes to Android's own AC-4 decoder
+ * for Dolby, which is what renders its Atmos. The platform decoders that
+ * claim ALAC misbehave mid-track, and a codec that fails mid-playback is
+ * never retried on the next renderer — that reasoning never covered AC-4's
+ * Dolby decoder.
  * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  */
 private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
     MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
-        val ffmpegFirst = when (mimeType) {
-            MimeTypes.AUDIO_ALAC -> ffmpegDecodesAlac
-            MimeTypes.AUDIO_AC4 -> ffmpegDecodesAc4
-            else -> false
-        }
-        if (ffmpegFirst) {
+        if (mimeType == MimeTypes.AUDIO_ALAC && ffmpegDecodesAlac) {
             emptyList()
         } else {
             selector.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
@@ -2663,7 +2660,6 @@ private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
  * than on the main thread while a player is built.
  */
 private val ffmpegDecodesAlac by lazy { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_ALAC) }
-private val ffmpegDecodesAc4 by lazy { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_AC4) }
 
 private class SponsorBlockCoordinator(
     private val context: Context,
