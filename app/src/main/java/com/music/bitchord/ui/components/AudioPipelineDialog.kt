@@ -123,9 +123,11 @@ private fun bitExactVerdict(
         "No — ${bitPerfect.sourceBits}-bit / ${rateText(bitPerfect.sourceRateHz)} converted to " +
             "${bitPerfect.deviceName}'s max"
     // Every DSP stage is bypassed on the exclusive output, so the only
-    // question left is whether the source itself was integer PCM.
-    bitPerfect.active && bitPerfect.exact -> "Yes — bit-perfect to ${bitPerfect.deviceName}"
-    bitPerfect.active -> "No — source isn't lossless PCM"
+    // questions left are whether the source itself was integer PCM, and
+    // whether Plonker's own volume for a DAC without one is below full.
+    bitPerfect.active && !bitPerfect.exact -> "No — source isn't lossless PCM"
+    bitPerfect.active && bitPerfect.turnedDown -> "No — Plonker's volume is below full"
+    bitPerfect.active -> "Yes — bit-perfect to ${bitPerfect.deviceName}"
     loudnessActive -> "No — loudness normalization"
     eqActive -> "No — equalizer"
     spatialActive -> "No — spatial audio"

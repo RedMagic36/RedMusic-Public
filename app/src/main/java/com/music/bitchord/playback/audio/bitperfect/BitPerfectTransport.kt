@@ -16,7 +16,8 @@ import java.nio.ByteBuffer
  * count, or at the closest the DAC offers when it cannot take the track's own;
  * [sampleRate] and [validBits] say which. [BitPerfectAudioSink] owns exactly
  * one at a time and drives it from the playback thread; nothing here
- * resamples, mixes or applies gain.
+ * resamples, mixes or applies gain. The one gain on this path is a
+ * [softVolume] below full, which the sink applies before it writes.
  *
  * Every call except [release] may throw [BitPerfectTransportException] once
  * the route is lost. The sink turns that into a recoverable Media3 error, so
@@ -38,6 +39,12 @@ internal interface BitPerfectTransport {
 
     /** How much audio the transport itself buffers, in frames. */
     val bufferSizeFrames: Long
+
+    /**
+     * Plonker's own volume, for an output whose DAC has none that Android
+     * can set; null wherever the DAC's own volume works.
+     */
+    val softVolume: SoftVolume? get() = null
 
     /** Copies as much of [buffer] as fits without blocking; returns the byte count taken. */
     fun write(buffer: ByteBuffer): Int

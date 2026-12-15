@@ -1506,6 +1506,8 @@
     <string name="dac_volume_subtitle">Impostato sul DAC stesso; la musica non viene riscalata</string>
     <string name="usb_allow_fixed_volume">Consenti DAC senza controllo del volume</string>
     <string name="usb_allow_fixed_volume_subtitle">Altrimenti questo DAC riproduce tramite l\'uscita normale</string>
+    <string name="bit_perfect_soft_volume">Regola il volume in Plonker</string>
+    <string name="bit_perfect_soft_volume_subtitle">Per i telefoni che riproducono i DAC USB al volume massimo. Sotto il massimo, Plonker riscala la musica, quindi non è bit-perfect. Disattivalo se il volume del telefono funziona già con il DAC.</string>
     <string name="usb_allow_fixed_volume_confirm_title">Riprodurre a piena scala?</string>
     <string name="usb_allow_fixed_volume_confirm_message">Plonker non può impostare il volume di questo tipo di DAC, quindi riproduce a piena scala e solo la sua manopola, se presente, controlla il livello. Può essere pericolosamente forte con cuffie sensibili.</string>
     <string name="convert_for_limited_dac">Converti per DAC meno potenti</string>
@@ -1515,6 +1517,7 @@
     <string name="bit_perfect_status_active">%1$s · %2$s kHz · %3$d bit</string>
     <string name="bit_perfect_status_dac_limited">%1$s · %2$s kHz · %3$d bit · massimo del DAC, convertito dal formato di questo brano</string>
     <string name="bit_perfect_status_inexact">%1$s · non esatto: questa sorgente non è PCM lossless</string>
+    <string name="bit_perfect_status_turned_down">%1$s · %2$s kHz · %3$d bit · volume abbassato in Plonker, bit-perfect al volume massimo</string>
     <string name="bit_perfect_status_waiting">In attesa di un brano lossless su un\'uscita supportata</string>
     <string name="bit_perfect_status_unavailable">Non disponibile per questo brano (%1$s)</string>
     <string name="playback_speed">Velocità di riproduzione</string>

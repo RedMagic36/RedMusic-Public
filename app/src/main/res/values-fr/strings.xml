@@ -1568,6 +1568,8 @@
     <string name="dac_volume_subtitle">Réglé sur le DAC lui-même ; la musique n\'est pas mise à l\'échelle</string>
     <string name="usb_allow_fixed_volume">Autoriser les DAC sans contrôle du volume</string>
     <string name="usb_allow_fixed_volume_subtitle">Sinon, ce DAC passe par la sortie normale</string>
+    <string name="bit_perfect_soft_volume">Régler le volume dans Plonker</string>
+    <string name="bit_perfect_soft_volume_subtitle">Pour les téléphones qui lisent les DAC USB à plein volume. En dessous du volume maximal, Plonker met la musique à l\'échelle, elle n\'est donc pas bit-perfect. Désactivez cette option si le volume de votre téléphone fonctionne déjà avec le DAC.</string>
     <string name="usb_allow_fixed_volume_confirm_title">Lire à pleine échelle ?</string>
     <string name="usb_allow_fixed_volume_confirm_message">Plonker ne peut pas régler le volume de ce type de DAC : il joue donc à pleine échelle et seul son propre bouton, s\'il en a un, contrôle le niveau. Cela peut être dangereusement fort avec un casque sensible.</string>
     <string name="convert_for_limited_dac">Convertir pour les DAC plus limités</string>
@@ -1577,6 +1579,7 @@
     <string name="bit_perfect_status_active">%1$s · %2$s kHz · %3$d bits</string>
     <string name="bit_perfect_status_dac_limited">%1$s · %2$s kHz · %3$d bits · maximum du DAC, converti depuis le format de ce morceau</string>
     <string name="bit_perfect_status_inexact">%1$s · inexact : cette source n\'est pas du PCM sans perte</string>
+    <string name="bit_perfect_status_turned_down">%1$s · %2$s kHz · %3$d bits · volume baissé dans Plonker, bit-perfect au volume maximal</string>
     <string name="bit_perfect_status_waiting">En attente d\'un morceau sans perte sur une sortie compatible</string>
     <string name="bit_perfect_status_unavailable">Indisponible pour ce morceau (%1$s)</string>
     <string name="playback_speed">Vitesse de lecture</string>

@@ -365,6 +365,12 @@ internal fun bitPerfectSubtitle(mode: BitPerfectMode, status: BitPerfectOutput.S
         R.string.bit_perfect_status_inexact,
         status.deviceName.orEmpty(),
     )
+    status.active && status.turnedDown -> stringResource(
+        R.string.bit_perfect_status_turned_down,
+        status.deviceName.orEmpty(),
+        "%.1f".format(status.sampleRateHz / 1000.0),
+        status.outputBits,
+    )
     status.active -> stringResource(
         R.string.bit_perfect_status_active,
         status.deviceName.orEmpty(),

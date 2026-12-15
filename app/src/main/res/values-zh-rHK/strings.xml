@@ -1537,6 +1537,8 @@
     <string name="dac_volume_subtitle">在 DAC 本身設定；音樂資料不會被縮放</string>
     <string name="usb_allow_fixed_volume">允許沒有音量控制的 DAC</string>
     <string name="usb_allow_fixed_volume_subtitle">否則這類 DAC 會透過一般輸出播放</string>
+    <string name="bit_perfect_soft_volume">在 Plonker 中調整音量</string>
+    <string name="bit_perfect_soft_volume_subtitle">適用於以最大音量播放 USB DAC 的手機。低於最大音量時，Plonker 會縮放音樂資料，因此不再是位元完美。如果手機音量已能控制 DAC，請關閉此項。</string>
     <string name="usb_allow_fixed_volume_confirm_title">以滿刻度播放？</string>
     <string name="usb_allow_fixed_volume_confirm_message">Plonker 無法設定這類 DAC 的音量，因此會以滿刻度播放，只有 DAC 本身的旋鈕（如果有）才能控制響度。使用靈敏的耳機時，聲音可能大到危險。</string>
     <string name="convert_for_limited_dac">為低規格 DAC 轉換</string>
@@ -1546,6 +1548,7 @@
     <string name="bit_perfect_status_active">%1$s · %2$s kHz · %3$d 位元</string>
     <string name="bit_perfect_status_dac_limited">%1$s · %2$s kHz · %3$d 位元 · DAC 上限，由此曲目的格式轉換而來</string>
     <string name="bit_perfect_status_inexact">%1$s · 不精確：此音源不是無損 PCM</string>
+    <string name="bit_perfect_status_turned_down">%1$s · %2$s kHz · %3$d 位元 · 已在 Plonker 中調低音量，最大音量時為位元完美</string>
     <string name="bit_perfect_status_waiting">正在等待受支援輸出上的無損曲目</string>
     <string name="bit_perfect_status_unavailable">此曲目無法使用（%1$s）</string>
     <string name="addon_blocked_title">無法播放這首歌</string>

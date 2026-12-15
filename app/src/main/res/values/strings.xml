@@ -1304,6 +1304,8 @@
     <string name="dac_volume_subtitle">Set on the DAC itself; the music is not scaled</string>
     <string name="usb_allow_fixed_volume">Allow DACs without volume control</string>
     <string name="usb_allow_fixed_volume_subtitle">Otherwise such a DAC plays through normal output</string>
+    <string name="bit_perfect_soft_volume">Control the volume in Plonker</string>
+    <string name="bit_perfect_soft_volume_subtitle">For phones that play USB DACs at full volume. Below full volume, Plonker scales the music, so it isn\'t bit-perfect. Turn off if your phone\'s volume already works with the DAC.</string>
     <string name="usb_allow_fixed_volume_confirm_title">Play at full scale?</string>
     <string name="usb_allow_fixed_volume_confirm_message">Plonker can\'t set this kind of DAC\'s volume, so it plays at full scale and only the DAC\'s own knob, if it has one, controls loudness. This can be dangerously loud with sensitive headphones.</string>
     <string name="convert_for_limited_dac">Convert for lower-spec DACs</string>
@@ -1313,6 +1315,7 @@
     <string name="bit_perfect_status_active">%1$s · %2$s kHz · %3$d-bit</string>
     <string name="bit_perfect_status_dac_limited">%1$s · %2$s kHz · %3$d-bit · DAC max, converted from this track\'s format</string>
     <string name="bit_perfect_status_inexact">%1$s · not exact: this source isn\'t lossless PCM</string>
+    <string name="bit_perfect_status_turned_down">%1$s · %2$s kHz · %3$d-bit · turned down in Plonker, bit-perfect at full volume</string>
     <string name="bit_perfect_status_waiting">Waiting for a lossless track on a supported output</string>
     <string name="bit_perfect_status_unavailable">Not available for this track (%1$s)</string>
 

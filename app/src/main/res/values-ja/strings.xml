@@ -1545,6 +1545,8 @@
     <string name="dac_volume_subtitle">DAC 本体で設定します。音楽データは変更されません</string>
     <string name="usb_allow_fixed_volume">音量調節のない DAC を許可</string>
     <string name="usb_allow_fixed_volume_subtitle">許可しない場合、そのような DAC は通常の出力で再生します</string>
+    <string name="bit_perfect_soft_volume">Plonker で音量を調整</string>
+    <string name="bit_perfect_soft_volume_subtitle">USB DAC を最大音量で再生してしまうスマートフォン向けです。最大音量より下げると Plonker が音楽データをスケーリングするため、ビットパーフェクトではなくなります。スマートフォンの音量がすでに DAC で機能する場合はオフにしてください。</string>
     <string name="usb_allow_fixed_volume_confirm_title">フルスケールで再生しますか？</string>
     <string name="usb_allow_fixed_volume_confirm_message">Plonker はこの種の DAC の音量を設定できないため、フルスケールで再生され、DAC 自体のつまみ（ある場合）でのみ音量を調節できます。感度の高いヘッドホンでは危険なほど大きな音になることがあります。</string>
     <string name="convert_for_limited_dac">低スペック DAC 向けに変換</string>
@@ -1554,6 +1556,7 @@
     <string name="bit_perfect_status_active">%1$s · %2$s kHz · %3$d ビット</string>
     <string name="bit_perfect_status_dac_limited">%1$s · %2$s kHz · %3$d ビット · DAC の最大値、このトラックの形式から変換</string>
     <string name="bit_perfect_status_inexact">%1$s · 正確ではありません： このソースはロスレス PCM ではありません</string>
+    <string name="bit_perfect_status_turned_down">%1$s · %2$s kHz · %3$d ビット · Plonker で音量を下げています。最大音量でビットパーフェクト</string>
     <string name="bit_perfect_status_waiting">対応する出力でロスレスのトラックを待っています</string>
     <string name="bit_perfect_status_unavailable">このトラックでは利用できません（%1$s）</string>
     <string name="playback_speed">再生速度</string>

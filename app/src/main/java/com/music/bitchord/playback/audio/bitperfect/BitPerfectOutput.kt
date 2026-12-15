@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** What a [BitPerfectAudioSink] asks of [BitPerfectOutput], kept narrow so a test can stand in for it. */
 internal interface BitPerfectOutputs {
@@ -76,6 +77,11 @@ internal object BitPerfectOutput {
          * the best format the DAC has. Never [exact]: check this one first.
          */
         val dacLimited: Boolean = false,
+        /**
+         * Plonker's own [SoftVolume] is below full, so the samples are being
+         * scaled: bit-perfect again once it is turned all the way up.
+         */
+        val turnedDown: Boolean = false,
         /** Why the last attempt fell back to normal output, if it did. */
         val fallbackReason: String? = null,
     )
@@ -134,6 +140,9 @@ internal object BitPerfectOutput {
         if (!wasAttached && attached) {
             resetTransientFailures()
         }
+        // A DAC plugged in again may have other headphones on it: start over
+        // from the phone's volume rather than wherever the last one was left.
+        if (wasAttached && !attached) synchronized(this) { softVolume = null }
         recomputeReady()
     }
 
@@ -175,6 +184,13 @@ internal object BitPerfectOutput {
     /** The DAC's Feature Unit volume while direct USB output is open; null otherwise. */
     private val _hardwareVolume = MutableStateFlow<UsbVolume.Snapshot?>(null)
     val hardwareVolume: StateFlow<UsbVolume.Snapshot?> = _hardwareVolume.asStateFlow()
+
+    /**
+     * Plonker's own volume on Android's bit-perfect mixer, made when the
+     * first track opens it and kept from then on, so the level holds from
+     * format to format. It starts at the phone's music volume.
+     */
+    private var softVolume: SoftVolume? = null
     private val pendingVolume = AtomicReference<Double?>(null)
     private val volumeExecutor = Executors.newSingleThreadExecutor { Thread(it, "BitChord-USB-volume") }
 
@@ -283,7 +299,7 @@ internal object BitPerfectOutput {
                 BitPerfectMode.OFF -> throw BitPerfectTransportException("off")
                 BitPerfectMode.USB_ANDROID -> {
                     if (Build.VERSION.SDK_INT < 34) throw BitPerfectTransportException("android_version")
-                    MixerTransport.open(manager, sampleRate, channels, sourceBits, convert)
+                    MixerTransport.open(manager, sampleRate, channels, sourceBits, convert, softVolumeFor(manager))
                 }
                 BitPerfectMode.DAP_EXCLUSIVE -> {
                     if (Build.VERSION.SDK_INT < 27) throw BitPerfectTransportException("android_version")
@@ -310,16 +326,29 @@ internal object BitPerfectOutput {
         }
         owner = requester
         active = transport
-        publishVolume((transport as? UsbDirectTransport)?.volume)
+        val soft = transport.softVolume
+        publishVolume(soft?.snapshot ?: (transport as? UsbDirectTransport)?.volume, hardware = soft == null)
         return transport
+    }
+
+    /** The mixer's [softVolume], unless it is switched off. */
+    private fun softVolumeFor(manager: AudioManager): SoftVolume? {
+        if (!AppSettings.bitPerfectSoftVolume.value) return null
+        return softVolume ?: SoftVolume(
+            SoftVolume.phoneDb(
+                manager.getStreamVolume(AudioManager.STREAM_MUSIC),
+                manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+            ),
+        ).also { softVolume = it }
     }
 
     /**
      * A newer request still queued keeps [DacVolume]'s level where it was
      * dragged to; only the last one's read-back is allowed to move it.
+     * [hardware]: whether it is the DAC's own, for the settings slider.
      */
-    private fun publishVolume(snapshot: UsbVolume.Snapshot?) {
-        _hardwareVolume.value = snapshot
+    private fun publishVolume(snapshot: UsbVolume.Snapshot?, hardware: Boolean = true) {
+        _hardwareVolume.value = snapshot.takeIf { hardware }
         DacVolume.onSnapshot(snapshot)
     }
 
@@ -333,14 +362,27 @@ internal object BitPerfectOutput {
     }
 
     /**
-     * Sets the DAC's own volume while direct USB output is open. Requests
-     * arrive as fast as a slider moves; only the latest pending one is sent.
+     * Sets the volume [DacVolume] stands for: Plonker's own on Android's
+     * mixer, the DAC's own over direct USB. Requests arrive as fast as a
+     * slider moves; only the latest pending one is sent.
+     *
+     * Never done on the caller's thread: [DacVolume] calls in holding its own
+     * lock, and [open] takes the two the other way round.
      */
-    fun setHardwareVolume(db: Double) {
+    fun setVolume(db: Double) {
         if (pendingVolume.getAndSet(db) != null) return
         volumeExecutor.execute {
             val target = pendingVolume.getAndSet(null) ?: return@execute
-            val transport = synchronized(this) { active as? UsbDirectTransport } ?: return@execute
+            val transport = synchronized(this) {
+                active?.softVolume?.let { soft ->
+                    soft.set(target)
+                    if (pendingVolume.get() == null) publishVolume(soft.snapshot, hardware = false)
+                    // An update, not a set: the sink may be publishing a new status at this moment.
+                    _status.update { if (it.active) it.copy(turnedDown = soft.gain < 1f) else it }
+                    return@execute
+                }
+                active as? UsbDirectTransport
+            } ?: return@execute
             runCatching { transport.setVolume(target) }
                 .onSuccess { snapshot ->
                     UsbDirectDevices.rememberVolume(transport.usbDeviceId, snapshot.currentDb)

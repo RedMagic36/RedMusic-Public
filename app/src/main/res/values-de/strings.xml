@@ -1567,6 +1567,8 @@
     <string name="dac_volume_subtitle">Wird am DAC selbst eingestellt; die Musik wird nicht skaliert</string>
     <string name="usb_allow_fixed_volume">DACs ohne Lautstärkeregelung zulassen</string>
     <string name="usb_allow_fixed_volume_subtitle">Sonst spielt ein solcher DAC über die normale Ausgabe</string>
+    <string name="bit_perfect_soft_volume">Lautstärke in Plonker regeln</string>
+    <string name="bit_perfect_soft_volume_subtitle">Für Telefone, die USB-DACs mit voller Lautstärke abspielen. Unter voller Lautstärke skaliert Plonker die Musik, dann ist sie nicht bit-perfekt. Schalte es aus, wenn die Lautstärke deines Telefons mit dem DAC schon funktioniert.</string>
     <string name="usb_allow_fixed_volume_confirm_title">Mit voller Aussteuerung abspielen?</string>
     <string name="usb_allow_fixed_volume_confirm_message">Plonker kann die Lautstärke dieser Art von DAC nicht einstellen. Er spielt daher mit voller Aussteuerung, und nur sein eigener Regler, falls vorhanden, ändert die Lautstärke. Mit empfindlichen Kopfhörern kann das gefährlich laut sein.</string>
     <string name="convert_for_limited_dac">Für einfachere DACs umwandeln</string>
@@ -1576,6 +1578,7 @@
     <string name="bit_perfect_status_active">%1$s · %2$s kHz · %3$d Bit</string>
     <string name="bit_perfect_status_dac_limited">%1$s · %2$s kHz · %3$d Bit · DAC-Maximum, aus dem Format dieses Titels umgewandelt</string>
     <string name="bit_perfect_status_inexact">%1$s · nicht exakt: Diese Quelle ist kein verlustfreies PCM</string>
+    <string name="bit_perfect_status_turned_down">%1$s · %2$s kHz · %3$d Bit · in Plonker leiser gestellt, bit-perfekt bei voller Lautstärke</string>
     <string name="bit_perfect_status_waiting">Warte auf einen verlustfreien Titel an einem unterstützten Ausgang</string>
     <string name="bit_perfect_status_unavailable">Für diesen Titel nicht verfügbar (%1$s)</string>
     <string name="playback_speed">Wiedergabegeschwindigkeit</string>

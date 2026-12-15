@@ -108,6 +108,7 @@ internal fun PlaybackSettingsGroup(
     val bitPerfectReady by BitPerfectOutput.ready.collectAsStateWithLifecycle()
     val dacVolume by BitPerfectOutput.hardwareVolume.collectAsStateWithLifecycle()
     val usbAllowFixedVolume by AppSettings.usbAllowFixedVolume.collectAsStateWithLifecycle()
+    val bitPerfectSoftVolume by AppSettings.bitPerfectSoftVolume.collectAsStateWithLifecycle()
     val convertForLimitedDac by AppSettings.convertForLimitedDac.collectAsStateWithLifecycle()
     val loudnessNormalization by AppSettings.loudnessNormalization.collectAsStateWithLifecycle()
     val loudnessOffOnSpeaker by AppSettings.loudnessOffOnSpeaker.collectAsStateWithLifecycle()
@@ -190,7 +191,7 @@ internal fun PlaybackSettingsGroup(
                     subtitle = stringResource(R.string.dac_volume_subtitle),
                     value = "%.1f dB".format(volume.currentDb),
                     sliderValue = volume.currentDb.toFloat(),
-                    onSliderValue = { BitPerfectOutput.setHardwareVolume(it.toDouble()) },
+                    onSliderValue = { BitPerfectOutput.setVolume(it.toDouble()) },
                     valueRange = volume.minDb.toFloat()..volume.maxDb.toFloat(),
                     steps = 0,
                 )
@@ -212,6 +213,24 @@ internal fun PlaybackSettingsGroup(
                         onCheckedChange = { on ->
                             if (on) onConfirmFixedVolume() else AppSettings.setUsbAllowFixedVolume(false)
                         },
+                    )
+                }
+            }
+        }
+        val softVolumeTitle = stringResource(R.string.bit_perfect_soft_volume)
+        row(softVolumeTitle, "volume", "usb", "dac", "bitperfect", divided = false) {
+            AnimatedVisibility(
+                visible = bitPerfectMode == BitPerfectMode.USB_ANDROID && bitPerfectMode.isSupported,
+                enter = expandVertically(IosMotion.cardSpring()) + fadeIn(),
+                exit = shrinkVertically(IosMotion.cardSpring()) + fadeOut(),
+            ) {
+                Column {
+                    RowDivider()
+                    SettingsSubRow(
+                        title = softVolumeTitle,
+                        subtitle = stringResource(R.string.bit_perfect_soft_volume_subtitle),
+                        checked = bitPerfectSoftVolume,
+                        onCheckedChange = AppSettings::setBitPerfectSoftVolume,
                     )
                 }
             }

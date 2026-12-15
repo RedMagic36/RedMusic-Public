@@ -287,7 +287,7 @@ private fun AudioOutputStatus.Snapshot.toOutputFormat(bitPerfect: BitPerfectOutp
     val dacLimited = bitPerfect.active && bitPerfect.dacLimited
     return OutputFormatUi(
         summary = if (dacLimited) "$format · DAC max" else format,
-        bitPerfect = bitPerfect.active && bitPerfect.exact,
+        bitPerfect = bitPerfect.active && bitPerfect.exact && !bitPerfect.turnedDown,
         dacLimited = dacLimited,
     )
 }
@@ -320,7 +320,9 @@ private class CastAwareVolume(
             casting -> receiver
             watch.active -> watch.volume
             // Direct USB: the music stream no longer reaches the DAC, so its
-            // own hardware volume is the only one that means anything.
+            // own hardware volume is the only one that means anything. On
+            // Android's bit-perfect mixer it is Plonker's own, for a DAC the
+            // phone can't set.
             dac != null -> dac
             else -> phone
         }

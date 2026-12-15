@@ -25,6 +25,7 @@ class BitPerfectAudioSinkTest {
         override val outputBits: Int,
         private val capacityFrames: Int = 8192,
         override val driver: BitPerfectDriver = BitPerfectDriver.ANDROID_MIXER,
+        override val softVolume: SoftVolume? = null,
     ) : BitPerfectTransport {
         override val deviceName = "Fake DAC"
         override val bufferSizeFrames = capacityFrames.toLong()
@@ -71,12 +72,20 @@ class BitPerfectAudioSinkTest {
         var driver = BitPerfectDriver.ANDROID_MIXER
         var releases = 0
 
+        /** Plonker's own volume, as the mixer output has unless it is switched off. */
+        var softVolume: SoftVolume? = null
+
         override fun canOpen(sampleRate: Int, channels: Int, sourceBits: Int, requester: Any) = available
 
         override fun open(sampleRate: Int, channels: Int, sourceBits: Int, requester: Any): BitPerfectTransport {
             if (failOpen) throw BitPerfectTransportException("unsupported")
-            return FakeTransport(dacRate ?: sampleRate, channels, dacBits ?: maxOf(sourceBits, 24), driver = driver)
-                .also(opened::add)
+            return FakeTransport(
+                dacRate ?: sampleRate,
+                channels,
+                dacBits ?: maxOf(sourceBits, 24),
+                driver = driver,
+                softVolume = softVolume,
+            ).also(opened::add)
         }
 
         override fun release(requester: Any) { releases++ }
@@ -517,6 +526,60 @@ class BitPerfectAudioSinkTest {
         outputs.pendingNormal = false
         assertTrue(router.handleBuffer(pcm16(10), 0, 1))
         assertEquals(1, normal.buffers)
+    }
+
+    /** The 24-bit samples [transport] was given, as values. */
+    private fun samples24(transport: FakeTransport): IntArray {
+        val out = ByteBuffer.wrap(transport.bytes.toByteArray()).order(ByteOrder.LITTLE_ENDIAN)
+        return IntArray(out.remaining() / 3) {
+            (out.get().toInt() and 255) or ((out.get().toInt() and 255) shl 8) or (out.get().toInt() shl 16)
+        }
+    }
+
+    @Test
+    fun plonkersOwnVolumeAtFullLeavesEverySampleAsItWas() {
+        val outputs = FakeOutputs().apply { softVolume = SoftVolume(0.0) }
+        val sink = BitPerfectAudioSink(outputs)
+        sink.configure(config(format()))
+        sink.play()
+        assertTrue(sink.handleBuffer(pcm16(4, start = 1000), 0, 1))
+        val samples = samples24(outputs.opened.single())
+        samples.forEachIndexed { index, sample -> assertEquals((1000 + index) shl 8, sample) }
+        assertFalse(outputs.statuses.last().turnedDown)
+        assertTrue(outputs.statuses.last().exact)
+    }
+
+    @Test
+    fun belowFullItTurnsTheMusicDownAndSaysSo() {
+        val outputs = FakeOutputs().apply { softVolume = SoftVolume(20 * kotlin.math.log10(0.5)) }
+        val sink = BitPerfectAudioSink(outputs)
+        sink.configure(config(format()))
+        sink.play()
+        assertTrue(sink.handleBuffer(pcm16(4, start = 1000), 0, 1))
+        val samples = samples24(outputs.opened.single())
+        samples.forEachIndexed { index, sample ->
+            assertEquals(((1000 + index) shl 8) / 2.0, sample.toDouble(), 1.5)
+        }
+        assertTrue(outputs.statuses.last().turnedDown)
+    }
+
+    @Test
+    fun theStatusFollowsTheVolumeUpAndDown() {
+        val volume = SoftVolume(0.0)
+        val outputs = FakeOutputs().apply { softVolume = volume }
+        val sink = BitPerfectAudioSink(outputs)
+        sink.configure(config(format()))
+        sink.play()
+        sink.handleBuffer(pcm16(4), 0, 1)
+        assertFalse(outputs.statuses.last().turnedDown)
+
+        volume.set(-20.0)
+        sink.handleBuffer(pcm16(4), 100, 1)
+        assertTrue(outputs.statuses.last().turnedDown)
+
+        volume.set(0.0)
+        sink.handleBuffer(pcm16(4), 200, 1)
+        assertFalse(outputs.statuses.last().turnedDown)
     }
 }
 

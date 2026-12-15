@@ -1417,6 +1417,8 @@
     <string name="dac_volume_subtitle">DAC 자체에서 설정되며 음악 데이터는 조정되지 않습니다</string>
     <string name="usb_allow_fixed_volume">음량 조절이 없는 DAC 허용</string>
     <string name="usb_allow_fixed_volume_subtitle">허용하지 않으면 이런 DAC는 일반 출력으로 재생됩니다</string>
+    <string name="bit_perfect_soft_volume">Plonker에서 음량 조절</string>
+    <string name="bit_perfect_soft_volume_subtitle">USB DAC를 최대 음량으로 재생하는 휴대전화용입니다. 최대 음량보다 낮으면 Plonker가 음악 데이터를 조정하므로 비트 퍼펙트가 아닙니다. 휴대전화의 음량이 이미 DAC에서 작동한다면 끄세요.</string>
     <string name="usb_allow_fixed_volume_confirm_title">최대 레벨로 재생할까요?</string>
     <string name="usb_allow_fixed_volume_confirm_message">Plonker에서 이 유형의 DAC 음량을 설정할 수 없어 최대 레벨로 재생되며, DAC 자체의 노브가 있는 경우에만 음량을 조절할 수 있습니다. 민감한 헤드폰에서는 위험할 정도로 크게 들릴 수 있습니다.</string>
     <string name="convert_for_limited_dac">저사양 DAC에 맞게 변환</string>
@@ -1426,6 +1428,7 @@
     <string name="bit_perfect_status_active">%1$s · %2$s kHz · %3$d비트</string>
     <string name="bit_perfect_status_dac_limited">%1$s · %2$s kHz · %3$d비트 · DAC 최대치, 이 트랙의 포맷에서 변환됨</string>
     <string name="bit_perfect_status_inexact">%1$s · 정확하지 않음: 이 소스는 무손실 PCM이 아닙니다</string>
+    <string name="bit_perfect_status_turned_down">%1$s · %2$s kHz · %3$d비트 · Plonker에서 음량을 낮춤, 최대 음량에서 비트 퍼펙트</string>
     <string name="bit_perfect_status_waiting">지원되는 출력에서 무손실 트랙을 기다리는 중</string>
     <string name="bit_perfect_status_unavailable">이 트랙에서 사용할 수 없음(%1$s)</string>
     <string name="playback_speed">재생 속도</string>

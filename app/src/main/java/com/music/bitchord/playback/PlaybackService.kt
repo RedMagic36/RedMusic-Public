@@ -2165,6 +2165,14 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.launch {
+            // The mixer output takes its volume as it opens, so it opens again.
+            AppSettings.bitPerfectSoftVolume.drop(1).collect {
+                if (AppSettings.bitPerfectMode.value == BitPerfectMode.USB_ANDROID) {
+                    pipeline.requestOutputReconfiguration(rebuild = true)
+                }
+            }
+        }
+        scope.launch {
             AppSettings.convertForLimitedDac.drop(1).collect {
                 if (AppSettings.bitPerfectMode.value != BitPerfectMode.OFF) {
                     pipeline.requestOutputReconfiguration(rebuild = true)
