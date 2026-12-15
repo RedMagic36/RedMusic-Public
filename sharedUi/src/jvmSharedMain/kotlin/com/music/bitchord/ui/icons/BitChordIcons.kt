@@ -1213,6 +1213,72 @@ object BitChordIcons {
         }.build()
     }
 
+    /**
+     * [PlayerRepeat] with a small 1 inside the loop, at the same weight, so
+     * the queue's repeat pill keeps its glyph as it steps through its modes.
+     */
+    val PlayerRepeatOne: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_player_repeat_one",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(8.2f, 7.2f)
+                lineTo(16.0f, 7.2f)
+                arcToRelative(4.8f, 4.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, 0f, 9.6f)
+                lineTo(8.2f, 16.8f)
+                arcToRelative(4.8f, 4.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, 0f, -9.6f)
+                close()
+            }
+            path(fill = stroke) {
+                moveTo(14.0f, 5.0f); lineTo(17.4f, 7.2f); lineTo(14.0f, 9.4f); close()
+                moveTo(10.4f, 14.6f); lineTo(7.0f, 16.8f); lineTo(10.4f, 19.0f); close()
+            }
+            path(
+                stroke = stroke,
+                strokeLineWidth = 1.6f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(11.0f, 10.6f); lineTo(12.2f, 9.8f); lineTo(12.2f, 14.2f)
+            }
+        }.build()
+    }
+
+    /**
+     * AutoMix: an outlined disc behind a solid one with a hole at its centre,
+     * one record handing over to the next. At [PlayerRepeat]'s weight, for the
+     * queue's AutoMix pill.
+     */
+    val PlayerAutoMix: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_player_automix",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(stroke = stroke, strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round) {
+                moveTo(11.7f, 16.5f)
+                arcToRelative(5.65f, 5.65f, 0f, isMoreThanHalf = true, isPositiveArc = true, 0f, -9f)
+            }
+            path(fill = stroke, pathFillType = PathFillType.EvenOdd) {
+                moveTo(9.4f, 12f)
+                arcToRelative(5.8f, 5.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, 11.6f, 0f)
+                arcToRelative(5.8f, 5.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, -11.6f, 0f)
+                close()
+                moveTo(13.8f, 12f)
+                arcToRelative(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, 2.8f, 0f)
+                arcToRelative(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, -2.8f, 0f)
+                close()
+            }
+        }.build()
+    }
+
     private fun PathBuilder.circle(cx: Float, cy: Float, radius: Float) {
         moveTo(cx - radius, cy)
         arcToRelative(radius, radius, 0f, isMoreThanHalf = true, isPositiveArc = true, radius * 2f, 0f)

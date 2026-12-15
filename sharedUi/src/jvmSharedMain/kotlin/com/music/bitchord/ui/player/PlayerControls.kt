@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.isSpecified
 import com.music.bitchord.data.model.ArtistCredit
@@ -46,6 +47,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Spacer
@@ -81,10 +83,12 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import org.jetbrains.compose.resources.stringResource
@@ -96,6 +100,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.jetbrains.compose.resources.painterResource
@@ -105,6 +110,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
@@ -604,11 +610,20 @@ internal fun VolumeRow(
  * [QueueStadiumControls]). This row used to swap the output glyph for them
  * while the queue was up, which put shuffle and repeat on screen twice and
  * took the way to the speakers away just while the queue was being looked at.
+ * While the queue is closed, the queue glyph carries a small badge for each
+ * of them that is on instead, so the modes can still be seen from here.
  */
 @Composable
 internal fun PlayerActionRow(
     lyricsOpen: Boolean,
     queueOpen: Boolean,
+    repeatMode: Int,
+    shuffleEnabled: Boolean,
+    autoplayEnabled: Boolean,
+    /** From [rememberQueueRepeatBadgePresence]: kept above the deck, so it can still be easing in when the deck comes back. */
+    queueRepeatBadgePresence: State<Float>,
+    /** From [rememberQueueAutoplayBadgePresence]. */
+    queueAutoplayBadgePresence: State<Float>,
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
     onOpenOutput: () -> Unit,
@@ -642,14 +657,187 @@ internal fun PlayerActionRow(
                 highlighted = isCasting,
                 vibrant = true,
             )
-            BottomGlyph(
-                icon = BitChordIcons.PlayerQueue,
-                contentDescription = stringResource(Res.string.up_next),
-                onClick = onToggleQueue,
-                highlighted = queueOpen,
-                haptic = if (queueOpen) Haptic.Tap else Haptic.Expand,
-                vibrant = true,
-            )
+            // Repeat one outranks shuffle, which outranks repeat all: the badge
+            // shows the mode that most changes what plays next.
+            val (badgeIcon, badgeStatus) = when {
+                repeatMode == RepeatModes.ONE -> BitChordIcons.PlayerRepeatOne to Res.string.repeat_one
+                shuffleEnabled -> BitChordIcons.PlayerShuffle to Res.string.shuffle_on
+                repeatMode == RepeatModes.ALL -> BitChordIcons.PlayerRepeat to Res.string.repeat_all
+                else -> null to null
+            }
+            // AutoPlay takes the opposite corner, so it shows beside whichever
+            // of shuffle and repeat is up rather than competing for one spot.
+            val anyBadge = badgeIcon != null || autoplayEnabled
+            // The glyph and its badges share one blend, so a badge's cut-out
+            // erases only the glyph's own ink. The translucent disc under each
+            // badge is laid behind that layer, so it isn't dodged with the ink.
+            val blendInParent = anyBadge && LocalPlayerChrome.current
+            val status = listOfNotNull(
+                badgeStatus?.let { stringResource(it) },
+                if (autoplayEnabled) stringResource(Res.string.autoplay_on) else null,
+            ).joinToString(", ").takeIf { it.isNotEmpty() && !queueOpen }
+            // Pressed together: the badges bounce with the glyph they sit on.
+            val queueInteraction = remember { MutableInteractionSource() }
+            Box(
+                Modifier
+                    .glyphPressBounce(queueInteraction)
+                    .then(if (badgeIcon != null) Modifier.queueBadgeDisc(queueRepeatBadgePresence) else Modifier)
+                    .then(if (autoplayEnabled) Modifier.queueBadgeDisc(queueAutoplayBadgePresence, bottom = true) else Modifier)
+                    .then(
+                        when {
+                            // The lit tile's own blend, taken up a level.
+                            blendInParent && queueOpen -> Modifier.additiveChrome(true)
+                            blendInParent -> Modifier.vibrantChrome(true)
+                            // Without the blend the cut-out still needs a layer
+                            // of its own, or it would erase the artwork too.
+                            anyBadge -> Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            else -> Modifier
+                        },
+                    ),
+            ) {
+                BottomGlyph(
+                    icon = BitChordIcons.PlayerQueue,
+                    contentDescription = stringResource(Res.string.up_next),
+                    onClick = onToggleQueue,
+                    highlighted = queueOpen,
+                    haptic = if (queueOpen) Haptic.Tap else Haptic.Expand,
+                    vibrant = true,
+                    statusDescription = status,
+                    blendInParent = blendInParent,
+                    interaction = queueInteraction,
+                    pressBounce = false,
+                )
+                if (badgeIcon != null) {
+                    // Drawn over the lit tile's cut-out rather than into it. Sized
+                    // by the glyph, so the badge never moves the row.
+                    QueueModeBadge(badgeIcon, queueRepeatBadgePresence, blendInParent, Modifier.matchParentSize())
+                }
+                if (autoplayEnabled) {
+                    QueueModeBadge(
+                        BitChordIcons.PlayerAutoplay,
+                        queueAutoplayBadgePresence,
+                        blendInParent,
+                        Modifier.matchParentSize(),
+                        bottom = true,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The shuffle or repeat badge on the queue glyph, shown while the queue is closed. */
+@Composable
+internal fun rememberQueueRepeatBadgePresence(queueOpen: Boolean, repeatMode: Int, shuffleEnabled: Boolean): State<Float> =
+    rememberQueueBadgePresence(
+        showBadge = !queueOpen && (shuffleEnabled || repeatMode == RepeatModes.ALL || repeatMode == RepeatModes.ONE),
+        label = "queueRepeatBadge",
+    )
+
+/** The AutoPlay badge in the queue glyph's lower corner, while AutoPlay is on. */
+@Composable
+internal fun rememberQueueAutoplayBadgePresence(queueOpen: Boolean, autoplayEnabled: Boolean): State<Float> =
+    rememberQueueBadgePresence(showBadge = !queueOpen && autoplayEnabled, label = "queueAutoplayBadge")
+
+@Composable
+private fun rememberQueueBadgePresence(showBadge: Boolean, label: String): State<Float> {
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    // Follows the queue rather than the deck, and is held above the deck, so it
+    // can still be easing in as the deck comes back on Back from the queue.
+    val target = if (showBadge) 1f else 0f
+    if (reduceAnimation) return rememberUpdatedState(target)
+    return animateFloatAsState(
+        targetValue = target,
+        animationSpec = tween(QUEUE_BADGE_FADE_MS, easing = FastOutSlowInEasing),
+        label = label,
+    )
+}
+
+/**
+ * One mode's badge in a corner of the queue glyph: [icon] on a faint disc,
+ * with the glyph's own lines knocked out from under it so the two never touch.
+ */
+@Composable
+private fun QueueModeBadge(
+    icon: ImageVector,
+    presence: State<Float>,
+    chrome: Boolean,
+    modifier: Modifier,
+    /** In the glyph's lower corner rather than its upper one. */
+    bottom: Boolean = false,
+) {
+    val ink = if (chrome) VibrantChromeInk else chromeWhite(0.95f)
+    Box(
+        modifier = modifier
+            .queueBadgeDisc(presence, cutout = true, bottom = bottom)
+            .absolutePadding(
+                top = if (bottom) 0.dp else QUEUE_BADGE_INSET,
+                bottom = if (bottom) QUEUE_BADGE_INSET else 0.dp,
+                right = QUEUE_BADGE_INSET,
+            ),
+        contentAlignment = if (bottom) AbsoluteAlignment.BottomRight else AbsoluteAlignment.TopRight,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(QUEUE_BADGE_SIZE)
+                .graphicsLayer {
+                    val shown = presence.value
+                    alpha = shown
+                    val scale = queueBadgeScale(shown)
+                    scaleX = scale
+                    scaleY = scale
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(QUEUE_BADGE_ICON_SIZE))
+        }
+    }
+}
+
+/** How far a badge's disc sits in from the queue glyph's corner. */
+private val QUEUE_BADGE_INSET = 4.dp
+private val QUEUE_BADGE_SIZE = 17.dp
+private val QUEUE_BADGE_ICON_SIZE = 13.dp
+private const val QUEUE_BADGE_FADE_MS = 180
+
+/** The faint disc behind a badge: the transport's press disc, at rest. */
+private const val QUEUE_BADGE_DISC_ALPHA = 0.08f
+
+/** Where a badge's disc starts to soften: only its outer 8%. */
+private const val QUEUE_BADGE_DISC_FEATHER = 0.92f
+
+/** A badge grows the last fifth of the way in as it fades in. */
+private fun queueBadgeScale(shown: Float) = 0.8f + 0.2f * shown
+
+/**
+ * A badge's disc in the queue glyph's corner: faint white behind the badge, or
+ * with [cutout], solid and drawn [BlendMode.DstOut] to knock the glyph's lines
+ * out from under it. Even across, softened only at its outer edge.
+ */
+private fun Modifier.queueBadgeDisc(
+    presence: State<Float>,
+    cutout: Boolean = false,
+    bottom: Boolean = false,
+): Modifier = drawWithCache {
+    val radius = QUEUE_BADGE_SIZE.roundToPx() / 2f
+    val inset = QUEUE_BADGE_INSET.roundToPx()
+    val center = Offset(size.width - inset - radius, if (bottom) size.height - inset - radius else inset + radius)
+    val tint = if (cutout) Color.Black else Color.White
+    val fill = tint.copy(alpha = if (cutout) 1f else QUEUE_BADGE_DISC_ALPHA)
+    val brush = Brush.radialGradient(
+        0f to fill,
+        QUEUE_BADGE_DISC_FEATHER to fill,
+        1f to tint.copy(alpha = 0f),
+        center = center,
+        radius = radius,
+    )
+    val blendMode = if (cutout) BlendMode.DstOut else BlendMode.SrcOver
+    onDrawBehind {
+        val shown = presence.value
+        if (shown > 0f) {
+            scale(queueBadgeScale(shown), pivot = center) {
+                drawCircle(brush, radius, center, alpha = shown, blendMode = blendMode)
+            }
         }
     }
 }
@@ -1282,9 +1470,19 @@ private fun BottomGlyph(
     tapWindowMs: Long = 0L,
     /** Dodged rather than added, for the bottom row's glyphs — see [vibrantChrome]. */
     vibrant: Boolean = false,
+    /** Read out after the name, as the queue glyph's badges say which modes are on. */
+    statusDescription: String? = null,
+    /**
+     * The caller blends the glyph together with what it draws over it, so the
+     * glyph adds no blend of its own, and the lit tile's cut-out gets a plain
+     * layer that never sees the caller's badges.
+     */
+    blendInParent: Boolean = false,
+    interaction: MutableInteractionSource = remember { MutableInteractionSource() },
+    /** Off when the caller bounces the glyph together with what it draws over it. */
+    pressBounce: Boolean = true,
 ) {
     val haptics = rememberHaptics()
-    val interaction = remember { MutableInteractionSource() }
     val ink = LocalPlayerInk.current
     // Read only from the click handler, never during composition, so writing it
     // costs no recomposition. Starts a full window in the past so the first tap
@@ -1295,7 +1493,7 @@ private fun BottomGlyph(
     Box(
         modifier = Modifier
             .size(BOTTOM_ACTION_SIZE)
-            .glyphPressBounce(interaction)
+            .then(if (pressBounce) Modifier.glyphPressBounce(interaction) else Modifier)
             // Lit, Apple's way: a rounded tile with the glyph cut out of it, the
             // artwork showing through. The glyph is drawn first and the tile over
             // it with SrcOut, which keeps the tile only where the glyph is not.
@@ -1304,7 +1502,7 @@ private fun BottomGlyph(
             .then(
                 if (highlighted) {
                     (
-                        if (tileChrome) {
+                        if (tileChrome && !blendInParent) {
                             Modifier.additiveChrome(true)
                         } else {
                             Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -1337,7 +1535,10 @@ private fun BottomGlyph(
                     onClick()
                 }
             }
-            .semantics { this.contentDescription = contentDescription },
+            .semantics {
+                this.contentDescription = contentDescription
+                if (statusDescription != null) stateDescription = statusDescription
+            },
         contentAlignment = Alignment.Center,
     ) {
         // Not while lit: the tile's cut-out needs the glyph drawn plainly in the
@@ -1348,7 +1549,11 @@ private fun BottomGlyph(
         } else {
             if (highlighted) ink else chromeWhite(0.75f)
         }
-        val glyphChrome = if (vibrant) Modifier.vibrantChrome(chrome) else Modifier.additiveChrome(chrome)
+        val glyphChrome = when {
+            blendInParent -> Modifier
+            vibrant -> Modifier.vibrantChrome(chrome)
+            else -> Modifier.additiveChrome(chrome)
+        }
         if (icon != null) {
             Icon(
                 imageVector = icon,

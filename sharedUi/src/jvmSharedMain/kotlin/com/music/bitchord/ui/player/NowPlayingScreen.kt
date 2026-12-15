@@ -565,6 +565,12 @@ fun NowPlayingScreen(
     onOpenMenu: () -> Unit,
     /** The queue's clock: the same menu as [onOpenMenu], opened on its sleep timer. */
     onOpenSleepTimer: () -> Unit = onOpenMenu,
+    /**
+     * The AutoMix pill among the queue's modes, given the width it gets there;
+     * usually [QueueAutoMixPill]. The host owns the setting it switches. Null
+     * leaves the pill out.
+     */
+    queueAutoMixControl: (@Composable (Modifier) -> Unit)? = null,
     onOpenAlbum: (String) -> Unit,
     /**
      * Opens an artist's page. [browseId] is null for anyone but the lead credit:
@@ -787,6 +793,12 @@ fun NowPlayingScreen(
     var queueOpen by remember {
         mutableStateOf(restoredPlayerScreen == LastPlayerScreen.QUEUE)
     }
+    // Counts trips into the queue. The queue stays composed offscreen between
+    // them, so each new one is what tells it to start over at Now playing
+    // rather than wherever the last trip left it. Bumped in the same snapshot
+    // as the trip itself, never after it, so the list is never seen at the old
+    // place for a frame.
+    var queueVisit by remember { mutableIntStateOf(0) }
     var lyricsOpen by remember {
         mutableStateOf(restoredPlayerScreen == LastPlayerScreen.LYRICS)
     }
@@ -861,7 +873,10 @@ fun NowPlayingScreen(
         // With the queue rather than after it, for the reason [openLyrics]
         // gives: left to the effect above, it was a second recomposition of
         // the whole player on the sleeve's first frame of moving.
-        if (opening) queueControlsOpen = true
+        if (opening) {
+            queueVisit++
+            queueControlsOpen = true
+        }
         queueOpen = opening
         if (opening) closeLyrics()
     }
@@ -1357,6 +1372,7 @@ fun NowPlayingScreen(
         if (playedBy != null) {
             onListenTogether()
         } else if (song.playbackSourceType == PlaybackSourceType.QUEUE) {
+            if (!queueOpen) queueVisit++
             queueOpen = true
             closeLyrics()
         } else {
@@ -1443,10 +1459,19 @@ fun NowPlayingScreen(
     // Lyrics, output and queue, with the output name under them — the row both
     // layouts end on, and the only thing in the landscape player's left column
     // besides the sleeve.
+    // The queue glyph's badges ease in here, above the deck, so they can still
+    // be on their way in as the deck comes back on Back from the queue.
+    val queueRepeatBadgePresence = rememberQueueRepeatBadgePresence(queueOpen, repeatMode, shuffleEnabled)
+    val queueAutoplayBadgePresence = rememberQueueAutoplayBadgePresence(queueOpen, autoplayEnabled)
     val playerActions: @Composable () -> Unit = {
         PlayerActionRow(
             lyricsOpen = lyricsOpen,
             queueOpen = queueOpen,
+            repeatMode = repeatMode,
+            shuffleEnabled = shuffleEnabled,
+            autoplayEnabled = autoplayEnabled,
+            queueRepeatBadgePresence = queueRepeatBadgePresence,
+            queueAutoplayBadgePresence = queueAutoplayBadgePresence,
             onToggleLyrics = toggleLyrics,
             onToggleQueue = toggleQueue,
             onOpenOutput = openAudioOutput,
@@ -2126,7 +2151,9 @@ fun NowPlayingScreen(
                             repeatMode = repeatMode,
                             onCycleRepeat = onCycleRepeat,
                             onToggleAutoplay = onToggleAutoplay,
+                            autoMixControl = queueAutoMixControl,
                             onOpenSleepTimer = onOpenSleepTimer,
+                            queueVisit = queueVisit,
                             modifier = Modifier.fillMaxSize(),
                         )
                     },
@@ -2599,7 +2626,11 @@ fun NowPlayingScreen(
                                                 travel = bandBottom - bandTop -
                                                     HEADER_HEIGHT.toPx(),
                                                 slide = queueSlide,
-                                                onHold = { queueDragging = it },
+                                                onHold = { dragging ->
+                                                    // At Now playing before the drag shows any of the queue.
+                                                    if (dragging && !queueOpen) queueVisit++
+                                                    queueDragging = dragging
+                                                },
                                                 onSettle = { open ->
                                                     if (open != queueOpen) {
                                                         haptics.play(
@@ -3813,7 +3844,9 @@ fun NowPlayingScreen(
                                     repeatMode = repeatMode,
                                     onCycleRepeat = onCycleRepeat,
                                     onToggleAutoplay = onToggleAutoplay,
+                                    autoMixControl = queueAutoMixControl,
                                     onOpenSleepTimer = onOpenSleepTimer,
+                                    queueVisit = queueVisit,
                                     modifier = Modifier.weight(1f),
                                 )
                             }

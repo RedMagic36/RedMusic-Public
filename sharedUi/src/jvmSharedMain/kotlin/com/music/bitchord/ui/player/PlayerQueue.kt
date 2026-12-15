@@ -6,6 +6,25 @@ import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.components.ExplicitSongTitle
 import com.music.bitchord.ui.components.menuAnchor
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.ripple
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
+import com.music.bitchord.data.model.PlaybackSourceType
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -273,10 +292,29 @@ internal fun InlineQueue(
     repeatMode: Int = 0,
     onCycleRepeat: (() -> Unit)? = null,
     onToggleAutoplay: (() -> Unit)? = null,
+    /**
+     * The platform's AutoMix switch, laid out as one of the pills (see
+     * [QueueAutoMixPill]); null leaves it out. The platform owns the setting,
+     * and when it can't be changed.
+     */
+    autoMixControl: (@Composable (Modifier) -> Unit)? = null,
     onOpenSleepTimer: (() -> Unit)? = null,
+    /**
+     * How many times the queue has been opened. The player keeps the queue
+     * composed while it is closed, so each new count starts the list over at
+     * Now playing rather than wherever the last visit left it. Null keeps one
+     * scroll position for as long as the queue is composed.
+     */
+    queueVisit: Int? = null,
     modifier: Modifier = Modifier,
 ) {
-    val listState = rememberLazyListState()
+    val showHistory by PlayerSettings.showQueueHistory.collectAsStateWithLifecycle()
+    val tracks = remember(queue, currentIndex, showHistory) { splitQueue(queue, currentIndex, showHistory) }
+    val listState = if (queueVisit == null) {
+        rememberLazyListState()
+    } else {
+        remember(queueVisit) { LazyListState(firstVisibleItemIndex = nowPlayingItemIndex(tracks)) }
+    }
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }.collect(onScrollingChange)
     }
@@ -286,10 +324,8 @@ internal fun InlineQueue(
         onReveal = onRevealPlayer,
         onHide = onHidePlayer,
     )
-    val showHistory by PlayerSettings.showQueueHistory.collectAsStateWithLifecycle()
     var reorderLocked by remember { mutableStateOf(true) }
     val effectiveLocked = controlsLocked || reorderLocked
-    val tracks = remember(queue, currentIndex, showHistory) { splitQueue(queue, currentIndex, showHistory) }
     val drag = rememberQueueDrag(listState, tracks, onMove, onDragActiveChange)
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
@@ -304,20 +340,30 @@ internal fun InlineQueue(
         selection.retain(selectable)
         if (controlsLocked) selection.clear()
     }
+    // Each visit starts outside Select, as it starts at Now playing.
+    LaunchedEffect(queueVisit) { selection.clear() }
     // Back leaves Select before it leaves the queue.
     PlayerBackHandler(enabled = selecting) { selection.clear() }
     val nowPlaying = tracks.nowPlaying
     val contextSong = tracks.context.firstOrNull()?.song
-    val contextTitle = contextSong?.playbackSource?.takeIf { it.isNotBlank() }
-        ?: contextSong?.albumName?.takeIf { it.isNotBlank() }
-        ?: nowPlaying?.song?.playbackSource?.takeIf { it.isNotBlank() }
-        ?: nowPlaying?.song?.albumName?.takeIf { it.isNotBlank() }
+    // Continue Playing heads whichever section plays next, or says there is
+    // nothing to come; the sections after it are headed by where they're from.
+    val nothingUpcoming = tracks.user.isEmpty() && tracks.context.isEmpty() && tracks.autoplay.isEmpty()
+    val showAutoplaySection = !nothingUpcoming && (autoplayEnabled || tracks.autoplay.isNotEmpty())
+    val primarySection = when {
+        tracks.user.isNotEmpty() -> QueueSection.USER
+        tracks.context.isNotEmpty() -> QueueSection.CONTEXT
+        showAutoplaySection -> QueueSection.AUTOPLAY
+        else -> null
+    }
+    val contextSource = contextSourceName(contextSong, nowPlaying?.song)
 
     // Keep Now playing in view; history is available by scrolling upwards.
     // Include the entry key because trimming history can leave the index unchanged.
-    var hasScrolledOnce by remember { mutableStateOf(false) }
-    LaunchedEffect(currentIndex, nowPlaying?.key, showHistory) {
-        val nowPlayingRow = if (tracks.history.isEmpty()) 0 else tracks.history.size + 1
+    // A visit's own scroll state already starts there.
+    var hasScrolledOnce by remember(listState) { mutableStateOf(queueVisit != null) }
+    LaunchedEffect(listState, currentIndex, nowPlaying?.key, showHistory) {
+        val nowPlayingRow = nowPlayingItemIndex(tracks)
         val scrolledAway = listState.firstVisibleItemIndex != nowPlayingRow || listState.firstVisibleItemScrollOffset != 0
         if (!selection.active && drag.held == null && nowPlaying != null && scrolledAway) {
             if (hasScrolledOnce) {
@@ -337,65 +383,21 @@ internal fun InlineQueue(
             onCycleRepeat = onCycleRepeat,
             autoplayEnabled = autoplayEnabled,
             onToggleAutoplay = onToggleAutoplay,
+            autoMixControl = autoMixControl,
             onOpenSleepTimer = onOpenSleepTimer,
             reorderLocked = reorderLocked,
             onToggleReorderLock = { reorderLocked = !reorderLocked },
             controlsLocked = controlsLocked,
         )
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (selecting) {
-                    stringResource(Res.string.queue_selected_count, selection.selected(selectable).size)
-                } else {
-                    stringResource(Res.string.queue)
-                },
-                style = MaterialTheme.typography.titleLarge,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (selecting) {
-                QueueHeaderButton(
-                    text = stringResource(Res.string.queue_select_all),
-                    enabled = selectable.isNotEmpty(),
-                    onClick = { selection.selectAll(selectable) },
-                )
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = selection::clear),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = stringResource(Res.string.queue_close_selection),
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            } else {
-                if (onRemoveRows != null && selectable.isNotEmpty()) {
-                    QueueHeaderButton(
-                        text = stringResource(Res.string.queue_select),
-                        enabled = !controlsLocked,
-                        onClick = {
-                            drag.held?.let { drag.end(it.key) }
-                            selection.start()
-                        },
-                    )
-                }
-                if (tracks.user.isNotEmpty()) {
-                    QueueClearButton(MaterialTheme.typography.titleMedium, controlsLocked, onClear)
-                }
-            }
-        }
         Spacer(Modifier.height(4.dp))
+        QueueSelectionHeading(
+            visible = selecting,
+            selectedCount = selection.selected(selectable).size,
+            canSelectAll = selectable.isNotEmpty(),
+            onSelectAll = { selection.selectAll(selectable) },
+            onClose = selection::clear,
+            reduceAnimation = reduceAnimation,
+        )
         Box(
             modifier = Modifier
                 // Whatever the bars under the list leave, so they stay on screen.
@@ -453,35 +455,47 @@ internal fun InlineQueue(
                         )
                     }
                 }
-                if (tracks.user.isNotEmpty()) {
-                    item(key = "header-user-queue") {
-                        QueueHeading(
-                            title = stringResource(Res.string.next_in_queue),
-                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
-                        ) {
+                item(key = "header-continue-playing") {
+                    QueueSourceHeading(
+                        source = queueSourceLine(primarySection, primary = true, contextSource, repeatMode, autoplayEnabled, nowPlaying != null),
+                        primary = true,
+                        // AutoPlay's notes on repeat, and the empty state, are read in full.
+                        sourceMaxLines = if (primarySection == null || primarySection == QueueSection.AUTOPLAY) Int.MAX_VALUE else 2,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
+                    ) {
+                        if (!selecting && onRemoveRows != null && primarySection != null && selectable.isNotEmpty()) {
+                            QueueHeaderButton(
+                                text = stringResource(Res.string.queue_select),
+                                enabled = !controlsLocked,
+                                style = MaterialTheme.typography.labelLarge,
+                                onClick = {
+                                    drag.held?.let { drag.end(it.key) }
+                                    selection.start()
+                                },
+                            )
+                        }
+                        // Clear empties what was queued by hand, which always plays first.
+                        if (!selecting && primarySection == QueueSection.USER) {
                             QueueClearButton(MaterialTheme.typography.labelLarge, controlsLocked, onClear)
                         }
                     }
-                    queueSection(tracks.user, QueueSection.USER, drag, effectiveLocked, onJumpTo, onRemove, selection, addToPlaylist)
                 }
-                if (tracks.context.isNotEmpty()) {
-                    item(key = "header-context") {
-                        QueueHeading(
-                            title = if (contextTitle != null) {
-                                stringResource(Res.string.next_from, contextTitle)
-                            } else {
-                                stringResource(Res.string.queue)
-                            },
-                            modifier = Modifier.padding(top = 16.dp, bottom = 6.dp).then(queueMotion()),
-                        )
+                for (section in QueueSection.entries) {
+                    val rows = tracks[section]
+                    val shown = if (section == QueueSection.AUTOPLAY) showAutoplaySection else rows.isNotEmpty()
+                    if (shown && section != primarySection) {
+                        item(key = "header-${section.name}") {
+                            QueueSourceHeading(
+                                source = queueSourceLine(section, primary = false, contextSource, repeatMode, autoplayEnabled, nowPlaying != null),
+                                primary = false,
+                                sourceMaxLines = if (section == QueueSection.AUTOPLAY) Int.MAX_VALUE else 2,
+                                modifier = Modifier.padding(top = 12.dp, bottom = 6.dp).then(queueMotion()),
+                            )
+                        }
                     }
-                    queueSection(tracks.context, QueueSection.CONTEXT, drag, controlsLocked, onJumpTo, onRemove, selection, addToPlaylist)
-                }
-                if (autoplayEnabled || tracks.autoplay.isNotEmpty()) {
-                    item(key = "autoplay-heading") {
-                        AutoplayHeading(hasTracks = tracks.autoplay.isNotEmpty(), modifier = queueMotion())
-                    }
-                    queueSection(tracks.autoplay, QueueSection.AUTOPLAY, drag, controlsLocked, onJumpTo, onRemove, selection, addToPlaylist)
+                    // The reorder lock holds what was queued by hand.
+                    val sectionLocked = if (section == QueueSection.USER) effectiveLocked else controlsLocked
+                    queueSection(rows, section, drag, sectionLocked, onJumpTo, onRemove, selection, addToPlaylist)
                 }
             }
             // The held row, drawn over the list where the finger is. Positioned
@@ -523,6 +537,10 @@ internal fun InlineQueue(
         )
     }
 }
+
+/** Where the Now playing heading sits in the list: after history's heading and rows, when they're shown. */
+private fun nowPlayingItemIndex(tracks: QueueTracks): Int =
+    if (tracks.history.isEmpty()) 0 else tracks.history.size + 1
 
 /**
  * One section's rows. The row being dragged stays in the list as an invisible
@@ -582,11 +600,165 @@ private fun QueueHeading(
     }
 }
 
+/**
+ * A section's heading: where its songs come from, under Continue Playing for
+ * the first section still to play, in the style of Apple Music's queue.
+ */
 @Composable
-private fun QueueHeaderButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+private fun QueueSourceHeading(
+    source: String,
+    primary: Boolean,
+    modifier: Modifier = Modifier,
+    sourceMaxLines: Int = 2,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            if (primary) {
+                Text(
+                    text = stringResource(Res.string.queue_continue_playing),
+                    // The title's weight at the subtitle's size, so the two read as one block.
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                        lineHeight = MaterialTheme.typography.bodyMedium.lineHeight,
+                        letterSpacing = MaterialTheme.typography.bodyMedium.letterSpacing,
+                    ),
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            Text(
+                text = source,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.62f),
+                maxLines = sourceMaxLines,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        trailing()
+    }
+}
+
+/**
+ * The line under a section's heading. Under Continue Playing, AutoPlay also
+ * says how repeat holds it back; with nothing to come it is the empty state.
+ */
+@Composable
+private fun queueSourceLine(
+    section: QueueSection?,
+    primary: Boolean,
+    contextSource: String?,
+    repeatMode: Int,
+    autoplayEnabled: Boolean,
+    playing: Boolean,
+): String = when (section) {
+    QueueSection.USER -> stringResource(Res.string.queue_from_queue)
+    QueueSection.CONTEXT -> contextSource?.let { stringResource(Res.string.queue_from_source, it) }
+        ?: stringResource(Res.string.queue_from_queue)
+    QueueSection.AUTOPLAY -> stringResource(
+        when (if (primary) repeatMode else RepeatModes.OFF) {
+            RepeatModes.ALL -> Res.string.queue_from_autoplay_repeat_all
+            RepeatModes.ONE -> Res.string.queue_from_autoplay_repeat_one
+            else -> Res.string.queue_from_autoplay
+        },
+    )
+    // Repeat all holds AutoPlay back while something plays, rather than there being nothing.
+    null -> stringResource(
+        if (playing && autoplayEnabled && repeatMode == RepeatModes.ALL) {
+            Res.string.queue_from_autoplay_repeat_all
+        } else {
+            Res.string.queue_is_empty
+        },
+    )
+}
+
+/**
+ * What the upcoming songs are named after: the first one's recorded origin,
+ * or the current track's when both came from the same place. Null for a queue
+ * built by hand, or an origin with no name to show.
+ */
+private fun contextSourceName(first: Song?, current: Song?): String? {
+    if (first == null || first.playbackSourceType == PlaybackSourceType.QUEUE) return null
+    fun displayName(song: Song): String? =
+        song.playbackSource?.takeIf { it.isNotBlank() && it != song.playbackSourceId }
+    val sourceId = first.playbackSourceId?.takeIf { it.isNotBlank() }
+    return displayName(first) ?: current?.takeIf {
+        sourceId != null && it.playbackSourceId == sourceId &&
+            it.playbackSourceType == first.playbackSourceType
+    }?.let(::displayName)
+}
+
+/** Select's own heading, while it is on: how many rows are picked, Select all, and the way out. */
+@Composable
+private fun QueueSelectionHeading(
+    visible: Boolean,
+    selectedCount: Int,
+    canSelectAll: Boolean,
+    onSelectAll: () -> Unit,
+    onClose: () -> Unit,
+    reduceAnimation: Boolean,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (reduceAnimation) {
+            EnterTransition.None
+        } else {
+            fadeIn(tween(160)) + expandVertically(tween(160), expandFrom = Alignment.Top)
+        },
+        exit = if (reduceAnimation) {
+            ExitTransition.None
+        } else {
+            fadeOut(tween(140)) + shrinkVertically(tween(140), shrinkTowards = Alignment.Top)
+        },
+        label = "queueSelectionHeading",
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(Res.string.queue_selected_count, selectedCount),
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            QueueHeaderButton(
+                text = stringResource(Res.string.queue_select_all),
+                enabled = canSelectAll,
+                onClick = onSelectAll,
+            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.Close,
+                    contentDescription = stringResource(Res.string.queue_close_selection),
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueHeaderButton(
+    text: String,
+    enabled: Boolean,
+    style: TextStyle = MaterialTheme.typography.titleMedium,
+    onClick: () -> Unit,
+) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleMedium,
+        style = style,
         color = Color.White.copy(alpha = if (enabled) 0.75f else 0.25f),
         maxLines = 1,
         modifier = Modifier
@@ -607,38 +779,6 @@ private fun QueueClearButton(style: TextStyle, locked: Boolean, onClear: () -> U
             .clickable(enabled = !locked, onClick = onClear)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )
-}
-
-@Composable
-private fun AutoplayHeading(hasTracks: Boolean, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            BitChordIcons.Infinity,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.75f),
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Column {
-            Text(
-                text = stringResource(Res.string.autoplay),
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-            )
-            Text(
-                text = stringResource(
-                    if (hasTracks) Res.string.autoplay_queue_description else Res.string.autoplay_empty_description,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.55f),
-            )
-        }
-    }
 }
 
 /**
@@ -1160,9 +1300,9 @@ private fun rememberTapWindow(windowMs: Long): () -> Boolean {
 }
 
 /**
- * The pills along the top of the queue: shuffle, repeat and AutoPlay (how the
- * queue plays, in Apple Music's order), then the sleep timer and the reorder
- * lock. The player's one home for the three playback modes, so the row under
+ * The pills along the top of the queue: shuffle, repeat, AutoPlay and AutoMix
+ * (how the queue plays, in Apple Music's order), then the sleep timer and the
+ * reorder lock. The player's one home for the playback modes, so the row under
  * the transport keeps its output button while the queue is up.
  */
 @Composable
@@ -1173,148 +1313,170 @@ internal fun QueueStadiumControls(
     onCycleRepeat: (() -> Unit)?,
     autoplayEnabled: Boolean,
     onToggleAutoplay: (() -> Unit)?,
+    /** See [InlineQueue]'s. */
+    autoMixControl: (@Composable (Modifier) -> Unit)?,
     onOpenSleepTimer: (() -> Unit)?,
     reorderLocked: Boolean,
     onToggleReorderLock: () -> Unit,
     controlsLocked: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val haptics = rememberHaptics()
-    val shuffleTap = rememberTapWindow(SHUFFLE_TAP_WINDOW_MS)
-    val autoplayTap = rememberTapWindow(AUTOPLAY_TAP_WINDOW_MS)
-    val ink = LocalPlayerInk.current
-    val pillShape = RoundedCornerShape(percent = 50)
-    val activeBg = ink.copy(alpha = 0.88f)
-    val activeTint = Color.Black
-    val inactiveBg = ink.copy(alpha = 0.12f)
-    val inactiveTint = ink
-
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val shuffleBg by animateColorAsState(if (shuffleEnabled) activeBg else inactiveBg, label = "queueShuffleBg")
-        val shuffleContent by animateColorAsState(if (shuffleEnabled) activeTint else inactiveTint, label = "queueShuffleTint")
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(38.dp)
-                .clip(pillShape)
-                .background(shuffleBg)
-                .clickable(enabled = onToggleShuffle != null && !controlsLocked) {
-                    if (shuffleTap()) {
-                        haptics.play(Haptic.Select)
-                        onToggleShuffle?.invoke()
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = BitChordIcons.PlayerShuffle,
-                contentDescription = stringResource(if (shuffleEnabled) Res.string.shuffle_on else Res.string.shuffle_off),
-                tint = shuffleContent,
-                modifier = Modifier.size(19.dp),
-            )
-        }
+        QueueModePill(
+            icon = BitChordIcons.PlayerShuffle,
+            label = stringResource(Res.string.queue_shuffle),
+            state = stringResource(if (shuffleEnabled) Res.string.shuffle_on else Res.string.shuffle_off),
+            active = shuffleEnabled,
+            haptic = if (shuffleEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
+            onClick = onToggleShuffle,
+            enabled = onToggleShuffle != null && !controlsLocked,
+            tapWindowMs = SHUFFLE_TAP_WINDOW_MS,
+            modifier = Modifier.weight(1f),
+        )
+        QueueModePill(
+            icon = if (repeatMode == RepeatModes.ONE) BitChordIcons.PlayerRepeatOne else BitChordIcons.PlayerRepeat,
+            label = stringResource(Res.string.queue_repeat),
+            state = when (repeatMode) {
+                RepeatModes.ONE -> stringResource(Res.string.repeat_one)
+                RepeatModes.ALL -> stringResource(Res.string.repeat_all)
+                else -> stringResource(Res.string.repeat_off)
+            },
+            active = repeatMode != RepeatModes.OFF,
+            // Three states, so the buzz follows the ends of the cycle: leaving
+            // off rises, coming back to off falls, and the step between the two
+            // repeat modes is just a selection.
+            haptic = when (repeatMode) {
+                RepeatModes.OFF -> Haptic.ToggleOn
+                RepeatModes.ONE -> Haptic.ToggleOff
+                else -> Haptic.Select
+            },
+            onClick = onCycleRepeat,
+            enabled = onCycleRepeat != null && !controlsLocked,
+            modifier = Modifier.weight(1f),
+        )
+        QueueModePill(
+            icon = BitChordIcons.PlayerAutoplay,
+            label = stringResource(Res.string.autoplay),
+            state = stringResource(if (autoplayEnabled) Res.string.autoplay_on else Res.string.autoplay_off),
+            active = autoplayEnabled,
+            haptic = if (autoplayEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
+            onClick = onToggleAutoplay,
+            enabled = onToggleAutoplay != null && !controlsLocked,
+            tapWindowMs = AUTOPLAY_TAP_WINDOW_MS,
+            modifier = Modifier.weight(1f),
+        )
+        autoMixControl?.invoke(Modifier.weight(1f))
+        QueueModePill(
+            icon = BitChordIcons.Clock,
+            iconSize = 17.dp,
+            label = stringResource(Res.string.sleep_timer),
+            state = null,
+            active = false,
+            haptic = Haptic.Select,
+            onClick = onOpenSleepTimer,
+            enabled = onOpenSleepTimer != null,
+            // The timer's panel hangs off this pill, not the ⋯.
+            modifier = Modifier.weight(1.1f).menuAnchor(),
+        )
+        QueueModePill(
+            icon = if (reorderLocked) BitChordIcons.Lock else BitChordIcons.LockOpen,
+            iconSize = 18.dp,
+            label = if (reorderLocked) "Locked" else "Unlocked",
+            state = null,
+            active = !reorderLocked,
+            haptic = Haptic.Select,
+            onClick = onToggleReorderLock,
+            enabled = !controlsLocked,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
 
-        val isRepeatActive = repeatMode != 0
-        val repeatBg by animateColorAsState(if (isRepeatActive) activeBg else inactiveBg, label = "queueRepeatBg")
-        val repeatContent by animateColorAsState(if (isRepeatActive) activeTint else inactiveTint, label = "queueRepeatTint")
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(38.dp)
-                .clip(pillShape)
-                .background(repeatBg)
-                .clickable(enabled = onCycleRepeat != null && !controlsLocked) {
-                    haptics.play(Haptic.Select)
-                    onCycleRepeat?.invoke()
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (repeatMode == 1) BitChordIcons.RepeatOne else BitChordIcons.PlayerRepeat,
-                contentDescription = when (repeatMode) {
-                    RepeatModes.ONE -> stringResource(Res.string.repeat_one)
-                    RepeatModes.ALL -> stringResource(Res.string.repeat_all)
-                    else -> stringResource(Res.string.repeat_off)
-                },
-                tint = repeatContent,
-                modifier = Modifier.size(19.dp),
-            )
-        }
+/**
+ * The AutoMix pill, for a platform to hand [InlineQueue]. It only shows the
+ * setting and asks for it to flip: the setting, and whether it can change
+ * now, stay the platform's. Dimmed while it can't.
+ */
+@Composable
+fun QueueAutoMixPill(checked: Boolean, enabled: Boolean, onToggle: () -> Unit, modifier: Modifier) {
+    QueueModePill(
+        icon = BitChordIcons.PlayerAutoMix,
+        label = stringResource(Res.string.queue_automix),
+        state = stringResource(if (checked) Res.string.queue_automix_on else Res.string.queue_automix_off),
+        active = checked,
+        haptic = if (checked) Haptic.ToggleOff else Haptic.ToggleOn,
+        onClick = onToggle,
+        enabled = enabled,
+        dimmed = !enabled,
+        modifier = modifier,
+    )
+}
 
-        val autoplayBg by animateColorAsState(if (autoplayEnabled) activeBg else inactiveBg, label = "queueAutoplayBg")
-        val autoplayContent by animateColorAsState(if (autoplayEnabled) activeTint else inactiveTint, label = "queueAutoplayTint")
+/**
+ * One of [QueueStadiumControls]' pills: a full 48dp touch target around a
+ * slimmer capsule, lit in the player's ink while its mode is on, with its name
+ * and its state read out separately.
+ */
+@Composable
+private fun QueueModePill(
+    icon: ImageVector,
+    label: String,
+    state: String?,
+    active: Boolean,
+    haptic: Haptic,
+    onClick: (() -> Unit)?,
+    enabled: Boolean,
+    modifier: Modifier,
+    /** See [rememberTapWindow]. */
+    tapWindowMs: Long = 0L,
+    iconSize: Dp = 19.dp,
+    dimmed: Boolean = false,
+) {
+    val haptics = rememberHaptics()
+    val tap = rememberTapWindow(tapWindowMs)
+    val interaction = remember { MutableInteractionSource() }
+    val ink = LocalPlayerInk.current
+    // The player's ink can turn dark over a bright sleeve; the lit glyph takes
+    // whichever of black and white stands off it.
+    val litGlyph = if (ink.luminance() > 0.5f) Color.Black else Color.White
+    val fill by animateColorAsState(ink.copy(alpha = if (active) 0.88f else 0.12f), label = "queuePillFill")
+    val glyph by animateColorAsState(if (active) litGlyph else ink, label = "queuePillGlyph")
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .alpha(if (dimmed) 0.38f else 1f)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+            ) {
+                if (tap()) {
+                    haptics.play(haptic)
+                    onClick?.invoke()
+                }
+            }
+            .semantics {
+                contentDescription = label
+                if (state != null) stateDescription = state
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        // The whole 48dp takes the touch; the press shows on the capsule alone.
         Box(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .height(38.dp)
-                .clip(pillShape)
-                .background(autoplayBg)
-                .clickable(enabled = onToggleAutoplay != null && !controlsLocked) {
-                    if (autoplayTap()) {
-                        haptics.play(Haptic.Select)
-                        onToggleAutoplay?.invoke()
-                    }
-                },
+                .clip(CircleShape)
+                .background(fill)
+                .indication(interaction, ripple(color = if (active) litGlyph else ink)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = BitChordIcons.PlayerAutoplay,
-                contentDescription = stringResource(if (autoplayEnabled) Res.string.autoplay_on else Res.string.autoplay_off),
-                tint = autoplayContent,
-                modifier = Modifier.size(19.dp),
-            )
-        }
-
-        val timerBg by animateColorAsState(inactiveBg, label = "queueTimerBg")
-        val timerContent by animateColorAsState(inactiveTint, label = "queueTimerTint")
-        Box(
-            modifier = Modifier
-                .weight(1.1f)
-                .height(38.dp)
-                // The timer's panel hangs off this pill, not the ⋯.
-                .menuAnchor()
-                .clip(pillShape)
-                .background(timerBg)
-                .clickable(enabled = onOpenSleepTimer != null) {
-                    haptics.play(Haptic.Select)
-                    onOpenSleepTimer?.invoke()
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = BitChordIcons.Clock,
-                contentDescription = stringResource(Res.string.sleep_timer),
-                tint = timerContent,
-                modifier = Modifier.size(17.dp),
-            )
-        }
-
-        val lockBg by animateColorAsState(if (!reorderLocked) activeBg else inactiveBg, label = "queueLockBg")
-        val lockContent by animateColorAsState(if (!reorderLocked) activeTint else inactiveTint, label = "queueLockTint")
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(38.dp)
-                .clip(pillShape)
-                .background(lockBg)
-                .clickable(enabled = !controlsLocked) {
-                    haptics.play(Haptic.Select)
-                    onToggleReorderLock()
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = if (reorderLocked) BitChordIcons.Lock else BitChordIcons.LockOpen,
-                contentDescription = if (reorderLocked) "Locked" else "Unlocked",
-                tint = lockContent,
-                modifier = Modifier.size(18.dp),
-            )
+            Icon(icon, contentDescription = null, tint = glyph, modifier = Modifier.size(iconSize))
         }
     }
 }
