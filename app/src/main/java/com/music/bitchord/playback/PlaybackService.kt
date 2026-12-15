@@ -2480,7 +2480,7 @@ class PlaybackService : MediaLibraryService() {
                 val bundle = args.getBundle(EXTRA_SWAP_MEDIA_ITEM)
                 if (bundle != null) {
                     val targetSong = songFromBundle(bundle)
-                    // The listener's own choice outranks the music-only setting.
+                    // The listener's own choice outranks the video-to-track setting.
                     if (targetSong.isVideo) {
                         MusicOnlyPlayback.keep(targetSong.videoId)
                     } else {

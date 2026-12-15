@@ -31,7 +31,7 @@ internal fun ContentPreferencesSettingsGroup(
 
     SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
         val preferMusicOnlyTitle = stringResource(R.string.prefer_music_only)
-        row(preferMusicOnlyTitle, "video", "audio", "music video", "convert", "song") {
+        row(preferMusicOnlyTitle, "video", "audio", "music video", "convert", "song", "replace", "track", "addon") {
             SettingsRow(
                 icon = SfIcons.Video,
                 title = preferMusicOnlyTitle,
