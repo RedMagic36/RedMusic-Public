@@ -350,6 +350,8 @@
     <string name="disable_artist_video_subtitle">Affiche une photo fixe au lieu de la vidéo en boucle sur les pages d\'artiste et dans les meilleurs choix de l\'accueil</string>
     <string name="dont_repeat_songs_subtitle">La lecture automatique ne proposera pas une chanson déjà jouée ou suggérée pendant cette session</string>
     <string name="download_quality_subtitle">%1$s par piste, quelle que soit la connexion</string>
+    <string name="ask_download_quality">Demander pour chaque titre</string>
+    <string name="ask_download_quality_subtitle">Choisissez la qualité quand vous téléchargez un seul titre. Les albums et les playlists suivent le réglage ci-dessus.</string>
     <string name="filter_non_music_audio">Filtrer l\'audio non musical</string>
     <string name="filter_non_music_audio_subtitle">Masque les extraits de moins de 30 secondes, les fichiers WAV, les notes vocales, les enregistrements et les sons système</string>
     <string name="performance">Performance</string>

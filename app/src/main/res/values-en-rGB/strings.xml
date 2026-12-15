@@ -529,6 +529,8 @@
     <string name="disable_artist_video_subtitle">Shows a still photo instead of the looping video on artist pages and Home top picks</string>
     <string name="dont_repeat_songs_subtitle">AutoPlay won’t suggest a song already played or suggested this session</string>
     <string name="download_quality_subtitle">%1$s per track, whatever the connection</string>
+    <string name="ask_download_quality">Ask for each song</string>
+    <string name="ask_download_quality_subtitle">Pick the quality when you download one song. Albums and playlists use the setting above.</string>
     <string name="filter_non_music_audio">Filter non-music audio</string>
     <string name="filter_non_music_audio_subtitle">Hides clips under 30 seconds, WAV files, voice notes, recordings and system sounds</string>
     <string name="performance">Performance</string>

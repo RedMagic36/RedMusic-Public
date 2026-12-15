@@ -492,6 +492,8 @@
     <string name="disable_artist_video_subtitle">아티스트 페이지와 홈의 추천 항목에서 반복 동영상 대신 정지 사진을 표시합니다</string>
     <string name="dont_repeat_songs_subtitle">이번 세션에서 제안했거나 이미 재생한 곡은 다시 자동 재생으로 제안하지 않습니다</string>
     <string name="download_quality_subtitle">연결에 상관없이 곡당 %1$s</string>
+    <string name="ask_download_quality">곡마다 묻기</string>
+    <string name="ask_download_quality_subtitle">한 곡을 다운로드할 때 음질을 고릅니다. 앨범과 플레이리스트는 위 설정을 따릅니다.</string>
     <string name="filter_non_music_audio">음악이 아닌 소리 필터링</string>
     <string name="filter_non_music_audio_subtitle">30초 미만의 클립, WAV 파일, 음성 기록, 녹음, 시스템 소리를 숨깁니다</string>
     <string name="performance">성능</string>

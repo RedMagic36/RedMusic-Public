@@ -6,6 +6,7 @@ import com.music.bitchord.ui.components.trackArtSize
 import androidx.compose.ui.layout.ContentScale
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.player.PlayerBackHandler
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -95,6 +96,7 @@ import com.music.bitchord.download.DownloadState
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.playback.SleepTimer
 import com.music.bitchord.ui.components.thumbnailBorder
+import com.music.bitchord.ui.screens.settings.localizedLabel
 import com.music.bitchord.ui.theme.ArtworkPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -406,7 +408,7 @@ fun SongActionsMenu(
             accent = palette.accent,
             onClick = onAddToQueue,
         )
-        DownloadRow(song, palette, isOffline, onDownload)
+        DownloadRow(song, palette, isOffline, onDownload) { currentSubmenu = SongSubmenu.Quality }
         onRemoveFromCache?.let {
             ActionRow(
                 icon = SfIcons.Trash,
@@ -588,6 +590,20 @@ fun SongActionsMenu(
                         )
                     }
                 }
+                SongSubmenu.Quality -> {
+                    MenuScrollColumn(rememberScrollState(), Modifier.fillMaxWidth()) {
+                        DownloadQualityPage(
+                            song = song,
+                            palette = palette,
+                            onBack = { currentSubmenu = SongSubmenu.Main },
+                        ) { quality ->
+                            Downloads.pickQuality(song.videoId, quality)
+                            onDownload()
+                            // Back to the rows, where the download row is now its progress.
+                            currentSubmenu = SongSubmenu.Main
+                        }
+                    }
+                }
             }
         }
     }
@@ -599,6 +615,7 @@ private enum class SongSubmenu(val level: Int) {
     CustomSleepTimer(2),
     Speed(1),
     Sing(1),
+    Quality(1),
 }
 
 /**
@@ -647,11 +664,21 @@ private fun neutralMenuPalette(): ArtworkPalette {
  * arrangement the sleep timer row already uses.
  */
 @Composable
-private fun DownloadRow(song: Song, palette: ArtworkPalette, isOffline: Boolean, onDownload: () -> Unit) {
+private fun DownloadRow(
+    song: Song,
+    palette: ArtworkPalette,
+    isOffline: Boolean,
+    onDownload: () -> Unit,
+    /** Opens the quality page, for "Ask for each song"; see [DownloadQualityPage]. */
+    onPickQuality: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val active by Downloads.active.collectAsStateWithLifecycle()
     val saved by Downloads.saved.collectAsStateWithLifecycle()
+    val askQuality by AppSettings.askDownloadQuality.collectAsStateWithLifecycle()
+    // A retry asks again too: the pick lasted one attempt.
+    val start = if (askQuality) onPickQuality else onDownload
 
     // The record is a claim about a folder the user manages themselves, so it
     // is checked against the disk rather than trusted — re-checked whenever the
@@ -704,7 +731,7 @@ private fun DownloadRow(song: Song, palette: ArtworkPalette, isOffline: Boolean,
             // failure whatever the sleeve happens to be tinted.
             tint = MaterialTheme.colorScheme.error,
             accent = MaterialTheme.colorScheme.error,
-            onClick = onDownload,
+            onClick = start,
         )
 
         null -> if (file != null) {
@@ -720,7 +747,42 @@ private fun DownloadRow(song: Song, palette: ArtworkPalette, isOffline: Boolean,
                 icon = SfIcons.Download,
                 label = stringResource(R.string.download),
                 accent = palette.accent,
-                onClick = onDownload,
+                onClick = start,
+            )
+        }
+    }
+}
+
+/**
+ * The qualities one song can be downloaded at, for "Ask for each song" (see
+ * [AppSettings.askDownloadQuality]): best first, with roughly what each costs,
+ * and the Download quality setting ticked as the suggestion.
+ * (Ported from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+ */
+@Composable
+private fun DownloadQualityPage(
+    song: Song,
+    palette: ArtworkPalette,
+    onBack: () -> Unit,
+    onPick: (DownloadQuality) -> Unit,
+) {
+    val setting by AppSettings.downloadQuality.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxWidth()) {
+        SleepTimerHeader(
+            title = stringResource(R.string.download_quality),
+            subtitle = song.title,
+            onBack = onBack,
+        )
+        HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
+        DownloadQuality.entries.reversed().forEach { quality ->
+            IosMenuRow(
+                label = quality.localizedLabel(),
+                icon = if (quality == setting) SfIcons.Check else null,
+                onClick = { onPick(quality) },
+                description = quality.detail,
+                value = quality.perTrack,
+                iconTint = palette.accent,
+                valueColor = palette.accent,
             )
         }
     }

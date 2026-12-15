@@ -344,6 +344,8 @@
     <string name="disable_artist_video_subtitle">アーティストページとホームのトップピックで、ループ動画の代わりに静止画を表示します</string>
     <string name="dont_repeat_songs_subtitle">オートプレイは、このセッションで既に再生または提案された曲を再度提案しません</string>
     <string name="download_quality_subtitle">接続にかかわらず、1トラックあたり%1$s</string>
+    <string name="ask_download_quality">曲ごとに確認</string>
+    <string name="ask_download_quality_subtitle">1曲だけダウンロードするときに品質を選べます。アルバムとプレイリストは上の設定に従います。</string>
     <string name="filter_non_music_audio">音楽以外の音声を除外</string>
     <string name="filter_non_music_audio_subtitle">30秒未満のクリップ、WAVファイル、ボイスメモ、録音、システム音を非表示にします</string>
     <string name="performance">パフォーマンス</string>

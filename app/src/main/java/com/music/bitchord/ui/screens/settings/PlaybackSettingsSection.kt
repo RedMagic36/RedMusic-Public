@@ -35,6 +35,7 @@ internal fun DownloadsSettingsGroup(
     onOpenChoice: (SettingsChoiceKind) -> Unit,
 ) {
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
+    val askDownloadQuality by AppSettings.askDownloadQuality.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
@@ -50,6 +51,15 @@ internal fun DownloadsSettingsGroup(
                 subtitle = stringResource(R.string.download_quality_subtitle, downloadQuality.perTrack),
                 value = downloadQuality.localizedLabel(),
                 onClick = { onOpenChoice(SettingsChoiceKind.DOWNLOAD_QUALITY) },
+            )
+        }
+        val askDownloadQualityTitle = stringResource(R.string.ask_download_quality)
+        row(askDownloadQualityTitle, "quality", "single song", "each", divided = false) {
+            SettingsSubRow(
+                title = askDownloadQualityTitle,
+                checked = askDownloadQuality,
+                onCheckedChange = AppSettings::setAskDownloadQuality,
+                subtitle = stringResource(R.string.ask_download_quality_subtitle),
             )
         }
         val downloadWifiOnlyTitle = stringResource(R.string.download_wifi_only)

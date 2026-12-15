@@ -235,6 +235,14 @@ object AppSettings {
     val downloadQuality = MutableStateFlow(DownloadQuality.LOSSLESS)
 
     /**
+     * Ask for a quality each time one song is downloaded from its menu, with
+     * [downloadQuality] ticked as the suggestion. Albums, playlists and
+     * automatic downloads still follow [downloadQuality] alone. Off by default.
+     * (Ported from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+     */
+    val askDownloadQuality = MutableStateFlow(false)
+
+    /**
      * Refuse to start a download while the connection charges for data.
      *
      * Metered rather than literally-Wi-Fi, the same test [effectiveAudioQuality]
@@ -1303,6 +1311,7 @@ object AppSettings {
         ).coerceIn(MIN_UPGRADE_LENGTH_SLACK_SECONDS, MAX_UPGRADE_LENGTH_SLACK_SECONDS)
         migrateDownloadQuality()
         downloadQuality.value = readDownloadQuality()
+        askDownloadQuality.value = prefs.getBoolean(KEY_ASK_DOWNLOAD_QUALITY, false)
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
         syncDownloadedPlaylists.value = prefs.getBoolean(KEY_SYNC_DOWNLOADED_PLAYLISTS, false)
@@ -1869,6 +1878,11 @@ object AppSettings {
     fun setDownloadQuality(value: DownloadQuality) {
         downloadQuality.value = value
         prefs.edit().putString(KEY_QUALITY_DOWNLOAD, value.name).apply()
+    }
+
+    fun setAskDownloadQuality(value: Boolean) {
+        askDownloadQuality.value = value
+        prefs.edit().putBoolean(KEY_ASK_DOWNLOAD_QUALITY, value).apply()
     }
 
     fun setWifiOnlyDownloads(value: Boolean) {
@@ -3336,6 +3350,7 @@ object AppSettings {
     private const val KEY_QUALITY_CELLULAR = "audio_quality_cellular"
     private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"
+    private const val KEY_ASK_DOWNLOAD_QUALITY = "ask_download_quality"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"
     private const val KEY_SYNC_DOWNLOADED_PLAYLISTS = "sync_downloaded_playlists"

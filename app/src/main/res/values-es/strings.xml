@@ -362,6 +362,8 @@
     <string name="disable_artist_video_subtitle">Muestra una foto fija en lugar del vídeo en bucle en las páginas de artistas y en las recomendaciones de Inicio</string>
     <string name="dont_repeat_songs_subtitle">La reproducción automática no sugerirá una canción ya reproducida o sugerida en esta sesión</string>
     <string name="download_quality_subtitle">%1$s por pista, sin importar la conexión</string>
+    <string name="ask_download_quality">Preguntar en cada canción</string>
+    <string name="ask_download_quality_subtitle">Elige la calidad al descargar una sola canción. Los álbumes y las playlists usan el ajuste de arriba.</string>
     <string name="filter_non_music_audio">Filtrar audios que no son música</string>
     <string name="filter_non_music_audio_subtitle">Oculta clips de menos de 30 segundos, archivos WAV, notas de voz, grabaciones y sonidos del sistema</string>
     <string name="performance">Rendimiento</string>

@@ -388,6 +388,8 @@
     <string name="disable_artist_video_subtitle">Mostra una foto fissa al posto del video in loop nelle pagine degli artisti e nelle scelte top della Home</string>
     <string name="dont_repeat_songs_subtitle">AutoPlay non suggerirà un brano già riprodotto o suggerito in questa sessione</string>
     <string name="download_quality_subtitle">%1$s per brano, indipendentemente dalla connessione</string>
+    <string name="ask_download_quality">Chiedi per ogni brano</string>
+    <string name="ask_download_quality_subtitle">Scegli la qualità quando scarichi un singolo brano. Album e playlist usano l’impostazione qui sopra.</string>
     <string name="filter_non_music_audio">Filtra audio non musicale</string>
     <string name="filter_non_music_audio_subtitle">Nasconde clip sotto i 30 secondi, file WAV, note vocali, registrazioni e suoni di sistema</string>
     <string name="performance">Prestazioni</string>

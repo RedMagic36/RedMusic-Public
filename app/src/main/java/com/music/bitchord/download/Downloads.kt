@@ -338,6 +338,7 @@ object Downloads {
 
     /** [videoId] has settled, one way or another: nothing is left to recover. */
     private fun forgetJob(videoId: String) {
+        queuedQuality.remove(videoId)
         val removed = synchronized(lock) { pendingJobs.remove(videoId) != null }
         if (removed) persistJournalSoon()
     }
@@ -410,6 +411,8 @@ object Downloads {
 
     private fun enqueueNow(app: Context, song: Song, from: String?) {
         val id = song.videoId
+        // Taken whatever happens below, so a pick never outlives its tap.
+        val picked = pickedQuality.remove(id)
         // A track already on disk is never re-queued: re-tapping Download is a
         // no-op, not a second file with a second format or a second row.
         if (alreadyDownloaded(_saved.value, id) { DownloadStore.exists(app, it.toUri()) }) return
@@ -431,6 +434,7 @@ object Downloads {
             if (id in pending || id in running) return
             pending[id] = song
             pendingJobs[id] = PendingDownload.from(song, from)
+            if (picked != null) queuedQuality[id] = picked else queuedQuality.remove(id)
         }
         // Persist before scheduling. A process death between these two
         // operations leaves recoverable work, never an invisible queued row.
@@ -475,6 +479,8 @@ object Downloads {
         synchronized(lock) {
             for (song in songs) {
                 val id = song.videoId
+                // Taken whatever happens below, so a pick never outlives its tap.
+                val picked = pickedQuality.remove(id)
                 if (id in pending || id in running) continue
                 if (!AppSettings.downloadsAllowedNow && !servableFromCache(id)) {
                     refused += song
@@ -482,6 +488,7 @@ object Downloads {
                 }
                 pending[id] = song
                 pendingJobs[id] = PendingDownload.from(song, from)
+                if (picked != null) queuedQuality[id] = picked else queuedQuality.remove(id)
                 accepted += song
             }
         }
@@ -531,6 +538,27 @@ object Downloads {
      * route fails — see [prepare].
      */
     private val fromCache = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Qualities picked in a song's menu while "Ask for each song" is on (see
+     * [AppSettings.askDownloadQuality]), waiting for the enqueue that follows
+     * the tap. Whichever enqueue sees the song next takes its pick, queued or
+     * not, so a pick never outlives the tap it came from.
+     * (Ported from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+     */
+    private val pickedQuality = java.util.concurrent.ConcurrentHashMap<String, DownloadQuality>()
+
+    /**
+     * The quality each queued song was picked at. A song missing here follows
+     * the Download quality setting, as [prepare] reads it. In memory only: a
+     * download picked up again after the app was closed follows the setting.
+     */
+    private val queuedQuality = java.util.concurrent.ConcurrentHashMap<String, DownloadQuality>()
+
+    /** Downloads [videoId] at [quality] the next time it is queued. Call just before [enqueue] or [enqueueAll]. */
+    fun pickQuality(videoId: String, quality: DownloadQuality) {
+        pickedQuality[videoId] = quality
+    }
 
     /** Marks [videoIds] as wanted from the song cache; see [fromCache]. Call before [enqueue]. */
     fun preferCachedCopy(videoIds: Collection<String>) {
@@ -1431,12 +1459,13 @@ object Downloads {
         // matching is a manual playback action and must not silently change a
         // download or its filename.
         val track = song
-        // Read once, here, for the whole of this track. Both routes below
+        // Read once, here, for the whole of this track: the quality picked
+        // for it in its menu, or else the setting. Both routes below
         // and the re-resolve inside [Downloader.fetch] have to agree on
         // which rung they are fetching, and re-reading the setting per call
         // would let a change made mid-download splice two renditions into
         // one file.
-        val quality = AppSettings.downloadQuality.value
+        val quality = queuedQuality[song.videoId] ?: AppSettings.downloadQuality.value
 
         // Asked before the lookup rather than after it, unlike the check on the
         // route's own filename below. A file already sitting in Music under a

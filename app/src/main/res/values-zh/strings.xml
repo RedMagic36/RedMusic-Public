@@ -344,6 +344,8 @@
     <string name="disable_artist_video_subtitle">在艺人页面和首页精选推荐中显示静态照片，而不是循环视频</string>
     <string name="dont_repeat_songs_subtitle">自动播放不会在本次会话中重复推荐已播放或已推荐过的歌曲</string>
     <string name="download_quality_subtitle">无论何种网络连接，每首曲目均为%1$s</string>
+    <string name="ask_download_quality">每首歌都询问</string>
+    <string name="ask_download_quality_subtitle">下载单首歌曲时选择音质。专辑和播放列表使用上方的设置。</string>
     <string name="filter_non_music_audio">过滤非音乐音频</string>
     <string name="filter_non_music_audio_subtitle">隐藏时长低于 30 秒的片段、WAV 文件、语音备忘录、录音和系统提示音</string>
     <string name="performance">性能</string>
