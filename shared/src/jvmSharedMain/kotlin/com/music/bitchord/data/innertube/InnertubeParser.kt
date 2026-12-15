@@ -171,8 +171,9 @@ object InnertubeParser {
             .o("musicResponsiveListItemFlexColumnRenderer").o("text").runs()
         if (title.isBlank()) return null
 
-        val subtitle = columns.getOrNull(1)
-            .o("musicResponsiveListItemFlexColumnRenderer").o("text").runs()
+        val subtitleText = columns.getOrNull(1)
+            .o("musicResponsiveListItemFlexColumnRenderer").o("text")
+        val subtitle = subtitleText.runs()
         // A playlist/album billed as a video chart/compilation — "N videos"
         // in the subtitle, or "video" right in the title, e.g. "Daily Top
         // Music Videos" — would have every row dropped by
@@ -193,6 +194,7 @@ object InnertubeParser {
                 else -> BrowseType.OTHER
             },
             isExplicit = renderer.hasExplicitBadge() == true,
+            channels = channelsOf(subtitleText.a("runs").orEmpty()),
         )
     }
 
@@ -320,6 +322,7 @@ object InnertubeParser {
                             song.title, song.artist, song.thumbnailUrl, song.videoId, null,
                             isVideo = song.isVideo,
                             isExplicit = song.isExplicit == true,
+                            channels = song.artists,
                         )
                     }
                 // A chart row with nothing to play — "Top artists" lists the
@@ -346,6 +349,7 @@ object InnertubeParser {
                 it.title, it.artist, it.thumbnailUrl, it.videoId, null,
                 isVideo = it.isVideo,
                 isExplicit = it.isExplicit == true,
+                channels = it.artists,
             )
         }
         if (items.isEmpty()) return null
@@ -1020,7 +1024,26 @@ object InnertubeParser {
             },
             // Only the card's own badges: its rows below are songs with badges of their own.
             isExplicit = renderer["subtitleBadges"].hasExplicitBadge() == true,
+            channels = channelsOf(renderer.o("subtitle").a("runs").orEmpty()),
         )
+    }
+
+    /**
+     * The channels a byline links to: its artists, and the channel that made
+     * a playlist, which YouTube links as a user channel rather than an artist.
+     * Unlike [creditsOf] this takes both and records nothing, because it says
+     * who a card is *by*, for Hide AI-generated music
+     * ([com.music.bitchord.data.model.withoutAiChannels]), not which artist
+     * page a tap opens.
+     */
+    private fun channelsOf(runs: List<JsonElement>): List<ArtistRef> = runs.mapNotNull { run ->
+        val browse = run.o("navigationEndpoint").o("browseEndpoint")
+        val id = browse.s("browseId") ?: return@mapNotNull null
+        val pageType = browse.o("browseEndpointContextSupportedConfigs")
+            .o("browseEndpointContextMusicConfig").s("pageType").orEmpty()
+        if ("ARTIST" !in pageType && "USER_CHANNEL" !in pageType) return@mapNotNull null
+        val name = run.s("text")?.trim().orEmpty()
+        if (name.isEmpty()) null else ArtistRef(name = name, browseId = id)
     }
 
     /**
@@ -1797,6 +1820,7 @@ object InnertubeParser {
             browseId = resolvedBrowseId,
             isVideo = isVideo,
             isExplicit = renderer["subtitleBadges"].hasExplicitBadge() == true,
+            channels = channelsOf(renderer.o("subtitle").a("runs").orEmpty()),
         )
     }
 

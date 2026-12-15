@@ -158,6 +158,16 @@
     <string name="block_screenshots_subtitle">スクリーンショット、画面録画、最近のアプリのプレビューに Plonker を表示しません</string>
     <string name="hide_explicit">不適切な表現を含むコンテンツを非表示</string>
     <string name="hide_explicit_subtitle">YouTube で不適切な表現ありとされたものを、ホーム、検索、アルバムやアーティストのページ、ラジオ、オートプレイから除外します</string>
+    <string name="hide_ai_music">AI 生成の音楽を非表示</string>
+    <string name="hide_ai_music_subtitle">AI 音楽チャンネルのコミュニティリスト AiSList に載っているチャンネルの曲、アルバム、アーティスト、プレイリストを、ホーム、探索、検索、ラジオ、オートプレイから除外します</string>
+    <string name="hide_likely_ai_music">AI の可能性が高いチャンネルも含める</string>
+    <string name="hide_likely_ai_music_subtitle">リストで確定ではなく可能性が高いとされたチャンネルも非表示にします</string>
+    <string name="ai_channel_lists">AI チャンネルリストを更新</string>
+    <string name="ai_channel_lists_status">確認済み %1$s 件、可能性あり %2$s 件、%3$sに確認</string>
+    <string name="ai_channel_lists_updating">更新中…</string>
+    <string name="ai_channel_lists_failed">GitHub に接続できませんでした。タップして再試行</string>
+    <string name="ai_channel_lists_none">まだダウンロードされていません。タップしてダウンロード</string>
+    <string name="about_aislist">AiSList について</string>
     <string name="resume_on_bluetooth">Bluetooth 接続で再開</string>
     <string name="resume_on_bluetooth_subtitle">ヘッドホン、スピーカー、車が Bluetooth で接続されたら再生を続けます</string>
     <string name="keep_screen_on_in_player">プレイヤーで画面をオンのままにする</string>

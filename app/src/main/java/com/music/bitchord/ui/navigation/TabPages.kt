@@ -21,10 +21,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.auth.WebSessionMode
+import com.music.bitchord.data.AiChannelFilter
 import com.music.bitchord.data.flow.FlowMood
 import com.music.bitchord.data.flow.FlowRules
 import com.music.bitchord.data.flow.FlowStore
 import com.music.bitchord.data.innertube.InnertubeParser
+import com.music.bitchord.data.model.AiChannelList
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.EntityType
 import com.music.bitchord.data.model.HomeChip
@@ -39,6 +41,8 @@ import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.withoutExplicit
 import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.model.withoutExplicitResults
+import com.music.bitchord.data.model.withoutAiChannelResults
+import com.music.bitchord.data.model.withoutAiChannels
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.sources.SourceRegistry
@@ -165,10 +169,11 @@ fun HomeTab(
     val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
+    val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
     val offline by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
     val chip = selectedHomeChip.takeUnless { offline }
-    val chipState = remember(homeChipFeed, hideHomeVideos, hideExplicit) {
-        filteredChipFeed(homeChipFeed, hideVideos = hideHomeVideos, hideExplicit = hideExplicit)
+    val chipState = remember(homeChipFeed, hideHomeVideos, hideExplicit, aiChannels) {
+        filteredChipFeed(homeChipFeed, hideVideos = hideHomeVideos, hideExplicit = hideExplicit, aiChannels = aiChannels)
     }
     val scope = rememberCoroutineScope()
     val selectChip: (HomeChip?) -> Unit = { picked ->
@@ -249,19 +254,21 @@ fun HomeTab(
 }
 
 /**
- * A Home chip's feed as Home shows it: without music videos or explicit
- * cards when those are hidden, as the whole feed is. Anything but a loaded
- * feed, or no filter on, is left as it is.
+ * A Home chip's feed as Home shows it: without music videos, explicit cards
+ * or cards by [aiChannels] when those are hidden, as the whole feed is.
+ * Anything but a loaded feed, or no filter on, is left as it is.
  */
 internal fun filteredChipFeed(
     state: UiState<List<HomeShelf>>,
     hideVideos: Boolean,
     hideExplicit: Boolean,
+    aiChannels: AiChannelList? = null,
 ): UiState<List<HomeShelf>> {
-    if (state !is UiState.Success || (!hideVideos && !hideExplicit)) return state
+    if (state !is UiState.Success || (!hideVideos && !hideExplicit && aiChannels == null)) return state
     var shelves = state.data
     if (hideVideos) shelves = shelves.withoutVideos()
     if (hideExplicit) shelves = shelves.withoutExplicit()
+    if (aiChannels != null) shelves = shelves.withoutAiChannels(aiChannels)
     return UiState.Success(shelves)
 }
 
@@ -292,7 +299,18 @@ fun ExploreTab(
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val exploreState by viewModel.explore.collectAsStateWithLifecycle()
     val selectedMoodGenre by viewModel.selectedMoodGenre.collectAsStateWithLifecycle()
-    val moodGenreShelves by viewModel.moodGenreShelves.collectAsStateWithLifecycle()
+    val loadedMoodGenreShelves by viewModel.moodGenreShelves.collectAsStateWithLifecycle()
+    // Hide AI-generated music: a mood's playlists are YouTube's picks, as Home's are.
+    val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
+    val moodGenreShelves = remember(loadedMoodGenreShelves, aiChannels) {
+        val loaded = loadedMoodGenreShelves as? UiState.Success
+        val channels = aiChannels
+        if (loaded != null && channels != null) {
+            UiState.Success(loaded.data.withoutAiChannels(channels))
+        } else {
+            loadedMoodGenreShelves
+        }
+    }
     with(alerts) { with(overlays) { with(actions) {
         selectedMoodGenre?.let { category ->
             MoodGenrePlaylistsScreen(
@@ -403,11 +421,21 @@ fun SearchTab(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val loadedResults by viewModel.results.collectAsStateWithLifecycle()
-    // Hide Explicit Content leaves explicit songs, albums and singles out.
+    // Hide Explicit Content leaves explicit songs, albums and singles out, and
+    // Hide AI-generated music whatever AI channels put out.
     val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
-    val results = remember(loadedResults, hideExplicit) {
+    val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
+    val results = remember(loadedResults, hideExplicit, aiChannels) {
         val loaded = loadedResults as? UiState.Success
-        if (hideExplicit && loaded != null) UiState.Success(loaded.data.withoutExplicitResults()) else loadedResults
+        val channels = aiChannels
+        if (loaded == null || (!hideExplicit && channels == null)) {
+            loadedResults
+        } else {
+            var rows = loaded.data
+            if (hideExplicit) rows = rows.withoutExplicitResults()
+            if (channels != null) rows = rows.withoutAiChannelResults(channels)
+            UiState.Success(rows)
+        }
     }
     val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
     val searchScrollReset by viewModel.searchScrollReset.collectAsStateWithLifecycle()

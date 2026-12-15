@@ -158,6 +158,16 @@
     <string name="block_screenshots_subtitle">在截屏、录屏和最近任务预览中隐藏 Plonker</string>
     <string name="hide_explicit">隐藏露骨内容</string>
     <string name="hide_explicit_subtitle">在首页、搜索、专辑和艺人页面、电台及自动播放中排除 YouTube 标记为露骨的内容</string>
+    <string name="hide_ai_music">隐藏 AI 生成的音乐</string>
+    <string name="hide_ai_music_subtitle">在首页、探索、搜索、电台和自动播放中，略去 AiSList（社区维护的 AI 音乐频道列表）所列频道的歌曲、专辑、艺人和播放列表</string>
+    <string name="hide_likely_ai_music">包括可能是 AI 的频道</string>
+    <string name="hide_likely_ai_music_subtitle">同时隐藏列表标为可能但尚未确认的频道</string>
+    <string name="ai_channel_lists">更新 AI 频道列表</string>
+    <string name="ai_channel_lists_status">已确认 %1$s 个，可能 %2$s 个，%3$s检查</string>
+    <string name="ai_channel_lists_updating">正在更新…</string>
+    <string name="ai_channel_lists_failed">无法连接 GitHub。点按以重试</string>
+    <string name="ai_channel_lists_none">尚未下载。点按以下载</string>
+    <string name="about_aislist">关于 AiSList</string>
     <string name="resume_on_bluetooth">蓝牙连接时继续播放</string>
     <string name="resume_on_bluetooth_subtitle">耳机、音箱或车载设备通过蓝牙连接时继续播放</string>
     <string name="keep_screen_on_in_player">播放器中保持屏幕常亮</string>

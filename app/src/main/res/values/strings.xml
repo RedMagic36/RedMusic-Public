@@ -214,6 +214,16 @@
     <string name="block_screenshots_subtitle">Keeps Plonker out of screenshots, screen recordings and the recent apps preview</string>
     <string name="hide_explicit">Hide explicit content</string>
     <string name="hide_explicit_subtitle">Leaves out what YouTube marks explicit on Home, in search, on album and artist pages, and in radio and AutoPlay</string>
+    <string name="hide_ai_music">Hide AI-generated music</string>
+    <string name="hide_ai_music_subtitle">Leaves out songs, albums, artists and playlists by channels on AiSList, a community list of AI music channels, on Home and Explore, in search, and in radio and AutoPlay</string>
+    <string name="hide_likely_ai_music">Include likely AI channels</string>
+    <string name="hide_likely_ai_music_subtitle">Also hide channels the list marks as likely, but not confirmed</string>
+    <string name="ai_channel_lists">Update AI channel lists</string>
+    <string name="ai_channel_lists_status">%1$s confirmed and %2$s likely channels, checked %3$s</string>
+    <string name="ai_channel_lists_updating">Updating…</string>
+    <string name="ai_channel_lists_failed">Couldn\'t reach GitHub. Tap to try again</string>
+    <string name="ai_channel_lists_none">Not downloaded yet. Tap to download</string>
+    <string name="about_aislist">About AiSList</string>
     <string name="resume_on_bluetooth">Resume on Bluetooth</string>
     <string name="resume_on_bluetooth_subtitle">Carry on playing when headphones, a speaker or a car connect over Bluetooth</string>
     <string name="keep_screen_on_in_player">Keep screen on in player</string>

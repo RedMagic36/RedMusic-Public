@@ -163,6 +163,16 @@
     <string name="block_screenshots_subtitle">Hält Plonker aus Screenshots, Bildschirmaufnahmen und der Vorschau der letzten Apps heraus</string>
     <string name="hide_explicit">Explizite Inhalte ausblenden</string>
     <string name="hide_explicit_subtitle">Lässt weg, was YouTube als explizit kennzeichnet: auf der Startseite, in der Suche, auf Album- und Künstlerseiten, im Radio und bei der automatischen Wiedergabe</string>
+    <string name="hide_ai_music">KI-generierte Musik ausblenden</string>
+    <string name="hide_ai_music_subtitle">Lässt Songs, Alben, Künstler und Playlists von Kanälen auf AiSList, einer von der Community gepflegten Liste von KI-Musikkanälen, auf der Startseite und unter Entdecken, in der Suche sowie im Radio und bei der automatischen Wiedergabe weg</string>
+    <string name="hide_likely_ai_music">Wahrscheinliche KI-Kanäle einbeziehen</string>
+    <string name="hide_likely_ai_music_subtitle">Blendet auch Kanäle aus, die die Liste als wahrscheinlich, aber nicht bestätigt führt</string>
+    <string name="ai_channel_lists">KI-Kanallisten aktualisieren</string>
+    <string name="ai_channel_lists_status">%1$s bestätigte und %2$s wahrscheinliche Kanäle, geprüft %3$s</string>
+    <string name="ai_channel_lists_updating">Wird aktualisiert…</string>
+    <string name="ai_channel_lists_failed">GitHub nicht erreichbar. Tippen, um es erneut zu versuchen</string>
+    <string name="ai_channel_lists_none">Noch nicht heruntergeladen. Zum Herunterladen tippen</string>
+    <string name="about_aislist">Über AiSList</string>
     <string name="resume_on_bluetooth">Bei Bluetooth fortsetzen</string>
     <string name="resume_on_bluetooth_subtitle">Spielt weiter, wenn sich Kopfhörer, ein Lautsprecher oder das Auto per Bluetooth verbinden</string>
     <string name="keep_screen_on_in_player">Bildschirm im Player anlassen</string>

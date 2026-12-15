@@ -164,6 +164,16 @@
     <string name="block_screenshots_subtitle">Masque Plonker dans les captures, les enregistrements d’écran et l’aperçu des applis récentes</string>
     <string name="hide_explicit">Masquer le contenu explicite</string>
     <string name="hide_explicit_subtitle">Écarte ce que YouTube marque comme explicite dans l’accueil, la recherche, les pages d’albums et d’artistes, la radio et la lecture automatique</string>
+    <string name="hide_ai_music">Masquer la musique générée par IA</string>
+    <string name="hide_ai_music_subtitle">Retire les titres, albums, artistes et playlists des chaînes figurant sur AiSList, une liste communautaire de chaînes de musique IA, de l\'accueil et d\'Explorer, de la recherche, de la radio et de la lecture automatique</string>
+    <string name="hide_likely_ai_music">Inclure les chaînes probablement IA</string>
+    <string name="hide_likely_ai_music_subtitle">Masque aussi les chaînes que la liste signale comme probables, mais non confirmées</string>
+    <string name="ai_channel_lists">Mettre à jour les listes de chaînes IA</string>
+    <string name="ai_channel_lists_status">%1$s chaînes confirmées et %2$s probables, vérifiées %3$s</string>
+    <string name="ai_channel_lists_updating">Mise à jour…</string>
+    <string name="ai_channel_lists_failed">Impossible de joindre GitHub. Appuyez pour réessayer</string>
+    <string name="ai_channel_lists_none">Pas encore téléchargées. Appuyez pour télécharger</string>
+    <string name="about_aislist">À propos d\'AiSList</string>
     <string name="resume_on_bluetooth">Reprendre en Bluetooth</string>
     <string name="resume_on_bluetooth_subtitle">Reprend la lecture quand un casque, une enceinte ou une voiture se connecte en Bluetooth</string>
     <string name="keep_screen_on_in_player">Garder l’écran allumé dans le lecteur</string>

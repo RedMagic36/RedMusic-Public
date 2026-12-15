@@ -195,6 +195,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         com.music.bitchord.data.tidal.TidalInstances.init(this)
         // Monochrome's session from its quick check, kept across launches.
         com.music.bitchord.data.sources.MonochromeSession.init(this)
+        // The lists Hide AI-generated music reads, loaded only while it is on.
+        // After AppSettings, whose switches it follows.
+        com.music.bitchord.data.AiChannelFilter.init(this)
         // Before anything resolves a track: an addon with `checkValidLossless`
         // is gated on this, and the gate reads "no" until it has looked.
         com.music.bitchord.playback.audio.LosslessOutput.init(this)

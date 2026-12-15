@@ -414,6 +414,8 @@ data class BrowseItem(
     val type: BrowseType,
     /** YouTube's explicit badge is on it: an album or single with explicit lyrics. */
     val isExplicit: Boolean = false,
+    /** Who the row is by, as its byline links them. See [ShelfItem.channels]. */
+    val channels: List<ArtistRef> = emptyList(),
 )
 
 /** Search rows are heterogeneous once filters other than "Songs" are used. */
@@ -460,6 +462,13 @@ data class ShelfItem(
     val isVideo: Boolean = false,
     /** YouTube's explicit badge is on it — see [withoutExplicit]. */
     val isExplicit: Boolean = false,
+    /**
+     * Who the card is by, as its byline links them: its artists, or the
+     * channel that made a playlist. Empty where the byline links no one, and
+     * on cards made from anything but YouTube's own rows. Hide AI-generated
+     * music reads it; see [withoutAiChannels].
+     */
+    val channels: List<ArtistRef> = emptyList(),
 )
 
 /**

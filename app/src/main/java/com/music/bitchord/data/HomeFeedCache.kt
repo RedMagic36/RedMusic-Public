@@ -1,6 +1,7 @@
 package com.music.bitchord.data
 
 import android.content.Context
+import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.ShelfLayout
@@ -161,7 +162,16 @@ object HomeFeedCache {
                     .putOpt("videoId", item.videoId)
                     .putOpt("browseId", item.browseId)
                     .put("isVideo", item.isVideo)
+                    // Who the card is by, so Hide AI-generated music holds on
+                    // the kept page too, not only once the fresh one lands.
+                    .putOpt("channels", item.channels.takeIf { it.isNotEmpty() }?.toChannelsJson())
             )
+        }
+    }
+
+    private fun List<ArtistRef>.toChannelsJson(): JSONArray = JSONArray().also { array ->
+        forEach { channel ->
+            array.put(JSONObject().put("name", channel.name).putOpt("browseId", channel.browseId))
         }
     }
 
@@ -174,7 +184,14 @@ object HomeFeedCache {
             videoId = item.optStringOrNull("videoId"),
             browseId = item.optStringOrNull("browseId"),
             isVideo = item.optBoolean("isVideo", false),
+            channels = item.optJSONArray("channels")?.toChannels().orEmpty(),
         )
+    }
+
+    private fun JSONArray.toChannels(): List<ArtistRef> = (0 until length()).mapNotNull { index ->
+        val channel = optJSONObject(index) ?: return@mapNotNull null
+        val name = channel.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        ArtistRef(name = name, browseId = channel.optStringOrNull("browseId"))
     }
 
     private fun JSONObject.optStringOrNull(key: String): String? =

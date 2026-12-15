@@ -1,5 +1,6 @@
 package com.music.bitchord.data
 
+import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.ShelfLayout
@@ -23,8 +24,14 @@ class HomeFeedCacheTest {
                 title = "Quick picks",
                 subtitle = "Start radio from a song",
                 items = listOf(
-                    ShelfItem("Song", "Artist", "https://img/w120-h120", videoId = "v1", browseId = null, isVideo = false),
-                    ShelfItem("Album", "Artist · 2024", null, videoId = null, browseId = "MPRE1", isVideo = false),
+                    ShelfItem(
+                        "Song", "Artist", "https://img/w120-h120", videoId = "v1", browseId = null, isVideo = false,
+                        channels = listOf(ArtistRef("Artist")),
+                    ),
+                    ShelfItem(
+                        "Album", "Artist · 2024", null, videoId = null, browseId = "MPRE1", isVideo = false,
+                        channels = listOf(ArtistRef("Artist", "UC1"), ArtistRef("Guest", "UC2")),
+                    ),
                 ),
                 moreBrowseId = "FEmusic_more",
                 layout = ShelfLayout.LIST,

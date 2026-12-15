@@ -668,6 +668,18 @@ object AppSettings {
      */
     val hideExplicit = MutableStateFlow(false)
 
+    /**
+     * Leaves songs, albums, artists and playlists by channels on AiSList, a
+     * community list of AI music channels, out of Home, Explore, search and
+     * what radio and AutoPlay queue up. Pages the listener opens and their own
+     * library stay as they are. See [com.music.bitchord.data.AiChannelFilter].
+     * (As in ArchiveTune, github.com/rukamori/ArchiveTune, GPL-3.0.)
+     */
+    val hideAiMusic = MutableStateFlow(false)
+
+    /** With [hideAiMusic], the channels the list marks as likely go too, not only the confirmed ones. */
+    val hideLikelyAiMusic = MutableStateFlow(false)
+
     /** Music videos come off the Home feed, along with any shelf left with nothing else on it. */
     val hideHomeVideos = MutableStateFlow(false)
 
@@ -1420,6 +1432,8 @@ object AppSettings {
         preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
         hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
         hideExplicit.value = prefs.getBoolean(KEY_HIDE_EXPLICIT, false)
+        hideAiMusic.value = prefs.getBoolean(KEY_HIDE_AI_MUSIC, false)
+        hideLikelyAiMusic.value = prefs.getBoolean(KEY_HIDE_LIKELY_AI_MUSIC, false)
         hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
         hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
         hideHomeMoods.value = prefs.getBoolean(KEY_HIDE_HOME_MOODS, false)
@@ -2217,6 +2231,16 @@ object AppSettings {
     fun setHideExplicit(value: Boolean) {
         hideExplicit.value = value
         prefs.edit().putBoolean(KEY_HIDE_EXPLICIT, value).apply()
+    }
+
+    fun setHideAiMusic(value: Boolean) {
+        hideAiMusic.value = value
+        prefs.edit().putBoolean(KEY_HIDE_AI_MUSIC, value).apply()
+    }
+
+    fun setHideLikelyAiMusic(value: Boolean) {
+        hideLikelyAiMusic.value = value
+        prefs.edit().putBoolean(KEY_HIDE_LIKELY_AI_MUSIC, value).apply()
     }
 
     fun setResumeOnBluetooth(value: Boolean) {
@@ -3559,6 +3583,8 @@ object AppSettings {
     /** Read before AppSettings is, by the crash screen in its own process too. */
     internal const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
     private const val KEY_HIDE_EXPLICIT = "hide_explicit"
+    private const val KEY_HIDE_AI_MUSIC = "hide_ai_music"
+    private const val KEY_HIDE_LIKELY_AI_MUSIC = "hide_likely_ai_music"
     private const val KEY_RESUME_ON_BLUETOOTH = "resume_on_bluetooth"
     private const val KEY_KEEP_SCREEN_ON_IN_PLAYER = "keep_screen_on_in_player"
 

@@ -165,6 +165,16 @@
     <string name="block_screenshots_subtitle">Oculta o Plonker em capturas de tela, gravações de tela e na prévia de apps recentes</string>
     <string name="hide_explicit">Ocultar conteúdo explícito</string>
     <string name="hide_explicit_subtitle">Deixa de fora o que o YouTube marca como explícito no Início, na pesquisa, nas páginas de álbuns e artistas, no rádio e na reprodução automática</string>
+    <string name="hide_ai_music">Ocultar música gerada por IA</string>
+    <string name="hide_ai_music_subtitle">Deixa de fora músicas, álbuns, artistas e playlists de canais da AiSList, uma lista comunitária de canais de música feita com IA, no Início e em Explorar, na pesquisa, e no rádio e na reprodução automática</string>
+    <string name="hide_likely_ai_music">Incluir canais provavelmente de IA</string>
+    <string name="hide_likely_ai_music_subtitle">Oculta também os canais que a lista marca como prováveis, mas não confirmados</string>
+    <string name="ai_channel_lists">Atualizar listas de canais de IA</string>
+    <string name="ai_channel_lists_status">%1$s canais confirmados e %2$s prováveis, verificado %3$s</string>
+    <string name="ai_channel_lists_updating">Atualizando…</string>
+    <string name="ai_channel_lists_failed">Não foi possível acessar o GitHub. Toque para tentar novamente</string>
+    <string name="ai_channel_lists_none">Ainda não baixadas. Toque para baixar</string>
+    <string name="about_aislist">Sobre a AiSList</string>
     <string name="resume_on_bluetooth">Retomar com Bluetooth</string>
     <string name="resume_on_bluetooth_subtitle">Continua tocando quando fones, uma caixa de som ou o carro se conectam por Bluetooth</string>
     <string name="keep_screen_on_in_player">Manter a tela ligada no player</string>

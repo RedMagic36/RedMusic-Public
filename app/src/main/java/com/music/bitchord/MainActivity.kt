@@ -123,6 +123,7 @@ import com.music.bitchord.auth.SpotifyLoginScreen
 import com.music.bitchord.auth.TidalLoginScreen
 import com.music.bitchord.auth.WebSessionMode
 import com.music.bitchord.auth.YtMusicLoginScreen
+import com.music.bitchord.data.AiChannelFilter
 import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.Changelog
 import com.music.bitchord.data.lyrics.LyricsTranslation
@@ -144,6 +145,7 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.openableArtists
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.withoutExplicit
+import com.music.bitchord.data.model.withoutAiChannels
 import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.model.UserPlaylist
 import kotlinx.coroutines.CancellationException
@@ -851,16 +853,19 @@ private fun BitChordApp(
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
+    // Hide AI-generated music: null while it is off.
+    val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
     val offlineActive by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
     val offlinePicksTitle = stringResource(R.string.shelf_quick_picks)
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
-    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents, hideExplicit, offlineActive, offlinePicksTitle) {
+    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents, hideExplicit, aiChannels, offlineActive, offlinePicksTitle) {
         val loaded = homeState as? UiState.Success
-        val baseShelves = if (loaded != null && (hideHomeVideos || hideRecents || hideExplicit)) {
+        val baseShelves = if (loaded != null && (hideHomeVideos || hideRecents || hideExplicit || aiChannels != null)) {
             var shelves = loaded.data
             if (hideRecents) shelves = shelves.filterNot { it.title == YtMusicRepository.RECENT_TITLE }
             if (hideHomeVideos) shelves = shelves.withoutVideos()
             if (hideExplicit) shelves = shelves.withoutExplicit()
+            aiChannels?.let { shelves = shelves.withoutAiChannels(it) }
             shelves
         } else {
             loaded?.data
