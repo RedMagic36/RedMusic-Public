@@ -306,5 +306,8 @@
     <string name="best_part">베스트 파트</string>
     <string name="best_part_description">베스트 파트로 건너뛰기</string>
     <string name="home_chip_all">전체</string>
+    <string name="library_tags_all">전체</string>
+    <string name="library_tags_edit">태그 편집</string>
+    <string name="library_tag_empty">아직 이 태그가 있는 재생목록이 없습니다. 재생목록을 길게 누르고 태그를 선택해 추가하세요.</string>
     <string name="home_chip_empty">지금은 여기에 아무것도 없어요.</string>
 </resources>

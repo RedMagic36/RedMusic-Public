@@ -130,6 +130,14 @@ fun BrowseActionsMenu(
      */
     isPinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
+    /**
+     * Opens the tags sheet on this playlist ([PlaylistTagsSheet]). Set for any
+     * playlist the Library's Playlists can show, whoever owns it: tags, like
+     * pins, are this device's and never touch the account.
+     */
+    onEditTags: (() -> Unit)? = null,
+    /** The playlist's tags in one line, under the Tags row; null when it has none. */
+    tagNames: String? = null,
     onRename: ((String) -> Unit)? = null,
     /**
      * Opens the reorder page for one of the account's own playlists — set
@@ -252,6 +260,14 @@ fun BrowseActionsMenu(
                 ActionRow(
                     SfIcons.Pin,
                     stringResource(if (isPinned) R.string.unpin else R.string.pin),
+                    onClick = it,
+                )
+            }
+            onEditTags?.let {
+                ActionRow(
+                    SfIcons.Label,
+                    stringResource(R.string.playlist_tags),
+                    description = tagNames,
                     onClick = it,
                 )
             }

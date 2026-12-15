@@ -689,6 +689,36 @@ object BitChordIcons {
         }.build()
     }
 
+    /** A luggage tag, its corner up and to the left: the Library's playlist tags. */
+    val Tag: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_tag",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(3.8f, 3.8f)
+                lineTo(11.2f, 3.8f)
+                lineTo(20.2f, 12.8f)
+                lineTo(12.8f, 20.2f)
+                lineTo(3.8f, 11.2f)
+                close()
+            }
+            // The hole the string goes through.
+            path(fill = stroke) {
+                moveTo(8.95f, 7.6f)
+                arcToRelative(1.35f, 1.35f, 0f, true, true, -2.7f, 0f)
+                arcToRelative(1.35f, 1.35f, 0f, true, true, 2.7f, 0f)
+                close()
+            }
+        }.build()
+    }
+
     /** Speed gauge used by high-performance display settings. */
     val Performance: ImageVector by lazy {
         ImageVector.Builder(

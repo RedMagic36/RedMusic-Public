@@ -478,6 +478,13 @@
     <string name="couldnt_load_tracks">Impossibile caricare questi brani</string>
     <string name="wifi_only_download_refusal">I download sono limitati al Wi-Fi. Disattivalo nelle Impostazioni per usare i dati mobili.</string>
     <string name="pinned_playlist_limit">È possibile fissare solo %1$d playlist</string>
+    <string name="playlist_tags">Tag</string>
+    <string name="playlist_tags_subtitle">Per ordinare le playlist della tua libreria</string>
+    <string name="playlist_tags_new">Nuovo tag</string>
+    <string name="playlist_tags_add">Aggiungi tag</string>
+    <string name="playlist_tags_taken">Hai già questo tag</string>
+    <string name="playlist_tags_empty">Ancora nessun tag. Scrivine uno qui sopra.</string>
+    <string name="playlist_tags_delete">Elimina tag</string>
     <string name="downloaded_playlist">Playlist scaricata</string>
     <string name="library_sign_in_description">Accedi al tuo account Google per vedere i brani che ti piacciono, le playlist e la cronologia di YouTube Music.</string>
     <string name="downloads_progress">Download · %1$d%%</string>

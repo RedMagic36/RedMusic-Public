@@ -433,6 +433,13 @@
     <string name="couldnt_load_tracks">無法載入這些曲目</string>
     <string name="wifi_only_download_refusal">下載已限制為僅使用 Wi-Fi。請在設定中關閉此項以使用移動資料。</string>
     <string name="pinned_playlist_limit">最多隻能固定 %1$d 個播放列表</string>
+    <string name="playlist_tags">標籤</string>
+    <string name="playlist_tags_subtitle">用來整理資料庫裡的播放列表</string>
+    <string name="playlist_tags_new">新標籤</string>
+    <string name="playlist_tags_add">新增標籤</string>
+    <string name="playlist_tags_taken">已有這個標籤</string>
+    <string name="playlist_tags_empty">還沒有標籤。在上方輸入一個名稱。</string>
+    <string name="playlist_tags_delete">刪除標籤</string>
     <string name="downloaded_playlist">已下載的播放列表</string>
     <string name="library_sign_in_description">登入 Google 賬號即可檢視你喜歡的歌曲、播放列表和 YouTube Music 歷史記錄。</string>
     <string name="downloads_progress">下載 · %1$d%%</string>

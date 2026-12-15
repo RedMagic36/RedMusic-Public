@@ -19,6 +19,7 @@ import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.lyrics.LyricsTranslation
+import com.music.bitchord.data.model.PlaylistTags
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
@@ -1066,6 +1067,14 @@ object AppSettings {
     /** How many playlists [pinnedPlaylists] can hold at once. */
     const val MAX_PINNED_PLAYLISTS = 5
 
+    /**
+     * The listener's own tags for their playlists, and which playlists have
+     * them: the chips over the Library's playlists. Kept on this device only.
+     * Written by [updatePlaylistTags]. (As in ArchiveTune,
+     * github.com/rukamori/ArchiveTune, GPL-3.0.)
+     */
+    val playlistTags = MutableStateFlow(PlaylistTags.EMPTY)
+
     // ── Scrobbling ──────────────────────────────────────────────────────
 
     /** One release gate shared by the settings UI and the playback service. */
@@ -1573,6 +1582,7 @@ object AppSettings {
         subsonicPlainPassword.value = prefs.getBoolean(KEY_SUBSONIC_PLAIN_PASSWORD, false)
         publishSubsonicAuth()
         pinnedPlaylists.value = readPinnedPlaylists()
+        playlistTags.value = PlaylistTags.decode(prefs.getString(KEY_PLAYLIST_TAGS, null))
         discordToken.value = authStore.discordToken.orEmpty()
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
         discordName.value = prefs.getString(KEY_DISCORD_NAME, "").orEmpty()
@@ -3235,6 +3245,15 @@ object AppSettings {
         return browseId in updated
     }
 
+    /** Applies [change] to [playlistTags] and keeps the result. */
+    fun updatePlaylistTags(change: (PlaylistTags) -> PlaylistTags) {
+        val current = playlistTags.value
+        val updated = change(current)
+        if (updated == current) return
+        playlistTags.value = updated
+        prefs.edit().putString(KEY_PLAYLIST_TAGS, updated.encode()).apply()
+    }
+
     private fun readDetailSongSorts(): Map<String, SongSort> =
         prefs.getString(KEY_DETAIL_SONG_SORTS, null)
             ?.split(",")
@@ -3538,6 +3557,7 @@ object AppSettings {
     private const val KEY_SUBSONIC_PASSWORD = "subsonic_password"
     private const val KEY_SUBSONIC_PLAIN_PASSWORD = "subsonic_plain_password"
     private const val KEY_PINNED_PLAYLISTS = "pinned_playlists"
+    private const val KEY_PLAYLIST_TAGS = "playlist_tags"
 
     private const val KEY_LASTFM_ENABLED = "lastfm_enabled"
     private const val KEY_LASTFM_USERNAME = "lastfm_username"

@@ -325,5 +325,8 @@
     <string name="best_part">Best Part</string>
     <string name="best_part_description">Skip to the best part</string>
     <string name="home_chip_all">All</string>
+    <string name="library_tags_all">All</string>
+    <string name="library_tags_edit">Edit tags</string>
+    <string name="library_tag_empty">No playlists have this tag yet. Hold a playlist and choose Tags to add it.</string>
     <string name="home_chip_empty">Nothing here for this one right now.</string>
 </resources>

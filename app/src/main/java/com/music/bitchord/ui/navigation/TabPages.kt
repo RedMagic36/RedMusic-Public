@@ -52,6 +52,7 @@ import com.music.bitchord.playback.QueueSource
 import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.SearchSource
 import com.music.bitchord.ui.components.BrowseTarget
+import com.music.bitchord.ui.components.PlaylistTagsTarget
 import com.music.bitchord.ui.components.topBarHeight
 import com.music.bitchord.ui.replay.ReplayHeroCard
 import com.music.bitchord.ui.replay.ReplayState
@@ -714,6 +715,7 @@ fun LibraryTab(
             contentPadding = listPadding,
             links = libraryLinks(),
             deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
+            onEditTags = { overlays.editingTags = PlaylistTagsTarget() },
         )
     } } }
 }

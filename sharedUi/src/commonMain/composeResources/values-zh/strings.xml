@@ -226,5 +226,8 @@
     <string name="mixes_yours">你的混音</string>
     <string name="mixes_none">暂无混音。继续收听，YouTube Music 会为你生成混音。</string>
     <string name="home_chip_all">全部</string>
+    <string name="library_tags_all">全部</string>
+    <string name="library_tags_edit">编辑标签</string>
+    <string name="library_tag_empty">还没有带这个标签的播放列表。长按播放列表并选择“标签”即可添加。</string>
     <string name="home_chip_empty">这里暂时没有内容。</string>
 </resources>

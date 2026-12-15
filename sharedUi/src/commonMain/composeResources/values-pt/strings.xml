@@ -226,5 +226,8 @@
     <string name="mixes_yours">Seus mixes</string>
     <string name="mixes_none">Ainda não há mixes. Continue ouvindo e o YouTube Music criará alguns para você.</string>
     <string name="home_chip_all">Tudo</string>
+    <string name="library_tags_all">Todas</string>
+    <string name="library_tags_edit">Editar tags</string>
+    <string name="library_tag_empty">Nenhuma playlist tem esta tag ainda. Mantenha uma playlist pressionada e escolha Tags para adicioná-la.</string>
     <string name="home_chip_empty">Nada por aqui no momento.</string>
 </resources>

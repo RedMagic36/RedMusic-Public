@@ -210,6 +210,8 @@ import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.components.ArtistPickerDialog
 import com.music.bitchord.ui.components.BrowseTarget
 import com.music.bitchord.ui.components.PlaylistPickerSheet
+import com.music.bitchord.ui.components.PlaylistTagsSheet
+import com.music.bitchord.ui.components.PlaylistTagsTarget
 import com.music.bitchord.ui.components.LongPressOrigin
 import com.music.bitchord.ui.components.MenuAnchor
 import com.music.bitchord.ui.components.menuAnchor
@@ -3770,6 +3772,7 @@ private fun BitChordApp(
                         )
                     }
                 },
+                editTags = { id, title -> overlays.editingTags = PlaylistTagsTarget(id, title) },
             ),
             signedIn = signedIn,
             playlists = playlists,
@@ -3778,6 +3781,13 @@ private fun BitChordApp(
             pageBackdrop = pageBackdrop,
             scope = scope,
         )
+
+        // ---- Playlist tags ----
+        // On one playlist, from its menu, or on all the tags, from the tile
+        // beside the Library's tag chips.
+        overlays.editingTags?.let { target ->
+            PlaylistTagsSheet(target = target, onDismiss = { overlays.editingTags = null })
+        }
 
         // ---- Welcome (once; under the sign-in WebView it can open) ----
         // There from the first frame, so no way in; on the way out it drops

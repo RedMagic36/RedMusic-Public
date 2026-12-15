@@ -78,6 +78,9 @@ class AppOverlayState {
     var showMonochromeEditor by mutableStateOf(false)
     var showBedsideMode by mutableStateOf(false)
 
+    /** What the playlist tags sheet is open on, or null when it is shut. */
+    var editingTags by mutableStateOf<com.music.bitchord.ui.components.PlaylistTagsTarget?>(null)
+
     /** The lyric translator whose API key is being edited, or null. */
     var editingTranslatorKey by mutableStateOf<com.music.bitchord.data.lyrics.LyricsTranslation.Provider?>(null)
     var showProxyEditor by mutableStateOf(false)

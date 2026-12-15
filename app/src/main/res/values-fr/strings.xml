@@ -440,6 +440,13 @@
     <string name="couldnt_load_tracks">Impossible de charger ces titres</string>
     <string name="wifi_only_download_refusal">Les téléchargements sont limités au Wi-Fi. Désactivez cette option dans les paramètres pour utiliser les données mobiles.</string>
     <string name="pinned_playlist_limit">Seulement %1$d playlists peuvent être épinglées</string>
+    <string name="playlist_tags">Étiquettes</string>
+    <string name="playlist_tags_subtitle">Pour trier les playlists de votre bibliothèque</string>
+    <string name="playlist_tags_new">Nouvelle étiquette</string>
+    <string name="playlist_tags_add">Ajouter une étiquette</string>
+    <string name="playlist_tags_taken">Cette étiquette existe déjà</string>
+    <string name="playlist_tags_empty">Aucune étiquette pour l’instant. Saisissez-en une ci-dessus.</string>
+    <string name="playlist_tags_delete">Supprimer l’étiquette</string>
     <string name="downloaded_playlist">Playlist téléchargée</string>
     <string name="library_sign_in_description">Connectez-vous à votre compte Google pour voir vos chansons aimées, vos playlists et votre historique YouTube Music.</string>
     <string name="downloads_progress">Téléchargements · %1$d%%</string>
