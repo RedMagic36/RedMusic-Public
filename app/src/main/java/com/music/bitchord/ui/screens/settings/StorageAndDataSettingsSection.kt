@@ -1,8 +1,6 @@
 package com.music.bitchord.ui.screens.settings
 
 import android.widget.Toast
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -207,7 +205,7 @@ internal fun PrivacySettingsGroup(search: SettingsSearch) {
         val pauseSearchTitle = stringResource(R.string.pause_search_history)
         row(pauseSearchTitle, "history", "privacy", "incognito", "search", "recent") {
             SettingsRow(
-                icon = Icons.Rounded.Search,
+                icon = SfIcons.Search,
                 title = pauseSearchTitle,
                 subtitle = stringResource(R.string.pause_search_history_subtitle),
                 trailing = {

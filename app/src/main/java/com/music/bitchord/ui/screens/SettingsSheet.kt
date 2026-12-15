@@ -5,7 +5,6 @@ import com.music.bitchord.ui.screens.settings.countOfMonths as settingsCountOfMo
 
 import com.music.bitchord.ui.components.IosMotion
 import androidx.compose.animation.animateContentSize
-import com.music.bitchord.ui.icons.OpalineIcons
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.components.IosSlider
 import com.music.bitchord.wear.WatchInstaller
@@ -444,7 +443,7 @@ fun SettingsScreen(
                     // others at each sync — see [DirectSourceGate.isActive].
                     val directSourceOn = directSourceStream && !party.inParty
                     SettingsRow(
-                        icon = OpalineIcons.Recording,
+                        icon = SfIcons.DirectSource,
                         title = directSourceTitle,
                         subtitle = stringResource(R.string.direct_source_stream_in_party).takeIf { party.inParty },
                         enabled = !party.inParty,
