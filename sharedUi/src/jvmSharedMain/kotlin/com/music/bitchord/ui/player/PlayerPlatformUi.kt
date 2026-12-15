@@ -11,6 +11,9 @@ internal expect fun uptimeMillis(): Long
 /** Whether `Modifier.blur` actually blurs here, rather than being a no-op. */
 internal expect val renderEffectBlurSupported: Boolean
 
+/** Whether a lyric too long for the player's strip scrolls across it; on the phone only. */
+internal expect val supportsLyricStripMarquee: Boolean
+
 /** Holds off the display's idle timeout for as long as [enabled]. */
 @Composable
 internal expect fun KeepScreenOn(enabled: Boolean)

@@ -25,6 +25,8 @@ internal actual fun uptimeMillis(): Long = SystemClock.uptimeMillis()
 internal actual val renderEffectBlurSupported: Boolean
     get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+internal actual val supportsLyricStripMarquee: Boolean = true
+
 /**
  * How many [KeepScreenOn] holds each view has, so that one letting go doesn't
  * drop another's: the bedside clock and the lyrics can both be holding the
