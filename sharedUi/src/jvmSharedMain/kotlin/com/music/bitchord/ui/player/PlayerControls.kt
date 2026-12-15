@@ -65,13 +65,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Cast
-import androidx.compose.material.icons.rounded.CastConnected
-import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Tv
-import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -105,7 +100,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.vectorResource
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -651,12 +645,11 @@ internal fun PlayerActionRow(
                 highlighted = lyricsOpen,
                 vibrant = true,
             )
-            BottomGlyph(
-                icon = BitChordIcons.PlayerAirPlay,
-                contentDescription = stringResource(Res.string.audio_output),
-                onClick = onOpenOutput,
-                highlighted = isCasting,
-                vibrant = true,
+            OutputPartyPill(
+                isCasting = isCasting,
+                onOutput = onOpenOutput,
+                onParty = onListenTogether,
+                onOpenMembers = onOpenListenTogetherMembers,
             )
             // Repeat one outranks shuffle, which outranks repeat all: the badge
             // shows the mode that most changes what plays next.
@@ -1028,31 +1021,12 @@ private const val BOTTOM_ACTIVE_TILE_ALPHA = 0.62f
 private val PILL_SEGMENT_WIDTH = 64.dp
 
 /**
- * Optical sizes, not equal ones.
- *
- * Headphones is a tall, narrow glyph and Person a taller, narrower one, so
- * drawn at the same nominal size the second reads as the bigger of the two.
- * These are the numbers at which they look like a matched pair. Every other
- * output glyph is fitted to the box Headphones fills at that size — 75% of it
- * tall, at most 85% wide — either in its own drawable or by
- * [PILL_OUTPUT_WIDE_SIZE] / [PILL_OUTPUT_TALL_SIZE] for the Material ones.
+ * Optical sizes, not equal ones: Person is a tall, narrow glyph, so drawn at
+ * the output glyph's nominal size it reads as the bigger of the two. These are
+ * the numbers at which they look like a matched pair.
  */
 private val PILL_OUTPUT_SIZE = 23.dp
 private val PILL_PARTY_SIZE = 22.dp
-
-/** Cast and Tv run 92% of their box wide; at 23dp they read bigger than the rest. */
-private val PILL_OUTPUT_WIDE_SIZE = 21.dp
-
-/** Watch is drawn the full height of its box. */
-private val PILL_OUTPUT_TALL_SIZE = 17.dp
-
-/**
- * The earphones are half again as wide as they are tall, so at 23dp the width
- * limit leaves them little over half their box tall, well short of the glyphs
- * either side. Past that limit on purpose: the pair is mostly air, and reads no
- * wider than its neighbours do.
- */
-private val PILL_OUTPUT_BUDS_SIZE = 29.dp
 
 /** What a segment's glyph is drawn at when it has no optical quirk to correct. */
 private val PILL_ICON_SIZE = 24.dp
@@ -1106,16 +1080,19 @@ private fun PillDivider() {
  * The two ends of "where is this playing": the output capsule.
  *
  * Both halves answer the same question and so belong to one control rather than
- * two glyphs that happen to sit side by side — the device the sound leaves by
- * (see [rememberOutputGlyph]), the party for which *people* it reaches.
+ * two glyphs that happen to sit side by side: the device the sound leaves by,
+ * and the party for which *people* it reaches.
  *
- * Video vs audio-only used to live here as a third segment; it now lives in
- * the player's own three-dot menu, beside Revert to original and Upgrade
- * quality — the same kind of choice, offered the same way. This capsule is
- * back to the two icons it always otherwise had, at their original spacing.
+ * The party half follows "Show Listen Together button" in Settings, and shows
+ * regardless while in a party, as the way to who's in it. Without it the
+ * output glyph stands alone, drawn like the lyrics and queue glyphs either side
+ * rather than as half a capsule. The redesigned bottom row had dropped the
+ * capsule for the lone glyph, which left that setting doing nothing.
  */
 @Composable
 private fun OutputPartyPill(
+    /** Lights the output glyph, as it does on its own. */
+    isCasting: Boolean,
     onOutput: () -> Unit,
     onParty: () -> Unit,
     /** Who's in it, before the settings page — see [ListenTogetherMembersSheet]. */
@@ -1123,33 +1100,30 @@ private fun OutputPartyPill(
 ) {
     val badge = rememberPartyBadge()
     val shown by PlayerSettings.showListenTogetherButton.collectAsStateWithLifecycle()
-    val output = rememberOutputGlyph()
-    // Party half hidden only outside a party: once in one, this is the way to
-    // who's in it. Without it the output glyph stands alone, drawn like the
-    // lyrics and queue glyphs either side rather than as half a capsule.
     if (!shown && !badge.inParty) {
         BottomGlyph(
-            icon = output.icon,
-            iconSize = output.size * (BOTTOM_ICON_SIZE / PILL_OUTPUT_SIZE),
+            icon = BitChordIcons.PlayerAirPlay,
             contentDescription = stringResource(Res.string.audio_output),
             onClick = onOutput,
+            highlighted = isCasting,
             vibrant = true,
         )
         return
     }
     Pill {
         PillSegment(
-            icon = output.icon,
-            iconSize = output.size,
+            icon = BitChordIcons.PlayerAirPlay,
+            iconSize = PILL_OUTPUT_SIZE,
             contentDescription = stringResource(Res.string.audio_output),
             onClick = onOutput,
+            highlighted = isCasting,
             vibrant = true,
         )
         PillDivider()
         PillSegment(
-            // Person rather than Groups: the three-person glyph is drawn half
-            // the height of Headphones and wider than the segment holding it,
-            // so the two halves of the capsule never looked like a pair.
+            // Person rather than Groups: the three-person glyph is drawn short
+            // and wider than the segment holding it, so the two halves of the
+            // capsule never looked like a pair.
             icon = Icons.Rounded.Person,
             iconSize = PILL_PARTY_SIZE,
             // The count is here and nowhere else: spoken, it is the whole
@@ -1169,45 +1143,6 @@ private fun OutputPartyPill(
         )
     }
 }
-
-/**
- * What the output segment shows: the thing the music is coming out of, the way
- * Apple Music's AirPlay button does — the phone, buds, a speaker — rather than
- * headphones whatever is actually playing it.
- *
- * Off-device first: while casting or on the watch, the phone's own route is
- * not where anybody is listening.
- */
-@Composable
-private fun rememberOutputGlyph(): OutputGlyph {
-    val cast by PlayerPlatform.host.castState.collectAsStateWithLifecycle()
-    val watch by PlayerPlatform.host.watchOutput.collectAsStateWithLifecycle()
-    val active = rememberAudioOutputs().firstOrNull { it.isActive }
-    return when {
-        cast.connectedName != null -> OutputGlyph(Icons.Rounded.CastConnected, PILL_OUTPUT_WIDE_SIZE)
-        watch.active -> OutputGlyph(Icons.Rounded.Watch, PILL_OUTPUT_TALL_SIZE)
-        else -> when (active?.kind) {
-            // No active row is the phone too — the caption under the pill
-            // says "This phone" in the same case. Cast rather than a phone:
-            // on the phone itself the button's job is to send it elsewhere.
-            null, AudioOutputKind.PHONE -> OutputGlyph(Icons.Rounded.Cast, PILL_OUTPUT_WIDE_SIZE)
-            AudioOutputKind.BLUETOOTH -> when (active.form) {
-                BluetoothForm.BUDS -> OutputGlyph(vectorResource(Res.drawable.ic_output_buds), PILL_OUTPUT_BUDS_SIZE)
-                BluetoothForm.SPEAKER -> OutputGlyph(vectorResource(Res.drawable.ic_output_speaker))
-                BluetoothForm.CAR -> OutputGlyph(Icons.Rounded.DirectionsCar)
-                // Headphones doubles as the neutral "some audio device" glyph:
-                // a device that won't say what it is gets that, not a guess.
-                BluetoothForm.HEADPHONES, BluetoothForm.UNKNOWN -> OutputGlyph(Icons.Rounded.Headphones)
-            }
-            AudioOutputKind.WIRED, AudioOutputKind.USB -> OutputGlyph(Icons.Rounded.Headphones)
-            AudioOutputKind.HDMI -> OutputGlyph(Icons.Rounded.Tv, PILL_OUTPUT_WIDE_SIZE)
-            AudioOutputKind.OTHER -> OutputGlyph(vectorResource(Res.drawable.ic_output_speaker))
-        }
-    }
-}
-
-/** An output glyph and the size that makes it match the others — see [PILL_OUTPUT_SIZE]. */
-private data class OutputGlyph(val icon: ImageVector, val size: Dp = PILL_OUTPUT_SIZE)
 
 /**
  * One control inside a [Pill] — [BottomGlyph]'s twin, squared off.
