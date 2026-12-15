@@ -506,7 +506,8 @@ object AppSettings {
     val volumeCurveLimit = MutableStateFlow(1.0f)
 
     val playbackSpeed = MutableStateFlow(1.0f)
-    val themeMode = MutableStateFlow(ThemeMode.DARK)
+    /** The app's theme. System, the default, follows the phone's light or dark mode. */
+    val themeMode = MutableStateFlow(ThemeMode.SYSTEM)
 
     /** Keep playing similar music once the queue runs out. */
     val autoplay = MutableStateFlow(true)
@@ -1368,8 +1369,8 @@ object AppSettings {
         volumeCurveEnabled.value = prefs.getBoolean(KEY_VOLUME_CURVE_ENABLED, false)
         volumeCurveLimit.value = prefs.getFloat(KEY_VOLUME_CURVE_LIMIT, 1.0f)
         themeMode.value = runCatching {
-            ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "DARK")
-        }.getOrDefault(ThemeMode.DARK)
+            ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "SYSTEM")
+        }.getOrDefault(ThemeMode.SYSTEM)
         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
         repeatMode.value = prefs.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF)
