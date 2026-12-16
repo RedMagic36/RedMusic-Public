@@ -35,6 +35,17 @@ internal fun chromeVersionOf(userAgent: String?): Pair<String, String>? {
     return major to full
 }
 
+private const val DEFAULT_DESKTOP_CHROME_MAJOR = "136"
+
+/**
+ * Builds a desktop Windows Chrome user agent matching the device's own
+ * WebView Chromium major version so HTTP headers agree with the TLS/JS engine.
+ */
+internal fun desktopChromeUserAgent(platformUserAgent: String?): String {
+    val major = chromeVersionOf(platformUserAgent)?.first ?: DEFAULT_DESKTOP_CHROME_MAJOR
+    return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36"
+}
+
 /** Origins the X-Requested-With script runs on: the sign-in pages only. */
 internal val SPOTIFY_SIGN_IN_ORIGINS = setOf(
     "https://accounts.spotify.com",
@@ -92,11 +103,13 @@ internal const val PLAIN_REQUESTED_WITH_SCRIPT = """
 """
 
 /**
- * Makes the login WebView present as the phone's own Chrome on every signal
- * Spotify checks. Call before the first load. Each part is skipped on a
- * WebView too old to support it, which leaves that signal as it was before.
+ * Aligns Chromium WebView User-Agent Client Hints (`Sec-CH-UA*`) and
+ * `X-Requested-With` suppression with [settings.userAgentString].
  */
-internal fun applySpotifySignInIdentity(webView: WebView, settings: WebSettings) {
+internal fun applyChromeClientHints(
+    settings: WebSettings,
+    desktop: Boolean = false,
+) {
     val version = chromeVersionOf(settings.userAgentString)
 
     if (version != null && WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
@@ -113,23 +126,39 @@ internal fun applySpotifySignInIdentity(webView: WebView, settings: WebSettings)
             brand("Not_A Brand", "24", "24.0.0.0"),
         )
         runCatching {
-            WebSettingsCompat.setUserAgentMetadata(
-                settings,
-                UserAgentMetadata.Builder()
-                    .setBrandVersionList(brands)
-                    .setFullVersion(full)
+            val builder = UserAgentMetadata.Builder()
+                .setBrandVersionList(brands)
+                .setFullVersion(full)
+                .setMobile(!desktop)
+            if (desktop) {
+                builder
+                    .setPlatform("Windows")
+                    .setPlatformVersion("10.0.0")
+                    .setArchitecture("x86")
+                    .setBitness(64)
+                    .setModel("")
+            } else {
+                builder
                     .setPlatform("Android")
                     .setPlatformVersion(Build.VERSION.RELEASE ?: "")
                     .setModel(Build.MODEL ?: "")
-                    .setMobile(true)
-                    .build(),
-            )
+            }
+            WebSettingsCompat.setUserAgentMetadata(settings, builder.build())
         }
     }
 
     if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
         runCatching { WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet()) }
     }
+}
+
+/**
+ * Makes the login WebView present as the phone's own Chrome on every signal
+ * Spotify checks. Call before the first load. Each part is skipped on a
+ * WebView too old to support it, which leaves that signal as it was before.
+ */
+internal fun applySpotifySignInIdentity(webView: WebView, settings: WebSettings) {
+    applyChromeClientHints(settings, desktop = false)
 
     if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
         runCatching {

@@ -45,7 +45,7 @@ object MonochromeSession {
     private const val TAG = "BitChord"
     private const val CHECK_URL = "https://monochrome.st/challenge"
     private const val TURNSTILE_FIELD = "cf-turnstile-response"
-    private const val SESSION_URL = "https://apiv2.monochrome.st/session"
+    private const val SESSION_URL = "https://conductor.monochrome.st/session"
     private const val PREFS = "bitchord_monochrome"
     private const val KEY_SESSION = "session"
     private const val KEY_EXPIRES = "session_expires"
@@ -55,6 +55,7 @@ object MonochromeSession {
 
     /** The hosts Monochrome's own site adds the session to. Mirrors run by other people don't ask for it. */
     private val SESSION_HOSTS = setOf(
+        "conductor.monochrome.st",
         "apiv2.monochrome.st",
         "apiv2n2.monochrome.st",
         "search-api.monochrome.st",
@@ -178,11 +179,21 @@ object MonochromeSession {
             .build()
         val text = try {
             Http.client.newCall(request).execute().use { response ->
+                val rawBody = runCatching { response.body.string() }.getOrNull()
+                if (response.code == 429) {
+                    val waitS = HiResMonochromeBackend.parseRetryAfterSeconds(
+                        response.header("Retry-After"),
+                        rawBody,
+                    )
+                    HiResMonochromeBackend.recordRateLimit(HiResMonochromeBackend.BASE, waitS)
+                    TrackLog.w(TAG, "Monochrome asked to slow down on session check (${waitS}s)")
+                    return null
+                }
                 if (!response.isSuccessful) {
                     TrackLog.w(TAG, "Monochrome turned the quick check down (HTTP ${response.code})")
                     return null
                 }
-                response.body.string()
+                rawBody.orEmpty()
             }
         } catch (e: IOException) {
             TrackLog.w(TAG, "Monochrome's session could not be fetched: ${e.message}")

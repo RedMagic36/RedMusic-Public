@@ -12,9 +12,12 @@ class MonochromeSessionTest {
 
     @Test
     fun `only Monochrome's own hosts want a session`() {
+        assertTrue(MonochromeSession.gates("https://conductor.monochrome.st/catalog/search/tracks?q=a"))
+        assertTrue(MonochromeSession.gates("https://conductor.monochrome.st/v2/play/123"))
         assertTrue(MonochromeSession.gates("https://tracks.monochrome.st/track/123"))
         assertTrue(MonochromeSession.gates("https://search-api.monochrome.st/search/tracks?q=a"))
         assertFalse(MonochromeSession.gates("https://tracks.example.org/track/123"))
+        assertFalse(MonochromeSession.gates("https://conductor.example.org/v2/play/123"))
         // The check page itself is on the site, not one of the API hosts.
         assertFalse(MonochromeSession.gates("https://monochrome.st/challenge"))
         assertFalse(MonochromeSession.gates("not a url"))

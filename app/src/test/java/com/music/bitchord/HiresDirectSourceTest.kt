@@ -454,22 +454,134 @@ class HiresDirectSourceTest {
     }
 
     @Test
-    fun `only the site's own scripts are read, and only tracks servers kept from them`() {
+    fun `only the site's own scripts are read, and conductor or tracks servers kept from them`() {
         val site = server.url("/")
         assertEquals(
-            listOf(site.resolve("/assets/a.js").toString(), site.resolve("/b.js").toString()),
+            listOf(
+                site.resolve("/assets/a.js").toString(),
+                site.resolve("/b.js").toString(),
+                site.resolve("/assets/preload.js").toString(),
+            ),
             HiResMonochromeBackend.scriptSources(
                 """<script src="/assets/a.js"></script><SCRIPT type="module" src='b.js'></SCRIPT>""" +
+                    """<link rel="modulepreload" href="/assets/preload.js">""" +
                     """<script src="https://cdn.example.org/c.js"></script><script src="/assets/a.js"></script>""",
                 site,
             ),
         )
         assertEquals(
-            listOf("https://tracks.example.test"),
+            listOf("https://conductor.example.test", "https://tracks.example.test"),
             HiResMonochromeBackend.serverLinksIn(
                 """"https://fonts.googleapis.com","https://TRACKS.example.test/x",""" +
-                    """"https://tracks.monochrome.tf","https://tracks.example.test"""",
+                    """"https://conductor.example.test/api","https://tracks.monochrome.tf","https://tracks.example.test"""",
             ),
         )
+    }
+
+    @Test
+    fun `conductor v2 searches artists array, plays relative v2 stream, and reports ok`() = runBlocking {
+        HiResMonochromeBackend.runReport = { block -> block() }
+        route(
+            "/catalog/search/tracks",
+            """{"tracks":[
+                {"id":"","trackId":"x:CvYk8qA7","title":"Eastside",
+                 "artists":[{"artistId":"a1","displayName":"benny blanco","name":"benny"}],
+                 "duration":170770,"albumTitle":"FRIENDS KEEP SECRETS","isrc":"USUM71809132","playable":true}
+            ]}""".trimIndent(),
+        )
+        route(
+            "/v2/play/x%3ACvYk8qA7",
+            """{"url":"/cdn/eastside.flac?token=sig","rid":"rid-1"}""",
+        )
+        routes["/cdn/eastside.flac"] = partial(flacHead(44_100, 24), from = 0, total = "32000000")
+        routes["POST /v2/report/rid-1"] = MockResponse().setResponseCode(204)
+
+        val src = source()
+        val songs = src.search("Eastside", limit = 5)
+        assertEquals(1, songs.size)
+        assertEquals("benny blanco", songs[0].artist)
+
+        val trackId = innerId(songs[0].videoId)
+        val stream = src.stream(trackId, StreamRequest.Lossless)
+        assertNotNull(stream)
+        assertTrue(stream!!.url.endsWith("/cdn/eastside.flac?token=sig"))
+        assertEquals(24, stream.format.bitDepth)
+        assertEquals(44_100, stream.format.sampleRateHz)
+
+        val reports = synchronized(seen) {
+            seen.filter { it.method == "POST" && it.requestUrl?.encodedPath == "/v2/report/rid-1" }
+        }
+        assertEquals(1, reports.size)
+        val reportBody = reports.single().body.readUtf8()
+        assertTrue(reportBody.contains(""""ok":true"""))
+        assertTrue(reportBody.contains(""""lossless":true"""))
+    }
+
+    @Test
+    fun `conductor v2 reports failure and fails over using failed rid`() = runBlocking {
+        HiResMonochromeBackend.runReport = { block -> block() }
+        val base = server.url("/").toString().trimEnd('/')
+        HiResMonochromeBackend.setHostKindForTests(base, HiResMonochromeBackend.Kind.CONDUCTOR)
+        HiResMonochromeBackend.memoizeOrigin("m:x:track1", HiResMonochromeBackend.Origin("x:track1", 200_000))
+
+        // First /v2/play serves MP4 (not FLAC); second with failed=rid-bad serves real FLAC.
+        routes["GET /v2/play/x%3Atrack1?q=lossless"] = MockResponse()
+            .setBody("""{"url":"$base/cdn/bad.mp4","rid":"rid-bad"}""")
+        routes["GET /v2/play/x%3Atrack1?q=lossless&failed=rid-bad"] = MockResponse()
+            .setBody("""{"url":"$base/cdn/good.flac","rid":"rid-good"}""")
+        routes["/cdn/bad.mp4"] = partial(mp4Head(), from = 0, total = "12000000")
+        routes["/cdn/good.flac"] = partial(flacHead(48_000, 24), from = 0, total = "40000000")
+        routes["POST /v2/report/rid-bad"] = MockResponse().setResponseCode(204)
+        routes["POST /v2/report/rid-good"] = MockResponse().setResponseCode(204)
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                synchronized(seen) { seen += request }
+                val path = request.requestUrl?.encodedPath.orEmpty()
+                val query = request.requestUrl?.encodedQuery
+                val fullKey = if (query != null) "${request.method} $path?$query" else "${request.method} $path"
+                return routes[fullKey]
+                    ?: routes["${request.method} $path"]
+                    ?: routes[path]
+                    ?: MockResponse().setResponseCode(404)
+            }
+        }
+
+        val stream = source().stream("m:x:track1", StreamRequest.Lossless)
+        assertNotNull(stream)
+        assertTrue(stream!!.url.endsWith("/cdn/good.flac"))
+
+        val badReport = synchronized(seen) {
+            seen.firstOrNull { it.method == "POST" && it.requestUrl?.encodedPath == "/v2/report/rid-bad" }
+        }
+        assertNotNull(badReport)
+        val badBody = badReport!!.body.readUtf8()
+        assertTrue(badBody.contains(""""ok":false"""))
+        assertTrue(badBody.contains(""""lossless":false"""))
+    }
+
+    @Test
+    fun `conductor 429 retry-after respects cooldown window before retrying`() = runBlocking {
+        val base = server.url("/").toString().trimEnd('/')
+        var nowMs = 1_000_000L
+        HiResMonochromeBackend.clock = { nowMs }
+        routes["/catalog/search/tracks"] = MockResponse()
+            .setResponseCode(429)
+            .setHeader("Retry-After", "15")
+            .setBody("""{"retryAfter":15}""")
+
+        assertTrue(source().search("Creepin", limit = 5).isEmpty())
+        assertEquals(1, requestsTo("/catalog/search/tracks"))
+
+        // Inside 15s cooldown: skipped without hitting the server again.
+        nowMs += 10_000L
+        assertTrue(source().search("Creepin", limit = 5).isEmpty())
+        assertEquals(1, requestsTo("/catalog/search/tracks"))
+
+        // After 15s cooldown elapses: retries normally.
+        nowMs += 6_000L
+        route("/catalog/search/tracks", catalogueJson())
+        assertEquals(1, source().search("Creepin", limit = 5).size)
+        assertEquals(2, requestsTo("/catalog/search/tracks"))
     }
 }

@@ -139,6 +139,7 @@
     <string translatable="false" name="tidal">Tidal</string>
     <string translatable="false" name="tidal_connect_subtitle">Sign in to load your playlists. Playback uses YouTube Music.</string>
     <string translatable="false" name="tidal_sign_in">Sign in with Tidal</string>
+    <string translatable="false" name="tidal_reset_session">Reset sign-in</string>
     <string translatable="false" name="tidal_disconnect">Disconnect</string>
     <string translatable="false" name="tidal_empty_playlists">No playlists on this account</string>
     <string translatable="false" name="tidal_empty_tracks">This playlist has no tracks</string>
@@ -1660,7 +1661,7 @@
     <string name="lyrics">Lyrics</string>
     <string translatable="false" name="monochrome_mirrors">Monochrome Mirrors</string>
     <string translatable="false" name="monochrome_mirrors_description">Custom Monochrome backend instances for Hi-Res FLAC downloads and stream failover. Enter domain names or URLs, one per line. A Monochrome site address works too: the server it plays from is found and saved.</string>
-    <string translatable="false" name="monochrome_mirrors_hint">tracks.monochrome.st\nmonochrome.st</string>
+    <string translatable="false" name="monochrome_mirrors_hint">conductor.monochrome.st\nmonochrome.st</string>
     <string translatable="false" name="monochrome_mirrors_test_failed">Could not reach any of the specified instances</string>
     <string translatable="false" name="monochrome_mirrors_dropped">Left out, as they can\'t be used: %1$s</string>
     <string name="equalizer_headphones">Headphones</string>

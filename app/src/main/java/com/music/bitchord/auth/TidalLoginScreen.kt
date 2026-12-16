@@ -1,7 +1,6 @@
 package com.music.bitchord.auth
 
 import android.annotation.SuppressLint
-import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -15,6 +14,7 @@ import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -39,39 +40,51 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.music.bitchord.data.tidal.TidalLibrary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val LOGIN_URL = "https://listen.tidal.com/login"
-private val PLAYER_ORIGINS = setOf("https://listen.tidal.com")
+private const val PLAYER_URL = "https://listen.tidal.com/"
+private const val DESKTOP_HANDOFF_DELAY_MS = 2_500L
+private val PLAYER_ORIGINS = setOf("https://listen.tidal.com", "https://tidal.com")
 
 private val TIDAL_COOKIE_URLS = listOf(
     "https://listen.tidal.com",
     "https://login.tidal.com",
     "https://tidal.com",
+    "https://api.tidal.com",
+    "https://auth.tidal.com",
 )
 
-private val LOGIN_HOST_SUFFIXES = listOf(
-    "tidal.com", "google.com", "gstatic.com", "facebook.com", "apple.com", "twitter.com",
-)
+private val AUTH_PATH_PREFIXES = listOf("/login", "/auth", "/oauth", "/signin", "/sso")
 
-private const val DESKTOP_USER_AGENT =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-
-private fun hostMatches(uri: Uri?, suffixes: List<String>): Boolean {
-    if (uri?.scheme != "https") return false
-    val host = uri.host?.lowercase() ?: return false
-    return suffixes.any { host == it || host.endsWith(".$it") }
+internal fun isAllowedTidalNavigation(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    if (url == "about:blank") return true
+    val scheme = runCatching { URI(url).scheme?.lowercase() }.getOrNull() ?: return false
+    return scheme == "https"
 }
 
-private fun isLoginHost(uri: Uri?) = hostMatches(uri, LOGIN_HOST_SUFFIXES)
+internal fun isTidalApiOrPlayerHost(host: String?): Boolean {
+    val clean = host?.lowercase()?.trimEnd('.') ?: return false
+    return clean == "tidal.com" || clean.endsWith(".tidal.com")
+}
 
-private fun isPlayerPage(url: String?): Boolean {
+internal fun isTidalPlayerPageUrl(url: String?): Boolean {
     if (url.isNullOrBlank()) return false
-    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
-    return uri.scheme == "https" && uri.host?.equals("listen.tidal.com", ignoreCase = true) == true
+    val uri = runCatching { URI(url) }.getOrNull() ?: return false
+    if (!uri.scheme.equals("https", ignoreCase = true)) return false
+    val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+    if (host != "listen.tidal.com" && host != "tidal.com") return false
+    val path = uri.rawPath?.lowercase().orEmpty()
+    if (AUTH_PATH_PREFIXES.any { path == it || path.startsWith("$it/") }) return false
+    val query = uri.rawQuery.orEmpty()
+    if (query.split('&').any { it.startsWith("code=") || it.startsWith("error=") }) return false
+    return true
 }
 
 @SuppressLint("RequiresFeature")
@@ -99,25 +112,28 @@ private fun destroyLater(webView: WebView) {
 
 /** Clears stored Tidal session cookies and cached web storage. */
 fun clearTidalWebSession() {
-    val cookies = CookieManager.getInstance()
+    val cookies = runCatching { CookieManager.getInstance() }.getOrNull() ?: return
+    val expired = "Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
     for (url in TIDAL_COOKIE_URLS) {
         val names = cookies.getCookie(url)?.split(";")
             ?.map { it.substringBefore("=").trim() }
             ?.filter { it.isNotEmpty() }
             .orEmpty()
         for (name in names) {
-            val expired = "$name=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/"
-            cookies.setCookie(url, expired)
-            cookies.setCookie(url, "$expired; Domain=.tidal.com")
+            cookies.setCookie(url, "$name=; $expired; Path=/")
+            cookies.setCookie(url, "$name=; $expired; Path=/; Secure")
+            cookies.setCookie(url, "$name=; $expired; Path=/; Domain=.tidal.com")
+            cookies.setCookie(url, "$name=; $expired; Path=/; Domain=.tidal.com; Secure")
         }
         runCatching { WebStorage.getInstance().deleteOrigin(url) }
     }
-    cookies.flush()
+    runCatching { cookies.flush() }
 }
 
 /**
- * Hook script injected ONLY on listen.tidal.com (never on login.tidal.com),
- * ensuring bot-detection integrity checks on sign-in pages are not tripped.
+ * Hook script evaluated only on signed-in player pages (never on login/auth pages),
+ * keeping bot-detection native prototype checks clean while capturing Bearer tokens
+ * and stubbing WebView EME calls if needed.
  */
 private const val HOOK_JS = """
 (function() {
@@ -136,24 +152,48 @@ private const val HOOK_JS = """
       }
     } catch(e) {}
   }
+  function scanHeaders(headers) {
+    try {
+      if (!headers) return;
+      if (typeof Headers !== 'undefined' && headers instanceof Headers) {
+        headers.forEach(function(v, k) { checkHeader(k, v); });
+      } else if (Array.isArray(headers)) {
+        headers.forEach(function(pair) { if (pair) checkHeader(pair[0], pair[1]); });
+      } else if (typeof headers === 'object') {
+        Object.keys(headers).forEach(function(k) { checkHeader(k, headers[k]); });
+      }
+    } catch(e) {}
+  }
   var origSet = XMLHttpRequest.prototype.setRequestHeader;
   XMLHttpRequest.prototype.setRequestHeader = function(name, value) {
     checkHeader(name, value);
     return origSet.apply(this, arguments);
   };
   var origFetch = window.fetch;
-  window.fetch = function(url, init) {
-    try {
-      if (init && init.headers) {
-        if (init.headers instanceof Headers) {
-          checkHeader('authorization', init.headers.get('authorization'));
-        } else if (typeof init.headers === 'object') {
-          for (var k in init.headers) checkHeader(k, init.headers[k]);
-        }
-      }
-    } catch(e) {}
-    return origFetch.apply(this, arguments);
-  };
+  if (origFetch) {
+    window.fetch = function(input, init) {
+      try {
+        if (input && typeof input === 'object' && input.headers) scanHeaders(input.headers);
+        if (init && init.headers) scanHeaders(init.headers);
+      } catch(e) {}
+      return origFetch.apply(this, arguments);
+    };
+  }
+  try {
+    var originalAccess = navigator.requestMediaKeySystemAccess;
+    if (originalAccess) {
+      navigator.requestMediaKeySystemAccess = function(keySystem, configs) {
+        return originalAccess.apply(navigator, arguments).catch(function(error) {
+          if (!configs || !configs.length) throw error;
+          return {
+            keySystem: keySystem,
+            getConfiguration: function() { return configs[0]; },
+            createMediaKeys: function() { return Promise.reject(error); }
+          };
+        });
+      };
+    }
+  } catch(e) {}
 })();
 """
 
@@ -170,10 +210,13 @@ private const val TOKEN_RETRY_MS = 5_000L
 fun TidalLoginScreen(
     onConnected: (token: String, userId: String, countryCode: String) -> Unit,
     modifier: Modifier = Modifier,
+    resetKey: Int = 0,
 ) {
     var mainWebView by remember { mutableStateOf<WebView?>(null) }
     var popupWebView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
+    var currentUrl by remember { mutableStateOf<String?>(null) }
+    var desktopSwitched by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // The bridge and the WebView client outlive this composition's lambdas.
     val currentOnConnected by rememberUpdatedState(onConnected)
@@ -219,8 +262,14 @@ fun TidalLoginScreen(
     }
 
     val bridge = remember { Bridge { mainWebView } }
-    val documentStartSupported = remember {
-        WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+
+    fun WebView.applyIdentity(desktop: Boolean) {
+        val mobileUa = (tag as? String)?.takeIf { it.isNotBlank() }
+            ?: browserUserAgent(settings.userAgentString).also { tag = it }
+        settings.loadWithOverviewMode = desktop
+        settings.userAgentString = if (desktop) desktopChromeUserAgent(mobileUa) else mobileUa
+        applyChromeClientHints(settings, desktop = desktop)
+        hideAppIdentity()
     }
 
     fun WebView.configure(isPopup: Boolean) {
@@ -236,27 +285,23 @@ fun TidalLoginScreen(
         settings.allowFileAccessFromFileURLs = false
         @Suppress("DEPRECATION")
         settings.allowUniversalAccessFromFileURLs = false
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         settings.javaScriptCanOpenWindowsAutomatically = true
         settings.setSupportMultipleWindows(true)
         settings.useWideViewPort = true
-        settings.loadWithOverviewMode = true
         settings.setSupportZoom(true)
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
-        settings.userAgentString = DESKTOP_USER_AGENT
+        tag = browserUserAgent(settings.userAgentString)
+        applyIdentity(desktop = false)
         setBackgroundColor(0xFF121212.toInt())
 
-        hideAppIdentity()
         disableForcedDarkening()
 
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
         if (!isPopup) {
-            // A JavascriptInterface answers every frame of every page, the Google,
-            // Facebook and Apple sign-in pages and their iframes included. A web
-            // message listener is injected only into frames from listen.tidal.com.
-            // The interface stays as the fallback for a WebView too old for it.
             if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                 WebViewCompat.addWebMessageListener(this, "PlonkerCapture", PLAYER_ORIGINS) { view, message, _, _, _ ->
                     message.data?.let { handleToken(it, view) }
@@ -264,30 +309,26 @@ fun TidalLoginScreen(
             } else {
                 addJavascriptInterface(bridge, "PlonkerCapture")
             }
-            // Document-start injection restricted exclusively to listen.tidal.com
-            if (documentStartSupported) {
-                runCatching {
-                    WebViewCompat.addDocumentStartJavaScript(this, HOOK_JS, PLAYER_ORIGINS)
-                }
-            }
         }
 
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
                 view: WebView,
                 request: WebResourceRequest,
-            ): Boolean = !isLoginHost(request.url)
+            ): Boolean = !isAllowedTidalNavigation(request.url?.toString())
 
             override fun shouldInterceptRequest(
                 view: WebView,
                 request: WebResourceRequest,
             ): WebResourceResponse? {
-                val authHeader = request.requestHeaders?.let {
-                    it["authorization"] ?: it["Authorization"]
-                }
-                if (authHeader?.startsWith("Bearer ", ignoreCase = true) == true) {
-                    val token = authHeader.substring(7).trim()
-                    mainWebView?.let { handleToken(token, it) }
+                if (isTidalApiOrPlayerHost(request.url?.host)) {
+                    val authHeader = request.requestHeaders?.let {
+                        it["authorization"] ?: it["Authorization"]
+                    }
+                    if (authHeader?.startsWith("Bearer ", ignoreCase = true) == true) {
+                        val token = authHeader.substring(7).trim()
+                        mainWebView?.let { handleToken(token, it) }
+                    }
                 }
                 return super.shouldInterceptRequest(view, request)
             }
@@ -295,9 +336,9 @@ fun TidalLoginScreen(
             override fun onPageFinished(view: WebView, url: String?) {
                 if (!isPopup) {
                     canGoBack = view.canGoBack()
+                    currentUrl = url
                 }
-                // Only inject on listen.tidal.com — sign-in pages (login.tidal.com) remain completely clean
-                if (isPlayerPage(url)) {
+                if (isTidalPlayerPageUrl(url)) {
                     view.evaluateJavascript(HOOK_JS, null)
                 }
             }
@@ -351,6 +392,35 @@ fun TidalLoginScreen(
         }
     }
 
+    // If Tidal signed in on mobile and shows an app gate instead of booting the
+    // web player, switch once to a coherent desktop Chrome identity.
+    LaunchedEffect(currentUrl, desktopSwitched) {
+        if (desktopSwitched || !isTidalPlayerPageUrl(currentUrl)) return@LaunchedEffect
+        delay(DESKTOP_HANDOFF_DELAY_MS)
+        if (!connected.get() && !desktopSwitched) {
+            desktopSwitched = true
+            mainWebView?.apply {
+                applyIdentity(desktop = true)
+                loadUrl(PLAYER_URL)
+            }
+        }
+    }
+
+    LaunchedEffect(resetKey) {
+        if (resetKey <= 0) return@LaunchedEffect
+        popupWebView?.let(::destroyLater)
+        popupWebView = null
+        failedAt.clear()
+        desktopSwitched = false
+        currentUrl = null
+        clearTidalWebSession()
+        mainWebView?.apply {
+            stopLoading()
+            applyIdentity(desktop = false)
+            loadUrl(LOGIN_URL)
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             popupWebView?.let(::destroyLater)
@@ -367,6 +437,8 @@ fun TidalLoginScreen(
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
+                // Clear any stale DataDome block cookie before opening a fresh sign-in.
+                clearTidalWebSession()
                 WebView(context).apply {
                     configure(isPopup = false)
                     loadUrl(LOGIN_URL)

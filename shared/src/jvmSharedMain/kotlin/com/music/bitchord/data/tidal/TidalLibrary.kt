@@ -52,17 +52,28 @@ object TidalLibrary {
     private const val API = "https://api.tidal.com/v1"
     const val LIKED_ID = "tidal:favorites"
     private const val USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"
+    private val FALLBACK_COUNTRIES = listOf("US", "GB", "DE", "NO")
+
+    @Volatile
+    internal var apiBaseOverride: String? = null
+
+    internal fun resetForTests() {
+        apiBaseOverride = null
+    }
+
+    private fun apiBase(): String = (apiBaseOverride ?: API).trimEnd('/')
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    /** Verifies a captured bearer token against Tidal's session endpoint or JWT claims. */
+    /** Verifies a captured bearer token against Tidal's session, /users/me, or JWT claims. */
     suspend fun verifySession(token: String): TidalSession? = withContext(Dispatchers.IO) {
         val cleanToken = token.removePrefix("Bearer ").trim()
         if (cleanToken.length < 20) return@withContext null
+        val api = apiBase()
 
         val request = Request.Builder()
-            .url("$API/sessions")
+            .url("$api/sessions")
             .header("Authorization", "Bearer $cleanToken")
             .header("User-Agent", USER_AGENT)
             .header("Accept", "application/json")
@@ -71,11 +82,12 @@ object TidalLibrary {
         runCatching {
             Http.client.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
-                    val body = response.body.string()
-                    val obj = json.parseToJsonElement(body).jsonObject
-                    val userId = obj["userId"]?.jsonPrimitive?.contentOrNull
-                        ?: obj["userId"]?.jsonPrimitive?.longOrNull?.toString()
-                    val country = obj["countryCode"]?.jsonPrimitive?.contentOrNull
+                    val obj = json.parseToJsonElement(response.body.string()).jsonObject
+                    val jwt = jwtUser(cleanToken)
+                    val userId = jsonIdString(obj, "userId") ?: jwt?.first
+                    val country = obj["countryCode"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                        ?: jwt?.second
+                        ?: userId?.let { probeCountry(api, cleanToken, it) }
                     if (userId != null && country != null) {
                         return@withContext TidalSession(userId, country)
                     }
@@ -83,35 +95,68 @@ object TidalLibrary {
             }
         }
 
-        // Fallback: parse JWT claims if /sessions was blocked or expired
-        jwtUser(cleanToken)?.let { (userId, country) ->
-            val probeReq = Request.Builder()
-                .url("$API/users/$userId/playlists?limit=1&countryCode=$country")
+        // Some tokens are refused by /sessions yet carry the user in JWT claims or respond on /users/me.
+        var (userId, jwtCountry) = jwtUser(cleanToken) ?: (null to null)
+        if (userId == null) {
+            val meReq = Request.Builder()
+                .url("$api/users/me")
                 .header("Authorization", "Bearer $cleanToken")
                 .header("User-Agent", USER_AGENT)
+                .header("Accept", "application/json")
                 .build()
-            val probeOk = runCatching {
-                Http.client.newCall(probeReq).execute().use { it.isSuccessful }
-            }.getOrDefault(false)
-            if (probeOk) {
-                return@withContext TidalSession(userId, country)
+            runCatching {
+                Http.client.newCall(meReq).execute().use { response ->
+                    if (response.isSuccessful) {
+                        val obj = json.parseToJsonElement(response.body.string()).jsonObject
+                        userId = jsonIdString(obj, "id") ?: jsonIdString(obj, "userId")
+                        jwtCountry = obj["countryCode"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                            ?: jwtCountry
+                    }
+                }
+            }
+        }
+
+        val resolvedUser = userId
+        if (resolvedUser != null) {
+            val country = jwtCountry?.takeIf { probeCountryValid(api, cleanToken, resolvedUser, it) }
+                ?: probeCountry(api, cleanToken, resolvedUser)
+            if (country != null) {
+                return@withContext TidalSession(resolvedUser, country)
             }
         }
 
         null
     }
 
-    private fun jwtUser(token: String): Pair<String, String>? = runCatching {
+    private fun jsonIdString(obj: JsonObject, key: String): String? =
+        obj[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: obj[key]?.jsonPrimitive?.longOrNull?.toString()
+
+    private fun probeCountryValid(api: String, cleanToken: String, userId: String, country: String): Boolean =
+        runCatching {
+            val probeReq = Request.Builder()
+                .url("$api/users/$userId/playlists?limit=1&countryCode=$country")
+                .header("Authorization", "Bearer $cleanToken")
+                .header("User-Agent", USER_AGENT)
+                .build()
+            Http.client.newCall(probeReq).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+
+    private fun probeCountry(api: String, cleanToken: String, userId: String): String? =
+        FALLBACK_COUNTRIES.firstOrNull { country ->
+            probeCountryValid(api, cleanToken, userId, country)
+        }
+
+    internal fun jwtUser(token: String): Pair<String, String?>? = runCatching {
         val payload = token.split('.').getOrNull(1) ?: return null
         val decoded = String(Base64.getUrlDecoder().decode(payload))
         val claims = json.parseToJsonElement(decoded).jsonObject
-        val userId = claims["uid"]?.jsonPrimitive?.contentOrNull
-            ?: claims["userId"]?.jsonPrimitive?.contentOrNull
-            ?: claims["uid"]?.jsonPrimitive?.longOrNull?.toString()
+        val userId = jsonIdString(claims, "uid")
+            ?: jsonIdString(claims, "userId")
+            ?: jsonIdString(claims, "sub")
             ?: return null
-        val country = claims["cc"]?.jsonPrimitive?.contentOrNull
-            ?: claims["countryCode"]?.jsonPrimitive?.contentOrNull
-            ?: "US"
+        val country = claims["cc"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: claims["countryCode"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         userId to country
     }.getOrNull()
 

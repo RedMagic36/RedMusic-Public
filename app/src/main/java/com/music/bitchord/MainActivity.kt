@@ -74,6 +74,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Upgrade
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -4641,6 +4642,7 @@ private fun BitChordApp(
 
         if (showTidalLogin) {
             BackHandler { showTidalLogin = false }
+            var tidalResetKey by remember { mutableIntStateOf(0) }
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.fillMaxSize()) {
                     Row(
@@ -4662,9 +4664,18 @@ private fun BitChordApp(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { tidalResetKey++ }) {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = stringResource(R.string.tidal_reset_session),
+                                tint = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
                     }
                     TidalLoginScreen(
                         modifier = Modifier.navigationBarsPadding(),
+                        resetKey = tidalResetKey,
                         onConnected = { token, userId, country ->
                             AppSettings.setTidalSession(token, userId, country)
                             showTidalLogin = false
