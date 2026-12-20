@@ -416,3 +416,35 @@ fun unmaskKnownBands(text: String, bands: List<String>): String =
  * seeing it twice says which.
  */
 private const val JOINER_WORD_SIGHTINGS = 2
+
+/**
+ * Every credited artist whose own page this track can open, in byline order.
+ *
+ * [Song.artists] carries a channel per name where the row stated one, which is
+ * what lets a collaboration offer each credit instead of only the lead. The
+ * lead's id is folded in last, for rows that name one artist without listing
+ * their credits, and a credit with no channel is left out: a name alone is not
+ * an identity, and a search that guesses one can land on the wrong page.
+ *
+ * Two spellings of one artist are one row, folded by [normalizedArtistName].
+ * The first spelling wins, so the order on screen is the byline's.
+ *
+ * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+ */
+fun Song.openableArtists(): List<ArtistRef> {
+    val out = LinkedHashMap<String, ArtistRef>()
+    val names = HashSet<String>()
+
+    fun add(name: String, browseId: String?) {
+        val id = browseId?.takeIf { it.isNotBlank() } ?: return
+        val key = normalizedArtistName(name).ifEmpty { id }
+        if (id in out || !names.add(key)) return
+        out[id] = ArtistRef(name = name, browseId = id)
+    }
+
+    artists.forEach { add(it.name, it.browseId) }
+    // The lead is often the only credit a row states, and the only one with a
+    // channel. Last, so a complete credit list keeps its own order.
+    artistId?.let { add(artist, it) }
+    return out.values.toList()
+}

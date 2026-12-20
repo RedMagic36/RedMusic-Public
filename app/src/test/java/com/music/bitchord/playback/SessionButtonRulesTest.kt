@@ -16,8 +16,11 @@ class SessionButtonRulesTest {
         canLike: Boolean = true,
         liked: Boolean = false,
         shuffleOn: Boolean = false,
-        pinned: Boolean = false,
-    ) = SessionButtonRules.plan(song, canLike, liked, shuffleOn, pinned)
+        inParty: Boolean = false,
+        canStartParty: Boolean = false,
+        partyStarting: Boolean = false,
+        leaveArmed: Boolean = false,
+    ) = SessionButtonRules.plan(song, canLike, liked, shuffleOn, inParty, canStartParty, partyStarting, leaveArmed)
 
     @Test
     fun `favorite shows the track's state, or is left off when it can't be liked`() {
@@ -42,15 +45,20 @@ class SessionButtonRulesTest {
     }
 
     @Test
-    fun `revert is offered for a catalogue track not already pinned to its original`() {
-        assertTrue(plan().revert)
-        assertFalse(plan(pinned = true).revert)
+    fun `no Radio in a party, whose queue is shared`() {
+        assertFalse(plan(inParty = true).station)
     }
 
     @Test
-    fun `nothing to revert for a video, a device file, or nothing playing`() {
-        assertFalse(plan(song = catalogue.copy(isVideo = true)).revert)
-        assertFalse(plan(song = catalogue.copy(localUri = "content://media/1")).revert)
-        assertFalse(plan(song = null).revert)
+    fun `the car offers a party only to someone who can start one`() {
+        assertNull(plan(canStartParty = false).party)
+        assertEquals(CarPartyButton.START, plan(canStartParty = true).party)
+        assertEquals(CarPartyButton.CREATING, plan(canStartParty = true, partyStarting = true).party)
+    }
+
+    @Test
+    fun `in a party the car's button leaves it, and a first tap only arms it`() {
+        assertEquals(CarPartyButton.LEAVE, plan(inParty = true, canStartParty = true).party)
+        assertEquals(CarPartyButton.CONFIRM_LEAVE, plan(inParty = true, leaveArmed = true).party)
     }
 }

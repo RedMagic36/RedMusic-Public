@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="18 18 72 72" role="img" aria-label="Plonker">
+  <defs>
+    <clipPath id="plonkerClip">
+      <rect x="18" y="18" width="72" height="72" rx="16" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#plonkerClip)">
+    <rect x="0" y="0" width="108" height="108" fill="#EFA73A" />
+    <g transform="translate(54 54) scale(0.75) translate(-50 -50)">
+      <circle cx="50" cy="50" r="23" fill="#1D1512" />
+      <circle cx="50" cy="50" r="29.5" fill="none" stroke="#1D1512" stroke-width="3.6" />
+      <path d="M 38.8,-25 V 125" fill="none" stroke="#FFF3DC" stroke-width="2.4" opacity="0.56" />
+      <path d="M 61.2,-25 V 125" fill="none" stroke="#FFF3DC" stroke-width="2.4" opacity="0.56" />
+      <path d="M 50,-25 V 27.5 C 50,31.2 55.6,33.0 55.6,37.5 C 55.6,42.0 44.4,45.5 44.4,50.0 C 44.4,54.5 55.6,58.0 55.6,62.5 C 55.6,67.0 50,68.8 50,72.5 V 125" fill="none" stroke="#FFF3DC" stroke-width="4.6" stroke-linecap="round" />
+    </g>
+  </g>
+</svg>

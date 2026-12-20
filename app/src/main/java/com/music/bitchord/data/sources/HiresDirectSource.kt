@@ -4,15 +4,17 @@ import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.model.Song
 import java.util.Locale
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 /**
  * BitChord Hi-Res Lossless: direct FLAC files from an open catalogue, and
  * nothing else.
  *
  * One backend, no accounts, no tokens, no converters, no unlock sheets. A
- * search row names a file; opening it HEADs the file, measures it, and
- * plays it when the bytes back the claim — or refuses it when they don't.
+ * search row names a file; opening it reads the file's FLAC header, measures
+ * it, and plays it when the bytes back the claim — or refuses it when they don't.
  * What the catalogue lacks, this source lacks too, and says so by returning
  * nothing rather than by stalling: a miss the resolver walks past in
  * milliseconds.
@@ -28,7 +30,7 @@ class HiresDirectSource(
         SourceRegistry.HIRES_DISPLAY_NAME
     }
 
-    override suspend fun health(): SourceHealth {
+    override suspend fun health(): SourceHealth = withContext(Dispatchers.IO) {
         // An empty catalogue still proves the host is there; only a failed
         // probe means it isn't. (The search call itself never throws — it
         // answers empty — so the probe goes underneath it, and the probe
@@ -41,7 +43,7 @@ class HiresDirectSource(
             coroutineContext.ensureActive()
             false
         }
-        if (!catalogueOk) return SourceHealth.Unreachable("no Hi-Res catalogue answered")
+        if (!catalogueOk) return@withContext SourceHealth.Unreachable("no Hi-Res catalogue answered")
         // A file that answers the catalogue but refuses at playback is the
         // one failure this source can still produce, and the fetch path
         // records the server's stated reason — repeated here so it reads on
@@ -49,7 +51,7 @@ class HiresDirectSource(
         val refusal = com.music.bitchord.data.NerdStats
             .refusalFor(HiResMonochromeBackend.BASE_HOST)
             ?.let { " · last stream: $it" } ?: ""
-        return SourceHealth.Ok("direct FLAC ready$refusal")
+        SourceHealth.Ok("direct FLAC ready$refusal")
     }
 
     override suspend fun search(
@@ -59,25 +61,29 @@ class HiresDirectSource(
         request: StreamRequest?,
     ): List<Song> {
         val q = query.trim().takeIf { it.isNotEmpty() } ?: return emptyList()
-        val rows = try {
+        val answer = try {
             HiResMonochromeBackend.searchTracks(q, limit.coerceIn(1, 50))
-                .filter { HiResMonochromeBackend.isPlayableMatch(q, it.title) }
         } catch (e: Exception) {
             coroutineContext.ensureActive()
             TrackLog.d(TAG, "  ✗ hires direct search failed: ${e.message}")
             emptyList()
-        }.distinctBy { it.id }
+        }
+        val rows = answer
+            .filter { HiResMonochromeBackend.isPlayableMatch(q, it.title) }
+            .distinctBy { it.id }
         if (rows.isNotEmpty()) TrackLog.d(TAG, "  ✓ hires direct ${rows.size} rows")
-        return rows.take(limit).map { it.toSong() }
+        // Other releases come from the whole answer, not only the rows shown:
+        // the ISRC already says they are this recording, whatever their title.
+        return rows.take(limit).map { it.toSong(HiResMonochromeBackend.sameRecording(it, answer)) }
     }
 
-    private fun HiResMonochromeBackend.MonoTrack.toSong(): Song {
+    private fun HiResMonochromeBackend.MonoTrack.toSong(alternates: List<String>): Song {
         val packed = HiResMonochromeBackend.packId(id)
         val durationSec = HiResMonochromeBackend.normalizeDurationMs(durationMs)
             ?.div(1000)?.toInt()
         HiResMonochromeBackend.memoizeOrigin(
             packed,
-            HiResMonochromeBackend.Origin(id, HiResMonochromeBackend.normalizeDurationMs(durationMs)),
+            HiResMonochromeBackend.Origin(id, HiResMonochromeBackend.normalizeDurationMs(durationMs), alternates),
         )
         val duration = durationSec?.let { s -> "%d:%02d".format(Locale.ROOT, s / 60, s % 60) }
         return Song(
@@ -98,15 +104,18 @@ class HiresDirectSource(
         // this source can serve beats refusing the track.
         val origin = HiResMonochromeBackend.originOf(trackId) ?: return null
         val file = try {
-            HiResMonochromeBackend.resolveFile(origin.id, origin.durationMs)
+            HiResMonochromeBackend.resolveFile(origin.id, origin.durationMs, origin.alternates)
         } catch (e: Exception) {
             coroutineContext.ensureActive()
             TrackLog.d(TAG, "  ✗ hires direct stream failed: ${e.message}")
             null
         } ?: return null
-        TrackLog.d(TAG, "  ✓ hires direct ${file.kbps}kbps ${file.url.take(96)}")
+        // Without its query, which can carry Monochrome's session.
+        TrackLog.d(TAG, "  ✓ hires direct ${file.kbps}kbps ${file.url.substringBefore('?').take(96)}")
         return SourceStream(
             url = file.url,
+            // Plonker's own name, as Monochrome asks; see [MonochromeSession].
+            headers = mapOf("User-Agent" to MonochromeSession.userAgent),
             format = com.music.bitchord.data.sources.StreamFormat(
                 codec = "flac",
                 kbps = file.kbps,

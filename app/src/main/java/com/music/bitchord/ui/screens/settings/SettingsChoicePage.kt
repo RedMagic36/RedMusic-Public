@@ -20,6 +20,7 @@ import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.data.settings.DownloadQuality
+import com.music.bitchord.data.lyrics.LyricsTranslation
 import java.util.Locale
 
 /**
@@ -35,6 +36,8 @@ fun SettingsChoicePage(
     onConfirmBitPerfect: (BitPerfectMode) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    /** A translator was picked that has no key yet: the key editor opens over Settings. */
+    onNeedsTranslatorKey: (LyricsTranslation.Provider) -> Unit = {},
 ) {
     Column(
         modifier
@@ -111,6 +114,31 @@ fun SettingsChoicePage(
                 ) { mode ->
                     onChosen()
                     if (mode == BitPerfectMode.OFF) AppSettings.setBitPerfectMode(mode) else onConfirmBitPerfect(mode)
+                }
+            }
+
+            SettingsChoiceKind.LYRICS_TRANSLATOR -> {
+                val selected by AppSettings.lyricsTranslator.collectAsStateWithLifecycle()
+                val keys by AppSettings.translatorKeys.collectAsStateWithLifecycle()
+                val free = stringResource(R.string.lyrics_translator_google_detail)
+                val keySaved = stringResource(R.string.lyrics_translator_key_saved)
+                val ownKey = stringResource(R.string.lyrics_translator_own_key)
+                ChoiceGroup(
+                    options = LyricsTranslation.Provider.entries,
+                    selected = selected,
+                    label = { it.label() },
+                    detail = { provider ->
+                        when {
+                            !provider.needsKey -> free
+                            keys[provider].isNullOrBlank() -> ownKey
+                            else -> keySaved
+                        }
+                    },
+                    footer = stringResource(R.string.lyrics_translator_footer),
+                ) { provider ->
+                    AppSettings.setLyricsTranslator(provider)
+                    onChosen()
+                    if (provider.needsKey && keys[provider].isNullOrBlank()) onNeedsTranslatorKey(provider)
                 }
             }
 

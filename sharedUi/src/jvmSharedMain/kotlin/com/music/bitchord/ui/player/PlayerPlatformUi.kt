@@ -2,6 +2,8 @@ package com.music.bitchord.ui.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import java.util.Date
+import java.util.Locale
 
 /** Milliseconds on the clock `SystemClock.uptimeMillis` reads on the phone. */
 internal expect fun uptimeMillis(): Long
@@ -9,13 +11,35 @@ internal expect fun uptimeMillis(): Long
 /** Whether `Modifier.blur` actually blurs here, rather than being a no-op. */
 internal expect val renderEffectBlurSupported: Boolean
 
+/** Whether a lyric too long for the player's strip scrolls across it; on the phone only. */
+internal expect val supportsLyricStripMarquee: Boolean
+
 /** Holds off the display's idle timeout for as long as [enabled]. */
 @Composable
 internal expect fun KeepScreenOn(enabled: Boolean)
 
+/**
+ * Whether something is right over the screen's proximity sensor: a pocket, a
+ * pillow, the phone lying face down. Always false where there is no sensor to
+ * ask, and while this isn't on screen.
+ */
+@Composable
+internal expect fun rememberScreenCovered(): Boolean
+
+/** Turns the window's brightness down to the lowest the screen goes, for as long as [enabled]. */
+@Composable
+internal expect fun DarkenWindow(enabled: Boolean)
+
 /** The app's language, as a BCP 47 tag. */
 @Composable
 internal expect fun appLanguageTag(): String
+
+/** Whether the reader keeps a 24-hour clock, by the system's own setting where there is one. */
+@Composable
+internal expect fun is24HourClock(): Boolean
+
+/** Writes a weekday, day and month, without the year, in the order [locale] gives a date. */
+internal expect fun longDateFormatter(locale: Locale): (Date) -> String
 
 /**
  * Back, for one of the player's own layers. Call order is priority order: a

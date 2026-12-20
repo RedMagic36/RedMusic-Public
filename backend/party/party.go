@@ -362,15 +362,21 @@ func (p *PlaybackState) AddUpcoming(memberId *string, tracks []*Track, playNext 
 	return true, ""
 }
 
-func (p *PlaybackState) RemoveUpcoming(memberId *string, videoId string) bool {
-	match := -1
-	for i, item := range p.Queue {
-		if item.VideoId == videoId {
-			match = i
-			break
+// upcomingIndexOf finds videoId after the current track. The queue keeps its
+// history, so a track that played earlier can also be waiting to play again,
+// and the copy already played is never the one being removed or moved.
+func (p *PlaybackState) upcomingIndexOf(videoId string) int {
+	for i := p.QueueIndex + 1; i < len(p.Queue); i++ {
+		if i >= 0 && p.Queue[i].VideoId == videoId {
+			return i
 		}
 	}
-	if match == -1 || match == p.QueueIndex {
+	return -1
+}
+
+func (p *PlaybackState) RemoveUpcoming(memberId *string, videoId string) bool {
+	match := p.upcomingIndexOf(videoId)
+	if match == -1 {
 		return false
 	}
 
@@ -399,14 +405,9 @@ func (p *PlaybackState) ClearUpcoming(memberId *string) bool {
 }
 
 func (p *PlaybackState) MoveUpcoming(memberId *string, fromIdx, toIdx int, videoId string) bool {
-	if videoId != "" {
-		match := -1
-		for i, item := range p.Queue {
-			if item.VideoId == videoId {
-				match = i
-				break
-			}
-		}
+	// Trust fromIdx when it already points at this upcoming track, so the right copy of a repeat moves.
+	if videoId != "" && !(fromIdx > p.QueueIndex && fromIdx < len(p.Queue) && p.Queue[fromIdx].VideoId == videoId) {
+		match := p.upcomingIndexOf(videoId)
 		if match == -1 {
 			return false
 		}
@@ -536,6 +537,14 @@ type Party struct {
 	CreatedAtMs     int64
 	TouchedAtMs     int64
 	EmptySinceMs    *int64
+	// Claimed is set the first time any member's socket connects. A party
+	// nobody ever connected to is a create that went nowhere, or one made only
+	// to hold a slot, so IsExpired gives its slot back early.
+	Claimed bool
+	// Owner is the client address that made the party, for the per-address
+	// cap in CreateFor. Set before the party is stored and never changed, so
+	// the store reads it under its own lock.
+	Owner string
 }
 
 func NewParty(code string) *Party {
@@ -575,16 +584,37 @@ func (p *Party) Host() *Member {
 	return nil
 }
 
-func (p *Party) Join(userId, deviceId, displayName string, avatarUrl *string) (*Member, error) {
+// Join creates a member, or returns the existing one when the device is
+// already in the party.
+//
+// Rejoining has to prove it is the same device session, because the device id
+// is derived from the install and is not a secret: anyone who learns it would
+// otherwise be handed that member's token, host included. [rejoinToken] is the
+// token issued when the membership was created, and a rejoin without a matching
+// one is refused rather than quietly creating a second member or taking over the
+// first.
+//
+// The token is deliberately *not* rotated on a successful rejoin. Rotating it
+// would make a retry after a lost response fail with the token the client still
+// holds, leaving that device locked out until its stale member expires; keeping
+// it makes rejoin idempotent, and it is replaced only when the membership itself
+// goes away.
+//
+// (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+func (p *Party) Join(userId, deviceId, displayName string, avatarUrl *string, rejoinToken string) (*Member, error) {
 	now := clock.NowMs()
 	// Rejoining device check
 	for _, m := range p.Members {
 		if m.DeviceId == deviceId {
+			if subtle.ConstantTimeCompare([]byte(m.Token), []byte(rejoinToken)) != 1 {
+				// Nothing is mutated on this path: a wrong or missing credential
+				// must leave the membership exactly as it was.
+				return nil, NewPartyError(401, "rejoin_denied", "This device is already in that party. Rejoin from the app it was joined from.")
+			}
 			m.DisplayName = displayName
 			m.AvatarUrl = avatarUrl
 			m.UserId = userId
 			m.LastSeenMs = now
-			m.Token = randomToken(24)
 			p.Touch()
 			return m, nil
 		}
@@ -722,6 +752,9 @@ func (p *Party) SpendFrameBudget(member *Member) bool {
 func (p *Party) MarkConnected(member *Member, connected bool) {
 	member.Connected = connected
 	member.LastSeenMs = clock.NowMs()
+	if connected {
+		p.Claimed = true
+	}
 	p.Touch()
 	p.refreshEmptiness()
 }
@@ -754,6 +787,9 @@ func (p *Party) ExpiredMembers(now int64) []*Member {
 
 func (p *Party) IsExpired(now int64) bool {
 	if now-p.CreatedAtMs > config.PartyMaxAgeMs {
+		return true
+	}
+	if !p.Claimed && now-p.CreatedAtMs > config.UnclaimedPartyTTLMs {
 		return true
 	}
 	if p.EmptySinceMs != nil {
@@ -836,16 +872,35 @@ func (s *PartyStore) CreateWithLimit(maxParties int) (*Party, error) {
 }
 
 func (s *PartyStore) CreateWithLimits(maxParties, maxMembers int) (*Party, error) {
+	return s.CreateFor("", maxParties, 0, maxMembers)
+}
+
+// CreateFor is CreateWithLimits that also caps how many live parties one
+// owner, the creating client's address, holds at once. An empty owner or a
+// non-positive maxPerOwner means no cap.
+func (s *PartyStore) CreateFor(owner string, maxParties, maxPerOwner, maxMembers int) (*Party, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if maxParties > 0 && len(s.parties) >= maxParties {
 		return nil, NewPartyError(503, "server_full", "The party server is busy. Please try again in a few minutes.")
 	}
+	if owner != "" && maxPerOwner > 0 {
+		held := 0
+		for _, p := range s.parties {
+			if p.Owner == owner {
+				held++
+			}
+		}
+		if held >= maxPerOwner {
+			return nil, NewPartyError(429, "too_many_parties", "Too many parties are open from your network. End one, then try again.")
+		}
+	}
 
 	for i := 0; i < 12; i++ {
 		code := codes.NewCode()
 		if _, exists := s.parties[code]; !exists {
-		p := NewPartyWithMaxMembers(code, maxMembers)
+			p := NewPartyWithMaxMembers(code, maxMembers)
+			p.Owner = owner
 			s.parties[code] = p
 			return p, nil
 		}

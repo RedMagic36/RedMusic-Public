@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="50"
+        android:pivotY="50"
+        android:scaleX="0.75"
+        android:scaleY="0.75"
+        android:translateX="4"
+        android:translateY="4">
+        <!-- Sound Hole -->
+        <path
+            android:fillColor="#FF0B1430"
+            android:pathData="M 50,27 A 23,23 0 1,1 50,73 A 23,23 0 1,1 50,27 Z" />
+        <!-- Acoustic Rosette -->
+        <path
+            android:strokeColor="#FF0B1430"
+            android:strokeWidth="3.6"
+            android:pathData="M 50,20.5 A 29.5,29.5 0 1,1 50,79.5 A 29.5,29.5 0 1,1 50,20.5 Z" />
+        <!-- Flanking Strings -->
+        <path
+            android:strokeColor="#8FBAE6FD"
+            android:strokeWidth="2.4"
+            android:pathData="M 38.8,-25 V 125" />
+        <path
+            android:strokeColor="#8FBAE6FD"
+            android:strokeWidth="2.4"
+            android:pathData="M 61.2,-25 V 125" />
+        <!-- Plucked Center String -->
+        <path
+            android:strokeColor="#FFBAE6FD"
+            android:strokeWidth="4.6"
+            android:strokeLineCap="round"
+            android:pathData="M 50,-25 V 27.5 C 50,31.2 55.6,33.0 55.6,37.5 C 55.6,42.0 44.4,45.5 44.4,50.0 C 44.4,54.5 55.6,58.0 55.6,62.5 C 55.6,67.0 50,68.8 50,72.5 V 125" />
+    </group>
+</vector>

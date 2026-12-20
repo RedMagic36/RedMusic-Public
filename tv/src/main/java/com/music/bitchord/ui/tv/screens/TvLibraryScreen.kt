@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -263,7 +264,8 @@ private fun TvLibraryGrid(
         horizontalArrangement = Arrangement.spacedBy(TvDimensions.CardSpacing),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        items(shelf.items, key = { it.browseId ?: it.videoId ?: it.title }) { item ->
+        // Index-suffixed: an item can repeat, and a repeated key crashes the grid.
+        itemsIndexed(shelf.items, key = { index, item -> "${item.browseId ?: item.videoId ?: item.title}_$index" }) { _, item ->
             val artist = item.browseId?.startsWith("UC") == true
             TvLockup(
                 title = item.title,

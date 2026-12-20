@@ -1,5 +1,8 @@
 package com.music.bitchord.ui.screens.settings
 
+import android.content.Intent
+import android.net.Uri
+import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -9,13 +12,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Column
 import com.music.bitchord.ui.components.IosMotion
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.data.AiChannelFilter
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.icons.SfIcons
+import java.text.NumberFormat
 
 @Composable
 internal fun ContentPreferencesSettingsGroup(
@@ -27,10 +33,15 @@ internal fun ContentPreferencesSettingsGroup(
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     val squareVideoThumbnails by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
+    val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
+    val hideAiMusic by AppSettings.hideAiMusic.collectAsStateWithLifecycle()
+    val hideLikelyAiMusic by AppSettings.hideLikelyAiMusic.collectAsStateWithLifecycle()
+    val aiListsStatus by AiChannelFilter.status.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
         val preferMusicOnlyTitle = stringResource(R.string.prefer_music_only)
-        row(preferMusicOnlyTitle, "video", "audio", "music video", "convert", "song") {
+        row(preferMusicOnlyTitle, "video", "audio", "music video", "convert", "song", "replace", "track", "addon") {
             SettingsRow(
                 icon = SfIcons.Video,
                 title = preferMusicOnlyTitle,
@@ -43,6 +54,76 @@ internal fun ContentPreferencesSettingsGroup(
                 },
                 onClick = { AppSettings.setPreferMusicOnly(!preferMusicOnly) },
             )
+        }
+        val hideExplicitTitle = stringResource(R.string.hide_explicit)
+        row(hideExplicitTitle, "explicit", "clean", "parental", "profanity", "family", "kids") {
+            SettingsRow(
+                icon = SfIcons.FilterAlt,
+                title = hideExplicitTitle,
+                subtitle = stringResource(R.string.hide_explicit_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = hideExplicit,
+                        onCheckedChange = AppSettings::setHideExplicit,
+                    )
+                },
+                onClick = { AppSettings.setHideExplicit(!hideExplicit) },
+            )
+        }
+        // Hide AI-generated music, and under it, while it is on, what it hides
+        // by: the likely channels too or not, the lists themselves, and the
+        // community that keeps them. (As in ArchiveTune,
+        // github.com/rukamori/ArchiveTune, GPL-3.0.)
+        val hideAiMusicTitle = stringResource(R.string.hide_ai_music)
+        row(hideAiMusicTitle, "ai", "artificial", "generated", "slop", "aislist", "channel", "filter") {
+            SettingsRow(
+                icon = SfIcons.AutoAwesome,
+                title = hideAiMusicTitle,
+                subtitle = stringResource(R.string.hide_ai_music_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = hideAiMusic,
+                        onCheckedChange = AppSettings::setHideAiMusic,
+                    )
+                },
+                onClick = { AppSettings.setHideAiMusic(!hideAiMusic) },
+            )
+        }
+        val hideLikelyAiMusicTitle = stringResource(R.string.hide_likely_ai_music)
+        row(hideLikelyAiMusicTitle, "ai", "generated", "likely", "aislist", "channel", "update", divided = false) {
+            AnimatedVisibility(
+                visible = hideAiMusic,
+                enter = expandVertically(IosMotion.cardSpring()) + fadeIn(),
+                exit = shrinkVertically(IosMotion.cardSpring()) + fadeOut(),
+            ) {
+                Column {
+                    SettingsSubRow(
+                        title = hideLikelyAiMusicTitle,
+                        subtitle = stringResource(R.string.hide_likely_ai_music_subtitle),
+                        checked = hideLikelyAiMusic,
+                        onCheckedChange = AppSettings::setHideLikelyAiMusic,
+                    )
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.Cached,
+                        title = stringResource(R.string.ai_channel_lists),
+                        subtitle = aiChannelListsSubtitle(aiListsStatus),
+                        enabled = !aiListsStatus.updating,
+                        onClick = AiChannelFilter::updateNow,
+                    )
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.Info,
+                        title = stringResource(R.string.about_aislist),
+                        subtitle = AiChannelFilter.ABOUT_URL.removePrefix("https://"),
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AiChannelFilter.ABOUT_URL)))
+                            }
+                        },
+                    )
+                }
+            }
         }
         val hideRecentsTitle = stringResource(R.string.hide_recents)
         row(hideRecentsTitle, "recents", "recent", "history", "feed", "home") {
@@ -116,6 +197,29 @@ internal fun ContentPreferencesSettingsGroup(
                 onClick = { AppSettings.setSquareVideoThumbnails(!squareVideoThumbnails) },
             )
         }
+    }
+}
+
+/** What the AI channel lists' row says under its title: how many, and when last checked. */
+@Composable
+private fun aiChannelListsSubtitle(status: AiChannelFilter.Status): String = when {
+    status.updating -> stringResource(R.string.ai_channel_lists_updating)
+    status.confirmed == 0 && !status.failed -> stringResource(R.string.ai_channel_lists_none)
+    // Never checked whole: one list came and the other didn't, last time.
+    status.failed || status.checkedAt == 0L -> stringResource(R.string.ai_channel_lists_failed)
+    else -> {
+        val count = NumberFormat.getIntegerInstance()
+        val checked = DateUtils.getRelativeTimeSpanString(
+            status.checkedAt,
+            System.currentTimeMillis(),
+            DateUtils.MINUTE_IN_MILLIS,
+        )
+        stringResource(
+            R.string.ai_channel_lists_status,
+            count.format(status.confirmed),
+            count.format(status.likely),
+            checked,
+        )
     }
 }
 

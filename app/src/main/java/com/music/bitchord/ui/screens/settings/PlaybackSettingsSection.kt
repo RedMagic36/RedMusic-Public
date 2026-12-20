@@ -35,9 +35,11 @@ internal fun DownloadsSettingsGroup(
     onOpenChoice: (SettingsChoiceKind) -> Unit,
 ) {
     val downloadQuality by AppSettings.downloadQuality.collectAsStateWithLifecycle()
+    val askDownloadQuality by AppSettings.askDownloadQuality.collectAsStateWithLifecycle()
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
+    val downloadLikedSongs by AppSettings.downloadLikedSongs.collectAsStateWithLifecycle()
     val metered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
 
     SearchableSettingsGroup(search, header = stringResource(R.string.downloads)) {
@@ -49,6 +51,15 @@ internal fun DownloadsSettingsGroup(
                 subtitle = stringResource(R.string.download_quality_subtitle, downloadQuality.perTrack),
                 value = downloadQuality.localizedLabel(),
                 onClick = { onOpenChoice(SettingsChoiceKind.DOWNLOAD_QUALITY) },
+            )
+        }
+        val askDownloadQualityTitle = stringResource(R.string.ask_download_quality)
+        row(askDownloadQualityTitle, "quality", "single song", "each", divided = false) {
+            SettingsSubRow(
+                title = askDownloadQualityTitle,
+                checked = askDownloadQuality,
+                onCheckedChange = AppSettings::setAskDownloadQuality,
+                subtitle = stringResource(R.string.ask_download_quality_subtitle),
             )
         }
         val downloadWifiOnlyTitle = stringResource(R.string.download_wifi_only)
@@ -78,6 +89,15 @@ internal fun DownloadsSettingsGroup(
                 subtitle = stringResource(R.string.sync_downloaded_playlists_subtitle),
             )
         }
+        val downloadLikedTitle = stringResource(R.string.download_liked_songs)
+        row(downloadLikedTitle, "liked", "favorites", "offline", "automatic") {
+            SettingsSubRow(
+                title = downloadLikedTitle,
+                checked = downloadLikedSongs,
+                onCheckedChange = AppSettings::setDownloadLikedSongs,
+                subtitle = stringResource(R.string.download_liked_songs_subtitle),
+            )
+        }
     }
 }
 
@@ -86,6 +106,8 @@ internal fun PlaybackSettingsGroup(
     search: SettingsSearch,
     onOpenChoice: (SettingsChoiceKind) -> Unit,
     onEqualizer: () -> Unit,
+    onSoundFx: () -> Unit = onEqualizer,
+    onJamesDsp: () -> Unit = {},
     onConfirmFixedVolume: () -> Unit,
 ) {
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
@@ -96,6 +118,7 @@ internal fun PlaybackSettingsGroup(
     val bitPerfectReady by BitPerfectOutput.ready.collectAsStateWithLifecycle()
     val dacVolume by BitPerfectOutput.hardwareVolume.collectAsStateWithLifecycle()
     val usbAllowFixedVolume by AppSettings.usbAllowFixedVolume.collectAsStateWithLifecycle()
+    val bitPerfectSoftVolume by AppSettings.bitPerfectSoftVolume.collectAsStateWithLifecycle()
     val convertForLimitedDac by AppSettings.convertForLimitedDac.collectAsStateWithLifecycle()
     val loudnessNormalization by AppSettings.loudnessNormalization.collectAsStateWithLifecycle()
     val loudnessOffOnSpeaker by AppSettings.loudnessOffOnSpeaker.collectAsStateWithLifecycle()
@@ -104,6 +127,7 @@ internal fun PlaybackSettingsGroup(
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
     val pauseOnZeroVolume by AppSettings.pauseOnZeroVolume.collectAsStateWithLifecycle()
+    val resumeOnBluetooth by AppSettings.resumeOnBluetooth.collectAsStateWithLifecycle()
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
     val playingFormat by NerdStats.current.collectAsStateWithLifecycle()
     val playingDolbyAtmos = playingFormat?.isDolbyAtmos == true
@@ -177,7 +201,7 @@ internal fun PlaybackSettingsGroup(
                     subtitle = stringResource(R.string.dac_volume_subtitle),
                     value = "%.1f dB".format(volume.currentDb),
                     sliderValue = volume.currentDb.toFloat(),
-                    onSliderValue = { BitPerfectOutput.setHardwareVolume(it.toDouble()) },
+                    onSliderValue = { BitPerfectOutput.setVolume(it.toDouble()) },
                     valueRange = volume.minDb.toFloat()..volume.maxDb.toFloat(),
                     steps = 0,
                 )
@@ -199,6 +223,24 @@ internal fun PlaybackSettingsGroup(
                         onCheckedChange = { on ->
                             if (on) onConfirmFixedVolume() else AppSettings.setUsbAllowFixedVolume(false)
                         },
+                    )
+                }
+            }
+        }
+        val softVolumeTitle = stringResource(R.string.bit_perfect_soft_volume)
+        row(softVolumeTitle, "volume", "usb", "dac", "bitperfect", divided = false) {
+            AnimatedVisibility(
+                visible = bitPerfectMode == BitPerfectMode.USB_ANDROID && bitPerfectMode.isSupported,
+                enter = expandVertically(IosMotion.cardSpring()) + fadeIn(),
+                exit = shrinkVertically(IosMotion.cardSpring()) + fadeOut(),
+            ) {
+                Column {
+                    RowDivider()
+                    SettingsSubRow(
+                        title = softVolumeTitle,
+                        subtitle = stringResource(R.string.bit_perfect_soft_volume_subtitle),
+                        checked = bitPerfectSoftVolume,
+                        onCheckedChange = AppSettings::setBitPerfectSoftVolume,
                     )
                 }
             }
@@ -359,6 +401,21 @@ internal fun PlaybackSettingsGroup(
                 onClick = { AppSettings.setPauseOnZeroVolume(!pauseOnZeroVolume) },
             )
         }
+        val resumeOnBluetoothTitle = stringResource(R.string.resume_on_bluetooth)
+        row(resumeOnBluetoothTitle, "bluetooth", "headphones", "earbuds", "speaker", "car", "resume", "connect") {
+            SettingsRow(
+                icon = SfIcons.Bluetooth,
+                title = resumeOnBluetoothTitle,
+                subtitle = stringResource(R.string.resume_on_bluetooth_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = resumeOnBluetooth,
+                        onCheckedChange = AppSettings::setResumeOnBluetooth,
+                    )
+                },
+                onClick = { AppSettings.setResumeOnBluetooth(!resumeOnBluetooth) },
+            )
+        }
         val spatialAudioTitle = stringResource(R.string.spatial_audio)
         row(spatialAudioTitle, "surround", "3d") {
             BypassedByBitPerfect(bitPerfectReady) {
@@ -380,14 +437,31 @@ internal fun PlaybackSettingsGroup(
                 )
             }
         }
-        val equalizerTitle = stringResource(R.string.equalizer)
-        row(equalizerTitle, "eq", "bass", "treble") {
+        val soundEffectsTitle = stringResource(R.string.sound_effects_title)
+        val equalizerWords = arrayOf(soundEffectsTitle, "equalizer", "eq", "bass", "treble")
+        val effectWords = arrayOf("8d", "reverb", "pitch", "speed")
+        // Found by searching for one of the effects, the row opens the page on
+        // its effects tab rather than on the equalizer, where they aren't.
+        val openEffects = search.isFor(*effectWords) && !search.isFor(*equalizerWords)
+        row(*equalizerWords, *effectWords) {
             BypassedByBitPerfect(bitPerfectReady) {
                 SettingsRow(
                     icon = SfIcons.Tune,
-                    title = equalizerTitle,
-                    subtitle = stringResource(R.string.equalizer_subtitle),
-                    onClick = onEqualizer,
+                    title = soundEffectsTitle,
+                    subtitle = stringResource(R.string.sound_effects_subtitle),
+                    onClick = if (openEffects) onSoundFx else onEqualizer,
+                )
+            }
+        }
+        // Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+        val jamesDspTitle = stringResource(R.string.jamesdsp_title)
+        row(jamesDspTitle, "jamesdsp", "dsp", "convolver", "ddc", "liveprog", "compander", "crossfeed", "tube") {
+            BypassedByBitPerfect(bitPerfectReady) {
+                SettingsRow(
+                    icon = SfIcons.GraphicEq,
+                    title = jamesDspTitle,
+                    subtitle = stringResource(R.string.jamesdsp_subtitle),
+                    onClick = onJamesDsp,
                 )
             }
         }

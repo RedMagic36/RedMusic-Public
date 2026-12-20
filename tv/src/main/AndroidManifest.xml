@@ -87,9 +87,22 @@
             android:name="com.samsung.android.support.ongoing_activity"
             android:value="true" />
 
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
         <!-- The tap on a "new songs in this playlist" notification. See PlaylistSync. -->
         <receiver
             android:name="com.music.bitchord.download.PlaylistSyncApproval"
+            android:exported="false" />
+
+        <!--
+          The installer's answer for an in-app update. Reached only through the
+          install session's own PendingIntent; see AppUpdateChecker.installApk.
+        -->
+        <receiver
+            android:name="com.music.bitchord.data.UpdateInstallReceiver"
             android:exported="false" />
 
         <!--
@@ -293,6 +306,17 @@
             android:screenOrientation="landscape"
             android:theme="@style/Theme.BitChord.Tv" />
 
+        <!--
+          The crash screen: the last crash's report, to copy or share. In a
+          process of its own, since the one that crashed can't draw it; the
+          Application starts nothing else there. See CrashReporter.
+        -->
+        <activity
+            android:name="com.music.bitchord.crash.CrashActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:theme="@style/Theme.BitChord" />
+
         <service
             android:name=".playback.PlaybackService"
             android:exported="true"
@@ -383,10 +407,6 @@
           Not exported, and grantUriPermissions is the whole mechanism: the
           receiving app gets a read grant that arrives with the intent, covers
           one file (see @xml/file_paths) and expires with it.
-
-          Also serves the downloaded update APK to the system installer
-          without it needing broad storage access — its own cache-only scope,
-          nothing else shared through it.
         -->
         <provider
             android:name="androidx.core.content.FileProvider"

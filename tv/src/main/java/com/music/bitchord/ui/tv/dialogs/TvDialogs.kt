@@ -96,6 +96,7 @@ import com.music.bitchord.ui.configureTvSignInWebView
 import com.music.bitchord.ui.onSignedIn
 import com.music.bitchord.ui.tv.TvAppMark
 import com.music.bitchord.ui.tv.auth.TvAuthServer
+import com.music.bitchord.ui.tv.auth.TvPairing
 import com.music.bitchord.ui.tv.auth.TvQrCodeView
 import com.music.bitchord.ui.tv.components.TvActivityIndicator
 import com.music.bitchord.ui.tv.components.TvArtwork
@@ -1029,7 +1030,7 @@ private fun TvPinDialog(
 /** A code for the phone to open; the TV serves a page there that takes the session. */
 @Composable
 private fun TvPhoneSignIn(viewModel: MainViewModel, onBack: () -> Unit) {
-    var url by remember { mutableStateOf<String?>(null) }
+    var pairing by remember { mutableStateOf<TvPairing?>(null) }
     val scope = rememberCoroutineScope()
     // One coroutine owns the server from start to stop. As two (a launch and
     // an onDispose), closing the dialog while the port was still being opened
@@ -1038,7 +1039,7 @@ private fun TvPhoneSignIn(viewModel: MainViewModel, onBack: () -> Unit) {
         try {
             TvAuthServer.start { cookie ->
                 scope.launch(Dispatchers.Main) { viewModel.onSignedIn(cookie) }
-            }?.let { (port, ip) -> url = "http://$ip:$port/" }
+            }?.let { pairing = it }
             awaitCancellation()
         } finally {
             TvAuthServer.stop()
@@ -1057,13 +1058,23 @@ private fun TvPhoneSignIn(viewModel: MainViewModel, onBack: () -> Unit) {
                     .background(Color.White),
                 contentAlignment = Alignment.Center,
             ) {
-                val link = url
+                val link = pairing?.link
                 if (link != null) TvQrCodeView(content = link, size = 147.dp) else TvActivityIndicator(color = Color.Black)
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 TvStep(1, "Connect your phone to the same Wi-Fi as this TV.")
-                TvStep(2, "Scan the code, or open ${url ?: "the address shown here"}.")
+                TvStep(2, "Scan the QR code, or open ${pairing?.address ?: "the address shown here"} and enter the code below.")
                 TvStep(3, "Follow the steps on your phone. This TV signs in by itself.")
+                // The server takes a session only with this code, so someone else
+                // on the Wi-Fi can't sign this TV into their account.
+                pairing?.let {
+                    Text(
+                        text = "Code  ${it.code.chunked(3).joinToString(" ")}",
+                        style = TvType.Title,
+                        color = TvGlass.TextPrimary,
+                        modifier = Modifier.padding(start = 32.dp),
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(24.dp))

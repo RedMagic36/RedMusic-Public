@@ -14,6 +14,8 @@ import com.music.bitchord.data.sources.addon.AddonException
 import com.music.bitchord.data.sources.addon.AddonQualityOption
 import com.music.bitchord.data.sources.addon.DetectedFormat
 import com.music.bitchord.data.sources.addon.SourceFormats
+import com.music.bitchord.data.tidal.TidalApi
+import com.music.bitchord.data.tidal.TidalInstances
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.playback.audio.LosslessOutput
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,7 +79,7 @@ data class SourceConfig(
 
     /** Whether this source is shut out right now because it needs an output that isn't connected. */
     val awaitsLosslessOutput: Boolean
-        get() = checkValidLossless && !LosslessOutput.capable
+        get() = false
 
     /**
      * Whether this is an addon known to be out of date: its manifest doesn't
@@ -99,6 +101,7 @@ data class SourceConfig(
     /** What the sources screen and the player show. Never blank. */
     val displayName: String
         get() {
+            if (kind == SourceKind.TIDAL) return SourceRegistry.TIDAL_DISPLAY_NAME
             if (kind == SourceKind.HIRES) return SourceRegistry.HIRES_DISPLAY_NAME
             return label.ifBlank {
                 baseUrl.takeIf { it.isNotBlank() }
@@ -178,10 +181,19 @@ object SourceRegistry {
     ): List<SourceConfig> {
         // Seeded rather than persisted-on-first-write, so a build adding a new
         // built-in kind picks it up for existing installs too. SourceConfig's
-        // default is the policy: JioSaavn off, YouTube on.
+        // default is the policy: JioSaavn off, everything else on. Tidal arrives
+        // with the first bundled instance as its primary so it works with zero setup.
         val seeded = stored + BUILT_IN_KINDS
             .filter { kind -> stored.none { it.kind == kind } }
-            .map { SourceConfig(kind = it) }
+            .map { kind ->
+                SourceConfig(
+                    kind = kind,
+                    baseUrl = when (kind) {
+                        SourceKind.TIDAL -> TidalInstances.BUNDLED.first().url
+                        else -> ""
+                    },
+                )
+            }
 
         // The retired built-in module is removed, while a custom module entered
         // by the user is preserved.
@@ -502,6 +514,21 @@ object SourceRegistry {
      * its on/off state; a new source gets a fresh config.
      */
     suspend fun identify(url: String, existing: SourceConfig? = null): Result<SourceConfig> {
+        // Tidal first: tracks and hifi-api v2 instances answer a shape no other
+        // format matches, so any pasted community/custom instance URL resolves here.
+        TidalApi.probeBestEffort(url)?.let {
+            val base = TidalApi.normalize(url) ?: url.trim().trimEnd('/')
+            val host = runCatching { Uri.parse(base).host }.getOrNull()
+            return Result.success(
+                (existing ?: SourceConfig(kind = SourceKind.TIDAL)).copy(
+                    kind = SourceKind.TIDAL,
+                    baseUrl = base,
+                    label = existing?.label.orEmpty().ifBlank {
+                        host?.takeIf { h -> h.isNotBlank() } ?: SourceKind.TIDAL.label
+                    },
+                ),
+            )
+        }
         val detected = SourceFormats.identify(url).getOrElse { return Result.failure(it) }
         return when (detected) {
             is DetectedFormat.Addon -> Result.success(
@@ -590,6 +617,7 @@ object SourceRegistry {
         SourceKind.CUSTOM_MODULE -> ModuleSource(config)
         SourceKind.MODULE -> ModuleSource(config)
         SourceKind.JIOSAAVN -> JioSaavnSource(config)
+        SourceKind.TIDAL -> TidalSource(config)
         SourceKind.HIRES -> HiresDirectSource(config)
         SourceKind.YOUTUBE -> YouTubeSource(config)
     }
@@ -635,7 +663,10 @@ object SourceRegistry {
             .build()
             .toString()
 
-    private val BUILT_IN_KINDS = listOf(SourceKind.JIOSAAVN, SourceKind.HIRES, SourceKind.YOUTUBE)
+    private val BUILT_IN_KINDS = listOf(SourceKind.JIOSAAVN, SourceKind.TIDAL, SourceKind.HIRES, SourceKind.YOUTUBE)
+
+    /** The branded name of the Tidal Hi-Fi failover source. */
+    const val TIDAL_DISPLAY_NAME = "Tidal Hi-Fi"
 
     /** The branded name of the community Hi-Res source. */
     const val HIRES_DISPLAY_NAME = "BitChord Hi-Res Lossless Addon" 

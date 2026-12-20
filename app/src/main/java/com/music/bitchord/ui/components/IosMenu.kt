@@ -479,13 +479,8 @@ fun <T : Any> IosMenuPopover(
     val open = item != null
 
     val context = LocalContext.current
-    val appReduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
-    val systemAnimationsOff = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        }.getOrDefault(false)
-    }
-    val reduceMotion = appReduceAnimation || systemAnimationsOff
+    // The app's Reduce animation or the system's Remove animations: see ReduceMotion.
+    val reduceMotion by com.music.bitchord.ui.ReduceMotion.enabled.collectAsStateWithLifecycle()
 
     val progress = remember { Animatable(0f) }
     LaunchedEffect(open) {

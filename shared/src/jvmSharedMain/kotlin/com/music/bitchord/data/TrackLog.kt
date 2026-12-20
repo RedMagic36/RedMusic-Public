@@ -146,11 +146,15 @@ object TrackLog {
      * history that matters.
      */
     private fun record(level: Char, message: String, about: String?) {
-        val text = if (message.length > MAX_LINE_CHARS) {
-            message.take(MAX_LINE_CHARS) + "…(${message.length - MAX_LINE_CHARS} more)"
-        } else {
-            message
-        }
+        // Redacted on the way in: what is held is what Copy Log pastes, and that
+        // goes into public bug reports. See [LogRedaction].
+        val text = LogRedaction.redact(
+            if (message.length > MAX_LINE_CHARS) {
+                message.take(MAX_LINE_CHARS) + "…(${message.length - MAX_LINE_CHARS} more)"
+            } else {
+                message
+            },
+        )
         synchronized(lines) {
             lines.addLast(Line(System.currentTimeMillis(), level, text, about))
             held += text.length

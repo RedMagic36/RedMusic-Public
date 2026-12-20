@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Saving a track to Music outlives the screen it was asked from. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Song recognition hearing what the phone itself plays, into headphones. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Touch feedback. The system's own haptics switch is honoured on top of
@@ -43,6 +45,15 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!--
+      Never requested: the manifest merger adds it on behalf of any library whose
+      manifest declares no minSdk (it reads that as targetSdk < 4). The watch
+      installer's ADB library is one; nothing in the app reads phone state.
+      (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+    -->
+    <uses-permission
+        android:name="android.permission.READ_PHONE_STATE"
+        tools:node="remove" />
 
     <queries>
         <intent>
@@ -58,12 +69,21 @@
             <action android:name="com.miui.audioeffect.action.EFFECT_PANEL" />
         </intent>
         <intent>
+            <action android:name="miui.intent.action.SOUND_EFFECT_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="miui.intent.action.HEADSET_SETTINGS" />
+        </intent>
+        <intent>
             <action android:name="android.media.action.DOLBY_AUDIO_EFFECT" />
         </intent>
         <package android:name="com.android.settings" />
         <package android:name="com.android.musicfx" />
         <package android:name="com.sec.android.app.soundalive" />
         <package android:name="com.miui.audioeffect" />
+        <package android:name="com.miui.misound" />
+        <!-- Android Auto's car-connection provider: whether the phone is in a car. See playback/CarConnection. -->
+        <provider android:authorities="androidx.car.app.connection" />
     </queries>
 
     <application
@@ -113,6 +133,18 @@
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="com.google.android.gms.car.application.theme"
+            android:resource="@style/Theme.Plonker.Car" />
+        <!--
+          The Plonker mark Android Auto tints onto its own surfaces, such as the
+          dashboard's media card; without it the card shows an empty square.
+          The notification's silhouette is already the single-colour form it needs.
+          (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        -->
+        <meta-data
+            android:name="androidx.car.app.TintableAttributionIcon"
+            android:resource="@drawable/ic_notification_logo" />
 
         <!--
           No android:screenOrientation here, deliberately: the app follows the
@@ -138,10 +170,6 @@
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.BitChord">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <!--
@@ -297,6 +325,102 @@
             </intent-filter>
         </activity>
 
+        <!-- Pluck launcher colourways: one alias enabled at a time so Settings can swap icons. -->
+        <activity-alias
+            android:name=".LauncherAmber"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherMidnight"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_midnight"
+            android:roundIcon="@mipmap/ic_launcher_midnight"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherCrimson"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_crimson"
+            android:roundIcon="@mipmap/ic_launcher_crimson"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherLime"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_lime"
+            android:roundIcon="@mipmap/ic_launcher_lime"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherOcean"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_ocean"
+            android:roundIcon="@mipmap/ic_launcher_ocean"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherMono"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_mono"
+            android:roundIcon="@mipmap/ic_launcher_mono"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!--
+          The crash screen: the last crash's report, to copy or share. In a
+          process of its own, since the one that crashed can't draw it; the
+          Application starts nothing else there. See CrashReporter.
+        -->
+        <activity
+            android:name="com.music.bitchord.crash.CrashActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:theme="@style/Theme.BitChord" />
+
 
         <service
             android:name=".playback.PlaybackService"
@@ -352,9 +476,39 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!--
+          Up only while song recognition records what the phone is playing:
+          Android requires it for as long as that consent is in use. Not
+          exported; the app starts and stops it. See PlaybackCapture.
+          (Adapted from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+        -->
+        <service
+            android:name=".recognition.PlaybackCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <!--
+          WorkManager promotes the download recovery worker before it starts the
+          download service. Android 14+ requires the type to be declared on the
+          library's service as well.
+          (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
         <!-- The tap on a "new songs in this playlist" notification. See PlaylistSync. -->
         <receiver
             android:name=".download.PlaylistSyncApproval"
+            android:exported="false" />
+
+        <!--
+          The installer's answer for an in-app update. Reached only through the
+          install session's own PendingIntent; see AppUpdateChecker.installApk.
+        -->
+        <receiver
+            android:name=".data.UpdateInstallReceiver"
             android:exported="false" />
 
         <!--
@@ -419,6 +573,33 @@
                 android:resource="@xml/widget_media_pill" />
         </receiver>
 
+        <!-- Quick Settings tile: play or pause the last queue. See PlaybackTile. -->
+        <service
+            android:name=".widget.PlaybackTile"
+            android:exported="true"
+            android:icon="@drawable/ic_notification_logo"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!--
+          Bedside mode as the phone's screen saver, picked under Screen saver in
+          the system's display settings. See BedsideDreamService. Only the
+          system may bind it, and it takes the app's name and icon there.
+        -->
+        <service
+            android:name=".ui.player.BedsideDreamService"
+            android:exported="true"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
         <!-- The transport buttons. Reached only by this app's own PendingIntents. -->
         <receiver
             android:name=".widget.MediaWidgetActions"
@@ -434,10 +615,6 @@
           Not exported, and grantUriPermissions is the whole mechanism: the
           receiving app gets a read grant that arrives with the intent, covers
           one file (see @xml/file_paths) and expires with it.
-
-          Also serves the downloaded update APK to the system installer
-          without it needing broad storage access — its own cache-only scope,
-          nothing else shared through it.
         -->
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -448,6 +625,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!--
+          Covers for Android Auto's browse screens, which read only content://
+          artwork. Exported so the head unit can open it; it serves only covers
+          the media session handed out. See playback/CarArtwork.
+          (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        -->
+        <provider
+            android:name=".playback.CarArtworkProvider"
+            android:authorities="${applicationId}.carart"
+            android:exported="true" />
 
         <!-- Where the Cast framework asks how this app wants to cast. -->
         <meta-data

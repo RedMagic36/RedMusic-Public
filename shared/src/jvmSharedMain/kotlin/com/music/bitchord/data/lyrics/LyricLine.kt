@@ -157,6 +157,14 @@ data class LyricLine(
     val isWordSynced: Boolean get() = words.isNotEmpty()
 
     /**
+     * Whether this line carries any timing: a start past zero, word timings,
+     * or a stated end. A synced first line can start at 0, so its start alone
+     * can't tell it from a plain line. Adapted from Auris
+     * (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+     */
+    val isTimed: Boolean get() = timeMs > 0L || isWordSynced || sungUntilMs != null
+
+    /**
      * Where each of [words] sits in [text], as character ranges.
      *
      * Walked from where the last one ended rather than searched from the start,
@@ -607,7 +615,7 @@ private fun Char.isBlockScript(): Boolean =
         this in '゠'..'ヿ' || this in '가'..'힯'
 
 private fun Char.isJoinedScript(): Boolean =
-    this in '֐'..'ࣿ'
+    this in '֐'..'᯿' || this in '\u1CD0'..'\u1CFF' || this in '\uA8E0'..'\uA8FF' || this in '\u200C'..'\u200D'
 
 /** Longest word worth running a wave through; past this it reads as a ripple. */
 private const val GROW_MAX_CHARS = 7

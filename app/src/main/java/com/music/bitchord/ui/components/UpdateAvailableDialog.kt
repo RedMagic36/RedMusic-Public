@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -36,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.halilibo.richtext.markdown.Markdown
 import com.halilibo.richtext.ui.RichTextStyle
 import com.halilibo.richtext.ui.material3.RichText
+import com.music.bitchord.BuildConfig
 import com.music.bitchord.R
 import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.settings.AppSettings
@@ -74,6 +77,8 @@ private val NOTES_MAX_HEIGHT = 220.dp
  * the release's APK into the app cache (progress fills the hairline under the
  * message), then Install hands it to the system installer. Where the release
  * carries no APK at all, the actions fall back to opening the releases page.
+ * Skip This Version, offered when [onSkipVersion] is given, stops this
+ * release being announced; Settings → Software Update still lists it.
  *
  * Sits over the whole app as an overlay rather than an Android [Dialog][androidx.compose.ui.window.Dialog]
  * so its glass can sample the same [HazeState] the rest of the app's frosted
@@ -91,6 +96,9 @@ fun UpdateAvailableDialog(
     onInstall: () -> Unit,
     onOpenReleasePage: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The APK's size in bytes, or 0 when the release doesn't say. */
+    apkSize: Long = 0L,
+    onSkipVersion: (() -> Unit)? = null,
     animatedScope: AnimatedVisibilityScope? = null,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -180,6 +188,21 @@ fun UpdateAvailableDialog(
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                 )
+                // What is installed now and what the download weighs: the two
+                // things worth knowing before tapping Download.
+                val installed = stringResource(R.string.update_installed_version, BuildConfig.VERSION_NAME)
+                val size = if (apkSize > 0) {
+                    stringResource(R.string.update_download_size, Formatter.formatShortFileSize(LocalContext.current, apkSize))
+                } else {
+                    null
+                }
+                Text(
+                    text = listOfNotNull(installed, size).joinToString(" · "),
+                    modifier = Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    textAlign = TextAlign.Center,
+                )
 
                 // The download's progress, drawn as a thin fill across a
                 // hairline track — same weight as [AlertRule], so it reads as
@@ -205,9 +228,15 @@ fun UpdateAvailableDialog(
                         }
                     }
                 }
-                if (state is AppUpdateChecker.DownloadState.Failed) {
+                // A failed download, or an install Android turned down.
+                val failure = when (val current = state) {
+                    is AppUpdateChecker.DownloadState.Failed -> current.message
+                    is AppUpdateChecker.DownloadState.Ready -> current.error
+                    else -> null
+                }
+                if (failure != null) {
                     Text(
-                        text = (state as AppUpdateChecker.DownloadState.Failed).message,
+                        text = failure,
                         modifier = Modifier.padding(top = 6.dp),
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                         color = MaterialTheme.colorScheme.error,
@@ -259,7 +288,15 @@ fun UpdateAvailableDialog(
                     AlertAction(label = stringResource(R.string.cancel), emphasised = false, onClick = onCancelDownload)
                 }
                 is AppUpdateChecker.DownloadState.Ready -> {
-                    AlertAction(label = stringResource(R.string.install_now), emphasised = true, onClick = onInstall)
+                    // Busy while the file goes to the installer, so a second
+                    // tap can't start a second session.
+                    val installing = (state as AppUpdateChecker.DownloadState.Ready).installing
+                    AlertAction(
+                        label = stringResource(if (installing) R.string.update_installing else R.string.install_now),
+                        emphasised = true,
+                        enabled = !installing,
+                        onClick = onInstall,
+                    )
                     AlertRule()
                     AlertAction(label = stringResource(R.string.later), emphasised = false, onClick = onDismiss)
                 }
@@ -272,6 +309,14 @@ fun UpdateAvailableDialog(
                     AlertAction(label = stringResource(R.string.download_now), emphasised = true, onClick = onDownload)
                     AlertRule()
                     AlertAction(label = stringResource(R.string.remind_me_later), emphasised = false, onClick = onDismiss)
+                    if (onSkipVersion != null) {
+                        AlertRule()
+                        AlertAction(
+                            label = stringResource(R.string.update_skip_version),
+                            emphasised = false,
+                            onClick = onSkipVersion,
+                        )
+                    }
                 }
             }
         }

@@ -145,6 +145,7 @@ internal fun PerformanceSettingsGroup(
 @Composable
 internal fun MiscellaneousSettingsGroup(
     search: SettingsSearch,
+    onEditProxy: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val swipeToPlayNext by AppSettings.swipeToPlayNext.collectAsStateWithLifecycle()
@@ -157,6 +158,9 @@ internal fun MiscellaneousSettingsGroup(
     val hideSongStatus by AppSettings.hideSongStatus.collectAsStateWithLifecycle()
     val smartVersionAlignment by AppSettings.smartVersionAlignment.collectAsStateWithLifecycle()
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
+    val bestPart by AppSettings.showBestPart.collectAsStateWithLifecycle()
+    val keepScreenOn by AppSettings.keepScreenOnInPlayer.collectAsStateWithLifecycle()
+    val networkProxy by AppSettings.networkProxy.collectAsStateWithLifecycle()
 
     SearchableSettingsGroup(search, header = stringResource(R.string.miscellaneous)) {
         val playNextOnSwipeTitle = stringResource(R.string.play_next_on_swipe)
@@ -253,6 +257,30 @@ internal fun MiscellaneousSettingsGroup(
                 onClick = { AppSettings.setHideStatusBarInPlayer(!hideStatusBarInPlayer) },
             )
         }
+        val keepScreenOnTitle = stringResource(R.string.keep_screen_on_in_player)
+        row(keepScreenOnTitle, "screen", "awake", "timeout", "sleep", "display", "player") {
+            SettingsRow(
+                icon = SfIcons.Brightness,
+                title = keepScreenOnTitle,
+                subtitle = stringResource(R.string.keep_screen_on_in_player_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = keepScreenOn,
+                        onCheckedChange = AppSettings::setKeepScreenOnInPlayer,
+                    )
+                },
+                onClick = { AppSettings.setKeepScreenOnInPlayer(!keepScreenOn) },
+            )
+        }
+        val bedsideSaverTitle = stringResource(R.string.bedside_screen_saver)
+        row(bedsideSaverTitle, "bedside", "screen saver", "daydream", "charging", "clock", "night") {
+            SettingsRow(
+                icon = SfIcons.Clock,
+                title = bedsideSaverTitle,
+                subtitle = stringResource(R.string.bedside_screen_saver_subtitle),
+                onClick = { openScreenSaverSettings(context) },
+            )
+        }
         val showQueueHistoryTitle = stringResource(R.string.show_queue_history)
         row(showQueueHistoryTitle, "player", "queue", "history", "previously played") {
             SettingsRow(
@@ -298,6 +326,21 @@ internal fun MiscellaneousSettingsGroup(
                 onClick = { AppSettings.setSmartVersionAlignment(!smartVersionAlignment) },
             )
         }
+        val bestPartTitle = stringResource(R.string.show_best_part)
+        row(bestPartTitle, "best part", "chorus", "skip", "replayed", "highlight") {
+            SettingsRow(
+                icon = SfIcons.MusicNote,
+                title = bestPartTitle,
+                subtitle = stringResource(R.string.show_best_part_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = bestPart,
+                        onCheckedChange = AppSettings::setShowBestPart,
+                    )
+                },
+                onClick = { AppSettings.setShowBestPart(!bestPart) },
+            )
+        }
         val showNerdStatsTitle = stringResource(R.string.show_nerd_stats)
         row(showNerdStatsTitle, "debug", "bitrate", "codec") {
             SettingsRow(
@@ -313,6 +356,26 @@ internal fun MiscellaneousSettingsGroup(
                 onClick = { AppSettings.setShowNerdStats(!nerdStats) },
             )
         }
+        val proxyTitle = stringResource(R.string.network_proxy)
+        row(proxyTitle, "proxy", "socks", "socks5", "http proxy", "network", "vpn", "tor", "orbot") {
+            SettingsRow(
+                icon = SfIcons.Dns,
+                title = proxyTitle,
+                subtitle = stringResource(R.string.network_proxy_subtitle),
+                value = networkProxy.ifBlank { stringResource(R.string.off) },
+                onClick = onEditProxy,
+            )
+        }
+    }
+}
+
+/**
+ * The system's screen saver page, where Plonker's Bedside mode is picked and
+ * told when to start. Display settings on a phone whose maker has moved it.
+ */
+private fun openScreenSaverSettings(context: Context) {
+    for (action in listOf(Settings.ACTION_DREAM_SETTINGS, Settings.ACTION_DISPLAY_SETTINGS)) {
+        if (runCatching { context.startActivity(Intent(action)) }.isSuccess) return
     }
 }
 

@@ -1,7 +1,6 @@
 package com.music.bitchord.ui.player
 
 import com.music.bitchord.sharedui.resources.*
-import com.music.bitchord.ui.icons.OpalineIcons
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedContent
@@ -63,7 +62,6 @@ import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
 import com.music.bitchord.ui.components.ExplicitBadge
 import com.music.bitchord.ui.components.menuAnchor
-import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.theme.stableStatusBarInsets
 import com.music.bitchord.data.canvas.CanvasArtwork
@@ -464,25 +462,16 @@ internal fun LandscapeCredits(
                 )
             }
         }
-        Spacer(Modifier.width(10.dp))
+        // The glyphs' own touch boxes carry the rest of the gap.
+        Spacer(Modifier.width(4.dp))
         // Same gate as the portrait player's: no account to like against for a
         // guest — but a local file or a finished download is liked on the
         // device, which needs none.
         if (signedIn || song.localUri != null) {
-            val liked = likeStatus == LikeStatus.LIKE
-            CircleGlyph(
-                icon = if (liked) OpalineIcons.FavoritesFill else OpalineIcons.Favorites,
-                contentDescription = stringResource(
-                    if (liked) Res.string.remove_from_liked else Res.string.like,
-                ),
-                onClick = onToggleLike,
-                active = liked,
-                haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
-            )
-            Spacer(Modifier.width(8.dp))
+            LikeGlyph(liked = likeStatus == LikeStatus.LIKE, onToggleLike = onToggleLike)
         }
-        CircleGlyph(
-            icon = if (showRevertCue) Icons.AutoMirrored.Rounded.Undo else OpalineIcons.MoreCircle,
+        TitleGlyph(
+            icon = if (showRevertCue) Icons.AutoMirrored.Rounded.Undo else BitChordIcons.PlayerEllipsis,
             contentDescription = stringResource(Res.string.more),
             onClick = onOpenMenu,
             modifier = Modifier.menuAnchor(),

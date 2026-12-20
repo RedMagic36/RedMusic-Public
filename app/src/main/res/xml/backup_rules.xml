@@ -13,13 +13,35 @@
     <exclude domain="sharedpref" path="bitchord_auth_plain.xml" />
     <exclude domain="sharedpref" path="bitchord_sources.xml" />
     <exclude domain="sharedpref" path="bitchord_sources_plain.xml" />
+    <!-- The addon token and the key alias it is bound to (see AddonAuth).
+         *_secure is the encrypted store; the unsuffixed name is the plain file
+         it replaces, and its fallback when the Keystore is unusable.
+         (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
+    <exclude domain="sharedpref" path="bitchord_addon_auth.xml" />
+    <exclude domain="sharedpref" path="bitchord_addon_auth_secure.xml" />
+    <!-- Spotify access tokens and this install's Spotify device id (see SpotifyToken). -->
+    <exclude domain="sharedpref" path="bitchord_spotify_tokens.xml" />
     <!-- Playback queues are local session state; do not resurrect them after reinstall. -->
     <exclude domain="sharedpref" path="bitchord_last_played.xml" />
     <exclude domain="sharedpref" path="bitchord_bounded_context.xml" />
     <exclude domain="sharedpref" path="bitchord_party_queue_stash.xml" />
+    <!-- Downloads waiting to be fetched, kept so they survive the app being
+         killed (see Downloads): session state too. -->
+    <exclude domain="sharedpref" path="bitchord_download_jobs.xml" />
+    <!-- The party server, membership token and device identity: session
+         state, not backup data. (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
+    <exclude domain="sharedpref" path="bitchord_listen_together.xml" />
+    <!-- The key the party pseudonyms are derived from, in its Keystore-backed
+         store (see ListenTogether). (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.) -->
+    <exclude domain="sharedpref" path="bitchord_party_secret.xml" />
     <!-- The in-app browser's cookie jar: the Google and Spotify logins. -->
     <exclude domain="root" path="app_webview" />
     <!-- Saved audio: far past the backup quota, and re-downloadable. -->
     <exclude domain="file" path="downloads" />
     <exclude domain="file" path="offline-hls" />
+    <!-- Drive backup: the account grant belongs to this phone (see DriveBackup). -->
+    <exclude domain="sharedpref" path="bitchord_drive_backup.xml" />
+    <!-- Other devices' listening and what this one last uploaded: Drive sync's, and re-fetched from Drive. -->
+    <exclude domain="file" path="listening-peers" />
+    <exclude domain="file" path="listening-synced" />
 </full-backup-content>

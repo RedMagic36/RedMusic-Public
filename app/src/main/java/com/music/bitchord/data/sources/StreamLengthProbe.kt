@@ -91,9 +91,14 @@ internal object StreamLengthProbe {
     /** Below every lossy tier an addon offers for music, so only a file that is genuinely short falls under it. */
     private const val LOSSY_FLOOR_KBPS = 64
 
-    /** A size question, so it gets a size question's time: it runs before the first note. */
+    /**
+     * A size question, so it gets a size question's time: it runs before the first note.
+     *
+     * On the plain transport, since the streams it measures come from addons, which
+     * must never be handed the saved WebDAV login. (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
     private val client: OkHttpClient by lazy {
-        Http.client.newBuilder()
+        Http.baseClient.newBuilder()
             .callTimeout(PROBE_TIMEOUT_SEC, TimeUnit.SECONDS)
             .build()
     }

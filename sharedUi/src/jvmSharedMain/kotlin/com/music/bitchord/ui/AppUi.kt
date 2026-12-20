@@ -3,6 +3,7 @@ package com.music.bitchord.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.music.bitchord.data.canvas.CanvasArtwork
+import com.music.bitchord.data.model.PlaylistTags
 import com.music.bitchord.data.settings.LibrarySort
 import kotlinx.coroutines.flow.StateFlow
 
@@ -22,6 +23,9 @@ interface AppUiHost {
 
     /** How a Library "Show all" grid is ordered. */
     val librarySort: StateFlow<LibrarySort>
+
+    /** The listener's tags for their playlists: the chips over the Library's playlists. */
+    val playlistTags: StateFlow<PlaylistTags>
 
     /** Video ids of the tracks already downloaded, for the mark on their rows. */
     @Composable

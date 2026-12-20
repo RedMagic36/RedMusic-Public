@@ -36,6 +36,32 @@ internal object EncryptedPrefs {
     fun open(context: Context, name: String, plainName: String): SharedPreferences =
         opened.getOrPut(name) { resolve(context.applicationContext, name, plainName) }
 
+    /**
+     * Encrypted-only store for secrets that must never have a plaintext
+     * fallback. Returns null when the Keystore or keyset cannot initialize or
+     * read; callers must fail closed rather than write a plaintext copy.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     *
+     * A keyset this device's Keystore can no longer unwrap is deleted and
+     * recreated, as [open] does: its contents are unreadable either way, and
+     * keeping it would fail every open for good. A Keystore that cannot be
+     * used at all still answers null.
+     */
+    @Synchronized
+    fun openSecure(context: Context, name: String): SharedPreferences? {
+        val app = context.applicationContext
+        return try {
+            create(app, name)
+        } catch (e: Throwable) {
+            val staleKeyset = isUnverifiable(e) &&
+                app.getSharedPreferences(name, Context.MODE_PRIVATE).contains(KEYSET_ENTRY)
+            if (!staleKeyset) return null
+            Log.w(TAG, "$name's keyset no longer matches this device's Keystore (${describe(e)}); recreating it")
+            app.deleteSharedPreferences(name)
+            runCatching { create(app, name) }.getOrNull()
+        }
+    }
+
     private fun resolve(context: Context, name: String, plainName: String): SharedPreferences {
         val encrypted = try {
             create(context, name)

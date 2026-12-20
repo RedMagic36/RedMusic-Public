@@ -10,6 +10,7 @@ import com.music.bitchord.data.sources.addon.AddonNotFound
 import com.music.bitchord.data.sources.addon.AddonStream
 import com.music.bitchord.data.sources.addon.AddonTrack
 import com.music.bitchord.data.sources.addon.AddonUnavailable
+import com.music.bitchord.data.sources.addon.HybridMediaServer
 import com.music.bitchord.playback.StreamContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -311,6 +312,7 @@ class AddonSource(
     suspend fun stream(trackId: String, request: StreamRequest, stereoOnly: Boolean): SourceStream? =
         withContext(Dispatchers.IO) {
             if (!admitted("a stream")) return@withContext null
+            HybridMediaServer.prewarm()
             val tier = request.tier
             val result = client.stream(trackId, tier, stereoOnly)
             val answer = result.getOrNull()
@@ -327,21 +329,29 @@ class AddonSource(
                 return@withContext fromRow(trackId, tier)
             }
 
-            val url = answer.url.ifBlank { null } ?: run {
-                // The addon answered, and said it has nothing for this one. Its
-                // own words when it gave any: some report a backend that came
-                // up empty, others a credential the user has to go and set on
-                // the addon's own setup page — and that second kind is only
-                // ever actionable if it is said out loud here.
-                TrackLog.w(
-                    TAG,
-                    "${config.displayName}: no stream for $trackId" +
-                        (answer.error?.ifBlank { null }?.let { " — $it" } ?: ""),
-                )
-                return@withContext fromRow(trackId, tier)
+            val hybridUrl = answer.hybrid?.takeIf { it.isUsable }?.let { plan ->
+                HybridMediaServer.urlFor(plan, "${config.id}_${trackId}_$tier")
             }
+            val progressiveFlac = answer.directUrls.firstOrNull { it.contains(".flac", ignoreCase = true) }
+            val resolvedUrl = progressiveFlac
+                ?: hybridUrl
+                ?: answer.directUrls.firstOrNull()
+                ?: answer.url.ifBlank { null }
+                ?: run {
+                    // The addon answered, and said it has nothing for this one. Its
+                    // own words when it gave any: some report a backend that came
+                    // up empty, others a credential the user has to go and set on
+                    // the addon's own setup page — and that second kind is only
+                    // ever actionable if it is said out loud here.
+                    TrackLog.w(
+                        TAG,
+                        "${config.displayName}: no stream for $trackId" +
+                            (answer.error?.ifBlank { null }?.let { " — $it" } ?: ""),
+                    )
+                    return@withContext fromRow(trackId, tier)
+                }
 
-            openable(url, answer, trackId, tier).also { stream ->
+            openable(resolvedUrl, answer, trackId, tier).also { stream ->
                 if (stereoOnly && stream?.format?.isDolbyAtmos == true) {
                     TrackLog.w(
                         TAG,
@@ -393,7 +403,7 @@ class AddonSource(
             )
             return null
         }
-        if (answer.isEncrypted) {
+        if (answer.isEncrypted && (answer.hybrid == null || !answer.hybrid.isUsable)) {
             TrackLog.w(
                 TAG,
                 "${config.displayName}: $trackId came back encrypted, which BitChord never asked for — passing",
@@ -416,7 +426,9 @@ class AddonSource(
         // at `/dash/{id}` — is the exact shape that reaches a progressive
         // extractor and fails as an unreadable container. The addon told us
         // what it is; the player only needed to be passed it on.
-        answer.transport?.let { StreamContainer.declare(url, it) }
+        if (answer.hybrid == null || !answer.hybrid.isUsable) {
+            answer.transport?.let { StreamContainer.declare(url, it) }
+        }
 
         return SourceStream(
             url = url,
@@ -444,7 +456,9 @@ class AddonSource(
             ?: answer.statedContainer?.takeIf { it in SELF_DESCRIBING_CONTAINERS }
             ?: answer.mimeType?.substringAfterLast('/')?.substringBefore(';')?.trim()
                 ?.lowercase(Locale.ROOT)?.takeIf { it in AUDIO_CODECS }
-            ?: if (answer.isDolbyAtmos) {
+            ?: if (answer.hybrid?.isUsable == true) {
+                "flac"
+            } else if (answer.isDolbyAtmos) {
                 "eac3-joc"
             } else if (ModuleSource.qualityTier(answer.qualityText) == ModuleSource.LOSSLESS) {
                 "flac"

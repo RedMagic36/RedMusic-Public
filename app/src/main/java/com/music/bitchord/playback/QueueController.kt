@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.session.MediaController
 import com.music.bitchord.R
+import com.music.bitchord.data.flow.FlowRules
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.listentogether.partyQueueIndexOf
 import com.music.bitchord.data.model.PlaybackSourceType
@@ -263,6 +264,37 @@ class QueueController(
                 context.getString(R.string.radio_started, song.title),
                 Toast.LENGTH_SHORT,
             ).show()
+        }
+    }
+
+    /**
+     * Plays Flow: the mix [tracks] hands over, built first if there is none
+     * yet, from its top or [shuffled] the way a release page's Shuffle is.
+     *
+     * As with [startRadio], the player is left alone until the mix is in
+     * hand, so one that can't be built leaves what is playing as it was, and
+     * a tap anywhere else while it builds wins. The mix then plays as any
+     * list does through [playFrom], and AutoPlay carries on past its end.
+     */
+    fun startFlow(shuffled: Boolean, tracks: suspend () -> List<Song>) {
+        if (controller == null || refusedByHost()) return
+        val request = requests.begin()
+        scope.launch {
+            val mix = tracks()
+            if (!requests.isCurrent(request)) return@launch
+            if (mix.isEmpty()) {
+                Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val source = QueueSource(FlowRules.FLOW_RADIO_NAME, PlaybackSourceType.HOME, FlowRules.FLOW_BROWSE_ID)
+            if (shuffled) {
+                // Shuffle goes on first, so the queue is built shuffled; the
+                // random pick only decides which track leads it.
+                QueueShuffle.enableForNextQueue()
+                playFrom(mix, mix.indices.random(), source)
+            } else {
+                playFrom(mix, 0, source)
+            }
         }
     }
 

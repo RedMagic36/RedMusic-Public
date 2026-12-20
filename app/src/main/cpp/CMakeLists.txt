@@ -76,6 +76,10 @@ add_library(bitchord_dst SHARED dsd/dst/decoder.c dsd/dst/jni.cpp)
 target_compile_options(bitchord_dst PRIVATE -O3 -fno-strict-aliasing -fvisibility=hidden)
 target_link_options(bitchord_dst PRIVATE "-Wl,-z,max-page-size=16384")
 
+# JamesDSP's native engine, running in-process on Plonker's own Float32
+# playback stream. See jamesdsp/CMakeLists.txt and JamesDspProcessor.kt.
+add_subdirectory(jamesdsp)
+
 # Bit-perfect output (see playback/audio/bitperfect). AAudio exclusive streams
 # through Oboe, built from a pinned release with its format/rate conversion
 # compiled out: a stream that needed converting is one this library rejects.

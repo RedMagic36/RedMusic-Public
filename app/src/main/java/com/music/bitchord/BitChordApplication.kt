@@ -1,6 +1,7 @@
 package com.music.bitchord
 
 import android.app.Application
+import android.content.Context
 import androidx.annotation.OptIn
 import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -17,7 +18,10 @@ import coil3.svg.SvgDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.OkHttpClient
 import com.music.bitchord.auth.AuthStore
+import com.music.bitchord.crash.CrashReporter
 import com.music.bitchord.data.DebugLog
+import com.music.bitchord.data.NetworkProxy
+import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsTranslation
 import androidx.appcompat.app.AppCompatDelegate
 import com.music.bitchord.ui.player.AndroidPlayerHost
@@ -35,9 +39,11 @@ import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.AndroidStreamHooks
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.scrobbling.LastFM
+import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.SearchHistory
 import com.music.bitchord.data.sources.SourceRegistry
+import com.music.bitchord.data.sources.addon.HybridMediaServer
 import com.music.bitchord.data.stats.ArtistFacts
 import com.music.bitchord.data.stats.ListeningStats
 import com.music.bitchord.download.Downloads
@@ -61,14 +67,33 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        // The Proxy setting, before anything can build an HTTP client: OkHttp
+        // reads the proxy selector once, when a client is built, and the content
+        // providers that start next can build one. AppSettings isn't open yet,
+        // so the setting is read from storage here. See NetworkProxy.
+        NetworkProxy.install(
+            base.getSharedPreferences(AppSettings.PREFS_NAME, MODE_PRIVATE)
+                .getString(AppSettings.KEY_NETWORK_PROXY, null),
+        )
+    }
+
     @OptIn(UnstableApi::class)
     @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
+        // The crash screen's own process shows one report and nothing else, so
+        // none of the app comes up behind it. See CrashReporter.
+        if (CrashReporter.isCrashProcess()) return
+        // First, so a crash anywhere below still ends on the crash screen.
+        CrashReporter.install(this)
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
         AndroidStreamHooks.installEarly()
         PlayerPlatform.install(AndroidPlayerHost(this))
+        // The system's Remove animations, for the loops the app draws by hand.
+        com.music.bitchord.ui.ReduceMotion.watch(this)
         com.music.bitchord.ui.AppUi.install(com.music.bitchord.ui.AndroidAppUiHost)
         // The shared data layer (lyrics, the YouTube Music client) logs to
         // logcat on debug builds only, as the app's own DebugLog always has.
@@ -107,6 +132,11 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         Innertube.appLanguage = { AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag() }
         migrateScriptOnlyAppLocale()
         LyricsTranslation.cacheDir = cacheDir
+        // A song no lyrics source had anything for is left alone for a week;
+        // an empty answer while offline is no verdict on the song.
+        LyricsRepository.missesDir = cacheDir
+        LyricsRepository.online = { AppSettings.streamingAvailable.value }
+        HybridMediaServer.init(this)
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
         authStore = AuthStore(this)
@@ -150,9 +180,24 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        // Which service translates lyrics, and the key it runs on: the listener's
+        // choice in Settings → Lyrics. Read on every translation, so a change
+        // applies to the next song without a restart.
+        LyricsTranslation.translator = { AppSettings.currentTranslator() }
+        // The durable scrobble queue: it has to be open before the first listen
+        // can be accepted, and delivery starts from the flush below.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        ScrobbleRetry.install(this)
         // Restores the addon token, so the first search after a process restart
         // doesn't have to attest the device again.
         com.music.bitchord.data.sources.addon.AddonAuth.init(this)
+        // Restores the Tidal instance pool and auto-update setting before Sources opens.
+        com.music.bitchord.data.tidal.TidalInstances.init(this)
+        // Monochrome's session from its quick check, kept across launches.
+        com.music.bitchord.data.sources.MonochromeSession.init(this)
+        // The lists Hide AI-generated music reads, loaded only while it is on.
+        // After AppSettings, whose switches it follows.
+        com.music.bitchord.data.AiChannelFilter.init(this)
         // Before anything resolves a track: an addon with `checkValidLossless`
         // is gated on this, and the gate reads "no" until it has looked.
         com.music.bitchord.playback.audio.LosslessOutput.init(this)
@@ -172,8 +217,17 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // What's already saved to Downloads, so the song menu can say so
         // without a media-store query per row.
         Downloads.init(this)
+        // The saved Liked list, drawn before the network answers. Only names
+        // the file here: every read and write happens off the main thread.
+        com.music.bitchord.data.liked.LikedCache.init(this)
+        // Flow's mood, Tuner, bans, skips and kept mix. The player reads the
+        // skips too, so it is opened for every process, before either side.
+        com.music.bitchord.data.flow.FlowStore.init(this)
         // After both of the things a check reads: the setting and the record.
         PlaylistSync.init(this)
+        // Before anything could run a scheduled backup: its worker reads the
+        // account and the schedule this loads.
+        com.music.bitchord.data.backup.DriveBackup.init(this)
         // The device's own listening record. Opened here rather than in
         // PlaybackService because the Replay page reads it from the UI side and
         // both live in this process — one owner, one directory.
@@ -199,6 +253,12 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // new build was installed. A build that really does change its keys or
         // its bytes says so through AudioCache's own cache format instead.
         val clearImageCache = AppSettings.consumeVersionUpdate(BuildConfig.VERSION_CODE)
+        // A new version name since the last launch: its release notes are shown
+        // once, from MainActivity. Not on a fresh install, which has seen no
+        // other version to say what changed since.
+        if (AppSettings.consumeVersionNameChange(BuildConfig.VERSION_NAME)) {
+            AppSettings.setPendingWhatsNew(BuildConfig.VERSION_NAME)
+        }
         // Housekeeping nothing waits for, so it is not joined below: emptying a
         // full image cache is thousands of file deletes, and doing that on the
         // main thread held the first frame back by however long the disk took.
@@ -229,6 +289,22 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // The public "apps open right now" count; see Presence.
         com.music.bitchord.data.presence.AndroidPresence.install(this)
         backgroundInit.join()
+        // Offline packages no record points at are reclaimed away from the
+        // startup path: a save interrupted by process death, or a re-download
+        // whose directory moved, leaves the whole package — segments, lyrics
+        // and cover — with nothing that will ever read it. Deliberately after
+        // [Downloads.init] (the record is the reference) and off the joined
+        // thread, because deleting files is not something the first frame should
+        // wait for, and the age guard means nothing in flight can match.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        CoroutineScope(Dispatchers.IO).launch {
+            Downloads.reclaimOrphanedPackages(this@BitChordApplication)
+            Downloads.reclaimOrphanedArtwork(this@BitChordApplication)
+        }
+        // Listens queued before the app was killed go out now rather than
+        // waiting for the next play to trigger a flush. Off the joined thread:
+        // a service that is slow to answer must not delay the first frame.
+        ScrobbleRetry.flushAsync()
     }
 
     /**
@@ -241,6 +317,12 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
      */
     private val coilHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // The Proxy setting, as Http's clients take it.
+            .proxySelector(NetworkProxy.selector)
+            .addNetworkInterceptor(NetworkProxy.retireStaleConnections)
+            // Covers on a Jellyfin or Subsonic server need its login, which
+            // their addresses never carry. See MediaServerAuth.
+            .addInterceptor(com.music.bitchord.data.mediaserver.MediaServerAuth.interceptor)
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()

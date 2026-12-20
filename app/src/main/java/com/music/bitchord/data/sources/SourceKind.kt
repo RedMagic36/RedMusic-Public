@@ -138,6 +138,24 @@ enum class SourceKind(
     ),
 
     /**
+     * Tidal Hi-Fi through a hifi-api-compatible or tracks-protocol instance:
+     * genuine lossless FLAC streamed straight from the CDN, no account or
+     * keys on this device.
+     *
+     * On by default with community instances and automatic failover between
+     * them; a custom instance URL can replace the primary.
+     */
+    TIDAL(
+        label = "Tidal Hi-Fi",
+        detail = "Genuine lossless FLAC via community instances with automatic failover. Instances break often; disable anytime.",
+        labels = listOf("FLAC", "Lossless", "Hi-Res"),
+        needsServer = true,
+        canServeLossless = true,
+        worthPrefetching = true,
+        rank = 1,
+    ),
+
+    /**
      * Community Hi-Res FLAC through a downloader backend: Lossless catalogue
      * search with Deezer ISRC precision matching, conversions up to
      * 24-bit/192kHz. No account, no key, no URL — the backend holds whatever

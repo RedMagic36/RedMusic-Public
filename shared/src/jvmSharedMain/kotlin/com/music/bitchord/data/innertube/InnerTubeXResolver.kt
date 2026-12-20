@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -267,12 +268,15 @@ object InnerTubeXResolver {
         innerTube.visitorData = Innertube.ensureVisitorData()
         innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
 
-        val isUserLoggedIn = !Innertube.cookie.isNullOrBlank()
+        // Only a signed-in account can have Premium, and only one that hasn't
+        // lately shown it doesn't is asked for it: see [PremiumStreams].
+        val account = Innertube.accountKey()
         val isHighQualityWanted = maxKbps > LOW_KBPS
         val failedClients = failedStreamClients(videoId)
-        val shouldTryPremium = isHighQualityWanted && isUserLoggedIn && "WEB_REMIX" !in failedClients && "WEB_REMIX" !in skipClients
+        val shouldTryPremium = isHighQualityWanted && account != null && premium.worthAsking(account) &&
+            "WEB_REMIX" !in failedClients && "WEB_REMIX" !in skipClients
 
-        if (shouldTryPremium) {
+        if (account != null && shouldTryPremium) {
             val premiumHints = ContentHints(
                 isUploaded = true.takeIf { uploaded },
                 playbackClientOverrideId = "WEB_REMIX",
@@ -280,26 +284,35 @@ object InnerTubeXResolver {
              .withPremium(true)
 
             try {
-                val candidate = extractor.extract(
-                    videoId = videoId,
-                    hints = premiumHints,
-                    excludedClients = excludedFor(videoId) + skipClients + failedClients,
-                    audioQuality = if (requireM4a) AudioQuality.MP4 else AudioQuality.AUTO,
-                    clientPlaybackNonce = generateClientPlaybackNonce(),
-                )
-                if (candidate != null && ((candidate.bitrate ?: 0) >= 250_000 || candidate.audioUrl.contains("itag=141"))) {
+                // Never more than a few seconds in front of the song: past that it
+                // plays from the ordinary clients below, as it would have anyway.
+                val candidate = withTimeoutOrNull(PREMIUM_ASK_MS) {
+                    extractor.extract(
+                        videoId = videoId,
+                        hints = premiumHints,
+                        excludedClients = excludedFor(videoId) + skipClients + failedClients,
+                        audioQuality = if (requireM4a) AudioQuality.MP4 else PREMIUM_QUALITY,
+                        clientPlaybackNonce = generateClientPlaybackNonce(),
+                    )
+                }
+                if (candidate != null && PremiumStreams.isPremiumStream(candidate.itag, candidate.bitrate, candidate.audioUrl)) {
                     TrackLog.i(TAG, "Extracted YouTube Premium 256+ kbps stream for $videoId (client=${candidate.clientName}, itag=${candidate.itag}, bitrate=${candidate.bitrate})")
+                    premium.hit(account)
                     return rememberExtracted(videoId, candidate)
                 } else {
                     if (candidate != null) {
                         TrackLog.d(TAG, "WEB_REMIX returned non-premium stream for $videoId (${candidate.bitrate} bps); falling back to standard extraction")
+                    } else {
+                        TrackLog.d(TAG, "WEB_REMIX gave no Premium stream for $videoId within ${PREMIUM_ASK_MS}ms; falling back to standard extraction")
                     }
+                    premiumMiss(account, uploaded)
                     markStreamClientFailed(videoId, "WEB_REMIX")
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 TrackLog.w(TAG, "WEB_REMIX extraction failed for $videoId: ${e.message}; falling back to standard extraction")
+                premiumMiss(account, uploaded)
                 markStreamClientFailed(videoId, "WEB_REMIX")
             }
         }
@@ -319,7 +332,28 @@ object InnerTubeXResolver {
             clientPlaybackNonce = generateClientPlaybackNonce(),
         ) ?: return null
 
+        // A Premium stream from an ordinary client says as much about the
+        // account as one from the Premium ask.
+        if (account != null && PremiumStreams.isPremiumStream(stream.itag, stream.bitrate, stream.audioUrl)) {
+            premium.hit(account)
+        }
         return rememberExtracted(videoId, stream)
+    }
+
+    /** What each signed-in account has shown about Premium; see [PremiumStreams]. */
+    private val premium = PremiumStreams()
+
+    /**
+     * The Premium ask came back without Premium. An upload doesn't count: the
+     * signed-in user's own files may simply have no 256 kbps copy.
+     */
+    private fun premiumMiss(account: String, uploaded: Boolean) {
+        if (uploaded) return
+        val wasWorthAsking = premium.worthAsking(account)
+        premium.miss(account)
+        if (wasWorthAsking && !premium.worthAsking(account)) {
+            TrackLog.i(TAG, "No YouTube Premium stream ${PremiumStreams.MISS_LIMIT} times in a row; asking again in ${PremiumStreams.RECHECK_MS / 3_600_000}h")
+        }
     }
 
     private fun rememberExtracted(videoId: String, stream: com.metrolist.innertubex.extraction.ExtractedStream): Extracted {
@@ -485,4 +519,16 @@ object InnerTubeXResolver {
     private const val WARM_DELAY_MS = 2_000L
     private const val KEPT_PLAYERS = 3
     private const val STREAM_CLIENT_FAILURE_TTL_MS = 5 * 60 * 1000L
+
+    /** The longest the Premium ask may hold up a song. */
+    private const val PREMIUM_ASK_MS = 8_000L
+
+    /**
+     * InnerTubeX's plain best-by-bitrate pick, which the Premium ask wants:
+     * AUTO puts Opus first, so with no 256 kbps Opus listed it settles on the
+     * 160 kbps one and passes over the 256 kbps AAC. AUTO where this
+     * InnerTubeX has no HIGH.
+     */
+    private val PREMIUM_QUALITY: AudioQuality =
+        AudioQuality.values().firstOrNull { it.name == "HIGH" } ?: AudioQuality.AUTO
 }

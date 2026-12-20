@@ -102,6 +102,10 @@ internal object OfflineDash {
                     body.use { input -> File(root, localName(index)).outputStream().use(input::copyTo) }
                 }
                 onProgress((index + 1).toLong(), remotes.size.toLong())
+                // Headroom only, as in [OfflineHls]: segment lengths are not
+                // known ahead, but a full device stops the package here.
+                // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                DownloadStore.requireTransferSpace(context, null)
             }
 
             File(root, "playlist.m3u8").writeText(playlist(plan))

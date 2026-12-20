@@ -1,8 +1,10 @@
 package com.music.bitchord.data.sources.module
 
 import android.util.Log
+import com.music.bitchord.data.Cleartext
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.Http
+import com.music.bitchord.data.sources.readBounded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +14,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,6 +33,25 @@ internal fun redactModuleUrl(url: String): String =
         val uri = java.net.URI(url)
         "${uri.scheme}://***${uri.rawPath.orEmpty()}"
     }.getOrDefault("***")
+
+/** The most module code one download may carry. */
+internal const val MAX_MODULE_BYTES = 2L * 1024 * 1024
+
+/** The most a module index may weigh. A real one is a few kilobytes. */
+internal const val MAX_MODULE_INDEX_BYTES = 4L * 1024 * 1024
+
+/**
+ * Whether module code may be loaded from [url]: over HTTPS, or over plain
+ * HTTP from a home server, local the way [Cleartext.exposed] means it (a LAN
+ * address, `localhost`, a bare name or a `.local`-style name). Module code
+ * runs in the app, so a plain-HTTP download from anywhere else could be
+ * swapped for something else on the way.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun isAllowedModuleDownload(url: String): Boolean {
+    val parsed = url.toHttpUrlOrNull() ?: return false
+    return parsed.scheme == "https" || !Cleartext.exposed(parsed.toString())
+}
 
 /**
  * Fetches a module index, downloads and loads module JS, and calls the
@@ -138,7 +160,11 @@ class ModuleManager {
                         if (!resp.isSuccessful) {
                             throw Exception("HTTP ${resp.code} from ${redactModuleUrl(sourceUrl)}")
                         }
-                        val body = resp.body.string()
+                        // Bounded: an index is read whole into memory.
+                        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                        val body = resp.body.byteStream()
+                            .use { readBounded(it, MAX_MODULE_INDEX_BYTES) }
+                            .toString(Charsets.UTF_8)
                         val modules = ModuleIndex.parseModules(json, body)
                         TrackLog.d(TAG, "  Parsed ${modules.size} modules")
                         modules
@@ -216,12 +242,23 @@ class ModuleManager {
             }
 
             TrackLog.d(TAG, "  Resolved download URL: ${redactModuleUrl(downloadUrl)}")
+            // Module code runs in the app: HTTPS only, before and after any
+            // redirect, and no bigger than a module has any reason to be.
+            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+            if (!isAllowedModuleDownload(downloadUrl)) {
+                throw Exception("Module ${module.id} must be served over HTTPS")
+            }
             val request = Request.Builder().url(downloadUrl).build()
             val jsCode = Http.baseClient.newCall(request).execute().use { resp ->
+                if (!isAllowedModuleDownload(resp.request.url.toString())) {
+                    throw Exception("Module ${module.id} redirected to an address that is not HTTPS")
+                }
                 if (!resp.isSuccessful) {
                     throw Exception("HTTP ${resp.code} downloading module ${module.id}")
                 }
-                resp.body.string()
+                resp.body.byteStream()
+                    .use { readBounded(it, MAX_MODULE_BYTES) }
+                    .toString(Charsets.UTF_8)
             }
             val baseUrl = downloadUrl.substringBeforeLast("/")
 

@@ -58,7 +58,8 @@ fun TvUpdateDialog(update: AppUpdateChecker.UpdateInfo, onDismiss: () -> Unit) {
         title = "BitChord ${update.version} Is Available",
         message = when {
             update.apkUrl == null -> "Scan the code with your phone to get this update from GitHub."
-            state is DownloadState.Ready -> "Downloaded. Select Install Now to update."
+            state is DownloadState.Ready ->
+                (state as DownloadState.Ready).error ?: "Downloaded. Select Install Now to update."
             state is DownloadState.Failed -> (state as DownloadState.Failed).message
             else -> null
         },
@@ -119,7 +120,9 @@ private fun TvUpdateControls(state: DownloadState, notes: String?, onDismiss: ()
 
             is DownloadState.Ready -> {
                 TvDialogButton(
-                    text = "Install Now",
+                    // Left enabled while busy so focus stays put; a second
+                    // press is ignored until the installer has answered.
+                    text = if (s.installing) "Installing…" else "Install Now",
                     onClick = { AppUpdateChecker.installApk(context, s.file) },
                     initialFocus = true,
                 )

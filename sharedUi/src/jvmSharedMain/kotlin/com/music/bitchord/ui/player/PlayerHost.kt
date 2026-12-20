@@ -41,6 +41,14 @@ interface PlayerHost {
     /** Looks a Canvas up for [song]; null is the normal answer. */
     suspend fun canvasFor(song: Song): CanvasArtwork?
 
+    /**
+     * Where [song]'s best part starts, in ms: the stretch listeners replay most,
+     * or failing that its chorus in [lines], the synced lyrics the player
+     * already has (empty while it has none). Null when neither is known — a
+     * guess is not worth a button.
+     */
+    suspend fun bestPartMs(song: Song, lines: List<LyricLine>): Long? = null
+
     /** The looping clip over the cover, decoded however this platform decodes video. */
     @Composable
     fun CanvasVideo(spec: CanvasVideoSpec, modifier: Modifier)
@@ -238,15 +246,45 @@ object PlayerPlatform {
 /** The settings the player reads, named and typed as the phone's AppSettings has them. */
 interface PlayerSettingsSource {
     val animatedCanvas: StateFlow<Boolean>
+    /** An artist's looping video is left out, for their still photo; see AppSettings.disableArtistVideo. */
+    val disableArtistVideo: StateFlow<Boolean>
     val audioQualityCellular: StateFlow<AudioQuality>
     val audioQualityWifi: StateFlow<AudioQuality>
     val canvasOverCellular: StateFlow<Boolean>
     val fullBleedArtwork: StateFlow<Boolean>
+    /**
+     * Show the song's whole length on the right under the seek bar instead of
+     * the time left. (Ported from BitChord, github.com/kushagrasinghx/BitChord,
+     * GPL-3.0.)
+     */
+    val showTotalDuration: StateFlow<Boolean>
+    /**
+     * Waves rise off the played part of the seek bar while the music plays —
+     * see [SeekWave]. (Adapted from LastWave,
+     * github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+     */
+    val waveformSeekBar: StateFlow<Boolean>
+    /**
+     * A heart flies to the artwork when the like button likes a song, and
+     * breaks and crumbles when it unlikes one — see [PlayerLikeOverlay].
+     * (Adapted from LastWave, github.com/Clash-Projects/LastWave-Native,
+     * GPL-3.0.)
+     */
+    val likeAnimation: StateFlow<Boolean>
     val hideSongStatus: StateFlow<Boolean>
+    /**
+     * Keep the current lyric line off the player, the strip under the sleeve
+     * and the landscape player's alike. The lyrics are still looked up and
+     * still open from the lyrics button. (Ported from BitChord,
+     * github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    val hideLyricsPreview: StateFlow<Boolean>
     val showQueueHistory: StateFlow<Boolean>
     val hideVolumeBar: StateFlow<Boolean>
     /** Hide the device status bar while the player is up. Always false where there is none. */
     val hideStatusBar: StateFlow<Boolean>
+    /** Hold off the screen timeout for as long as the full player is up, not only with the lyrics open. */
+    val keepScreenOn: StateFlow<Boolean>
     val lastPlayerScreen: StateFlow<LastPlayerScreen>
     val playerTheme: StateFlow<PlayerTheme>
     val lyricsBlur: StateFlow<Boolean>
@@ -264,6 +302,8 @@ interface PlayerSettingsSource {
     /** Turns [LocalPlayerChrome] off: glyphs and text over the artwork in plain white. */
     val disableBlendEffects: StateFlow<Boolean>
     val showNerdStats: StateFlow<Boolean>
+    /** Whether the "Best Part" button is offered on the artwork. */
+    val showBestPart: StateFlow<Boolean>
     /** Whether the output / Listen Together pill sits under the transport. */
     val showListenTogetherButton: StateFlow<Boolean>
     val smartAnalysis: StateFlow<SmartAnalysis>

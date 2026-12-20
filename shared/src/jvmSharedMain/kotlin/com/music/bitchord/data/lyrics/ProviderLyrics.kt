@@ -79,6 +79,7 @@ object KaraokeLrc {
     private val SUFFIX_WORD = Regex("""([^()]*)\((\d{1,8}),(\d{1,8})(?:,\d{1,8})?\)""")
     private val WORD_TIME = Regex("""\(\d{1,8},\d{1,8}(?:,\d{1,8})?\)""")
     private val CONTENT = Regex("""LyricContent\s*=\s*\"([^\"]*)\"""", RegexOption.IGNORE_CASE)
+    private val SPACES = Regex(""" {2,}""")
 
     fun looksLike(raw: String): Boolean = lyricContent(raw).lineSequence().any { line ->
         LINE.matchEntire(line.trim())?.groupValues?.get(3)?.let {
@@ -108,7 +109,9 @@ object KaraokeLrc {
             if (words.isEmpty()) return@mapNotNull null
             LyricLine(
                 timeMs = minOf(lineStart, words.first().startMs),
-                text = EnhancedLrc.decodeEntities(body.replace(WORD_TIME, "")).trim(),
+                // A stamp on a lone space (YRC times the pause between two
+                // words that way) would otherwise leave two spaces in a row.
+                text = EnhancedLrc.decodeEntities(body.replace(WORD_TIME, "")).replace(SPACES, " ").trim(),
                 words = words,
                 sungUntilMs = (lineStart + lineDuration).takeIf { lineDuration > 0 },
             )

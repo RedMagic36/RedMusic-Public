@@ -32,12 +32,19 @@ import com.music.bitchord.ui.replay.ReplayState
 import com.music.bitchord.ui.replay.ReplayStoryPage
 import com.music.bitchord.ui.screens.AccountAndScrobblingScreen
 import com.music.bitchord.ui.screens.DiscordScreen
+import com.music.bitchord.ui.screens.AutoEqPage
 import com.music.bitchord.ui.screens.EqualizerPresetPage
 import com.music.bitchord.ui.screens.EqualizerScreen
+import com.music.bitchord.ui.screens.FlowPage
 import com.music.bitchord.ui.screens.HistoryScreen
+import com.music.bitchord.ui.screens.JamesDspPageScreen
+import com.music.bitchord.ui.screens.JamesDspScreen
 import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.ListenTogetherScreen
 import com.music.bitchord.ui.screens.MoodGridPage
+import com.music.bitchord.ui.screens.ChangelogScreen
+import com.music.bitchord.ui.screens.DriveBackupScreen
+import com.music.bitchord.ui.screens.DriveDevicesScreen
 import com.music.bitchord.ui.screens.SettingsChoicePage
 import com.music.bitchord.ui.screens.SettingsScreen
 import com.music.bitchord.ui.screens.SourcesScreen
@@ -63,11 +70,20 @@ class AppOverlayState {
     var showLastfmLogin by mutableStateOf(false)
     var showWebDavEditor by mutableStateOf(false)
     var showSmbEditor by mutableStateOf(false)
+    var showJellyfinEditor by mutableStateOf(false)
+    var showSubsonicEditor by mutableStateOf(false)
     var showDiscordLogin by mutableStateOf(false)
     var showSpotifyLogin by mutableStateOf(false)
     var showTidalLogin by mutableStateOf(false)
     var showMonochromeEditor by mutableStateOf(false)
     var showBedsideMode by mutableStateOf(false)
+
+    /** What the playlist tags sheet is open on, or null when it is shut. */
+    var editingTags by mutableStateOf<com.music.bitchord.ui.components.PlaylistTagsTarget?>(null)
+
+    /** The lyric translator whose API key is being edited, or null. */
+    var editingTranslatorKey by mutableStateOf<com.music.bitchord.data.lyrics.LyricsTranslation.Provider?>(null)
+    var showProxyEditor by mutableStateOf(false)
 }
 
 /** What the pushed pages reach that lives with the app: playback, menus, Replay. */
@@ -92,15 +108,18 @@ class RouteActions(
     val createPlaylist: () -> Unit,
     /** A Jam invite has been taken up by the Listen Together page. */
     val inviteHandled: () -> Unit,
+    /** Plays Flow from its top, or shuffled — see [com.music.bitchord.playback.QueueController.startFlow]. */
+    val startFlow: (shuffled: Boolean) -> Unit,
 )
 
 /** Whether [route] is one [RoutePage] draws — the rest are release pages or tabs. */
 fun handlesRoute(route: AppRoute?): Boolean = when (route) {
     AppRoute.History, is AppRoute.LibraryShowAll, AppRoute.Moods, AppRoute.Replay,
     AppRoute.Spotify, AppRoute.Tidal, AppRoute.Discord, AppRoute.AccountScrobbling, AppRoute.Sources,
-    AppRoute.Downloads, AppRoute.WearOs, AppRoute.ListenTogether, AppRoute.Equalizer,
-    AppRoute.EqualizerPresets, is AppRoute.SettingsChoice, AppRoute.Settings,
-    is AppRoute.SettingsSection -> true
+    AppRoute.Downloads, AppRoute.WearOs, AppRoute.ListenTogether, AppRoute.Equalizer, AppRoute.SoundFx,
+    AppRoute.EqualizerPresets, AppRoute.EqualizerHeadphones, is AppRoute.SettingsChoice, AppRoute.Settings,
+    is AppRoute.SettingsSection, AppRoute.Changelog, AppRoute.Flow, AppRoute.DriveBackup,
+    AppRoute.DriveDevices, AppRoute.JamesDsp, is AppRoute.JamesDspModule -> true
     else -> false
 }
 
@@ -272,6 +291,8 @@ fun RoutePage(
                 onExplainOutdatedAddon = { explainingOutdatedAddon = it },
                 onEditWebDav = { showWebDavEditor = true },
                 onEditSmb = { showSmbEditor = true },
+                onEditJellyfin = { showJellyfinEditor = true },
+                onEditSubsonic = { showSubsonicEditor = true },
                 onEditMonochrome = { showMonochromeEditor = true },
                 onConfirmJioSaavn = { confirmJioSaavn = true },
             )
@@ -282,6 +303,20 @@ fun RoutePage(
             )
         } else if (pageRoute == AppRoute.WearOs) {
             WearOsScreen(contentPadding = listPadding)
+        } else if (pageRoute == AppRoute.DriveBackup) {
+            DriveBackupScreen(
+                contentPadding = listPadding,
+                onOpenDevices = { navigator.push(AppRoute.DriveDevices) },
+                onConfirmDisconnect = { alerts.drive.disconnect = true },
+                onConfirmRemove = { alerts.drive.remove = it },
+                onRename = { alerts.drive.renaming = it },
+            )
+        } else if (pageRoute == AppRoute.DriveDevices) {
+            DriveDevicesScreen(
+                contentPadding = listPadding,
+                onConfirmRestore = { alerts.drive.restore = it },
+                onDone = { navigator.pop() },
+            )
         } else if (pageRoute == AppRoute.ListenTogether) {
             ListenTogetherScreen(
                 signedIn = signedIn,
@@ -295,14 +330,44 @@ fun RoutePage(
                 contentPadding = listPadding,
                 onEditServer = { editingPartyServer = true },
             )
-        } else if (pageRoute == AppRoute.Equalizer) {
+        } else if (pageRoute == AppRoute.Equalizer || pageRoute == AppRoute.SoundFx) {
+            // One page, two ways in: Sound FX opens it on its effects tab.
             EqualizerScreen(
                 contentPadding = listPadding,
+                initialTab = if (pageRoute == AppRoute.SoundFx) 1 else 0,
                 onOpenPresets = { navigator.push(AppRoute.EqualizerPresets) },
+                onOpenHeadphones = { navigator.push(AppRoute.EqualizerHeadphones) },
             )
         } else if (pageRoute == AppRoute.EqualizerPresets) {
             EqualizerPresetPage(
                 onChosen = { navigator.pop() },
+                contentPadding = listPadding,
+            )
+        } else if (pageRoute == AppRoute.EqualizerHeadphones) {
+            AutoEqPage(
+                onApplied = { navigator.pop() },
+                contentPadding = listPadding,
+            )
+        } else if (pageRoute == AppRoute.JamesDsp) {
+            JamesDspScreen(
+                contentPadding = listPadding,
+                onOpen = { navigator.push(AppRoute.JamesDspModule(it)) },
+            )
+        } else if (pageRoute is AppRoute.JamesDspModule) {
+            JamesDspPageScreen(
+                page = pageRoute.page,
+                contentPadding = listPadding,
+            )
+        } else if (pageRoute == AppRoute.Changelog) {
+            ChangelogScreen(contentPadding = listPadding)
+        } else if (pageRoute == AppRoute.Flow) {
+            FlowPage(
+                viewModel = viewModel,
+                player = player,
+                onPlay = startFlow,
+                playFrom = playFrom,
+                openSongMenu = openSongMenu,
+                onSongSwipe = onSongSwipe,
                 contentPadding = listPadding,
             )
         } else if (pageRoute is AppRoute.SettingsChoice) {
@@ -310,6 +375,7 @@ fun RoutePage(
                 choice = pageRoute.choice,
                 onChosen = { navigator.pop() },
                 onConfirmBitPerfect = { confirmBitPerfect = it },
+                onNeedsTranslatorKey = { editingTranslatorKey = it },
                 contentPadding = listPadding,
             )
         } else if (pageRoute == AppRoute.Settings || pageRoute is AppRoute.SettingsSection) {
@@ -329,7 +395,10 @@ fun RoutePage(
                 onSignOut = { viewModel.signOut() },
                 onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
                 onEqualizer = { navigator.push(AppRoute.Equalizer) },
+                onSoundFx = { navigator.push(AppRoute.SoundFx) },
+                onJamesDsp = { navigator.push(AppRoute.JamesDsp) },
                 onOpenReplay = openReplay,
+                onDriveBackup = { navigator.push(AppRoute.DriveBackup) },
                 onLyricsSources = { showLyricsSources = true },
                 onTranslationLanguage = { showTranslationLanguage = true },
                 onSources = { navigator.push(AppRoute.Sources) },
@@ -340,6 +409,9 @@ fun RoutePage(
                 onEditSignatureApi = { editingSignatureApi = true },
                 onConfirmBitPerfect = { confirmBitPerfect = it },
                 onConfirmFixedVolume = { confirmFixedVolume = true },
+                onOpenChangelog = { navigator.push(AppRoute.Changelog) },
+                onEditTranslatorKey = { editingTranslatorKey = it },
+                onEditProxy = { showProxyEditor = true },
                 contentPadding = listPadding,
             )
         }

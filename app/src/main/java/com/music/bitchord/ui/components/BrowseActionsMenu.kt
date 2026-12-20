@@ -120,6 +120,8 @@ fun BrowseActionsMenu(
      * from something other than a real browse id (a Local Music grouping).
      */
     onShare: (() -> Unit)? = null,
+    /** Saves a playlist kept on this device as an .m3u, by way of the share sheet. */
+    onExportM3u: (() -> Unit)? = null,
     /**
      * Set whenever [target] is a playlist, regardless of who owns it — pinning
      * doesn't touch the account, only what sits at the top of this device's
@@ -128,6 +130,14 @@ fun BrowseActionsMenu(
      */
     isPinned: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
+    /**
+     * Opens the tags sheet on this playlist ([PlaylistTagsSheet]). Set for any
+     * playlist the Library's Playlists can show, whoever owns it: tags, like
+     * pins, are this device's and never touch the account.
+     */
+    onEditTags: (() -> Unit)? = null,
+    /** The playlist's tags in one line, under the Tags row; null when it has none. */
+    tagNames: String? = null,
     onRename: ((String) -> Unit)? = null,
     /**
      * Opens the reorder page for one of the account's own playlists — set
@@ -243,10 +253,21 @@ fun BrowseActionsMenu(
             onShare?.let {
                 ActionRow(SfIcons.Share, stringResource(R.string.share), onClick = it)
             }
+            onExportM3u?.let {
+                ActionRow(SfIcons.Upload, stringResource(R.string.export_m3u), onClick = it)
+            }
             onTogglePin?.let {
                 ActionRow(
                     SfIcons.Pin,
                     stringResource(if (isPinned) R.string.unpin else R.string.pin),
+                    onClick = it,
+                )
+            }
+            onEditTags?.let {
+                ActionRow(
+                    SfIcons.Label,
+                    stringResource(R.string.playlist_tags),
+                    description = tagNames,
                     onClick = it,
                 )
             }

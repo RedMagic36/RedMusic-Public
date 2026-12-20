@@ -111,6 +111,8 @@ object PlaybackTracker {
      * a pause/resume does not register a second play.
      */
     fun onPlaying(videoId: String) {
+        // Listening history paused: YouTube isn't told about the play at all.
+        if (AppSettings.pauseListeningHistory.value) return
         if (!VIDEO_ID.matches(videoId)) return
         if (Innertube.cookie == null) return
         // A downloaded track plays perfectly well with the radio off — the
@@ -165,6 +167,12 @@ object PlaybackTracker {
      * [REPORT_INTERVAL_SECONDS] of new audio.
      */
     fun onProgress(videoId: String, positionSeconds: Long) {
+        // Paused mid-track: the play opened before it gets no more watchtime,
+        // and isn't closed out either, so it reads as the brief play it was.
+        if (AppSettings.pauseListeningHistory.value) {
+            session = null
+            return
+        }
         val current = session ?: return
         if (current.videoId != videoId) return
         if (!current.atrSent && positionSeconds >= current.tracking.atrAfterSeconds) {

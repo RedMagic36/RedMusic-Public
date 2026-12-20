@@ -108,6 +108,10 @@ fun findWindow(view: android.view.View): android.view.Window? {
         if (context is Activity) {
             return context.window
         }
+        // Bedside mode as the phone's screen saver draws in the dream's own window.
+        if (context is android.service.dreams.DreamService) {
+            return context.window
+        }
         context = context.baseContext
     }
     return null

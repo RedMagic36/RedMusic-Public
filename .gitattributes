@@ -1,1 +1,30 @@
+# Keep line endings in the repository as LF, whatever an editor or machine
+# writes. A git without CRLF conversion of its own (Linux tools, agents, CI)
+# otherwise reports every CRLF file as rewritten line by line.
+* text=auto
+
+# Scripts that need one ending on every machine.
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
 native/ffmpeg/build.sh text eol=lf
+
+# Binary files: never converted.
+*.jar binary
+*.keystore binary
+*.jks binary
+*.so binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.mp3 binary
+*.flac binary
+*.ogg binary
+*.wav binary
+*.zip binary

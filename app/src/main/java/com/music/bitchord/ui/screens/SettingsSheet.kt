@@ -5,7 +5,6 @@ import com.music.bitchord.ui.screens.settings.countOfMonths as settingsCountOfMo
 
 import com.music.bitchord.ui.components.IosMotion
 import androidx.compose.animation.animateContentSize
-import com.music.bitchord.ui.icons.OpalineIcons
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.components.IosSlider
 import com.music.bitchord.wear.WatchInstaller
@@ -161,7 +160,6 @@ import com.music.bitchord.ui.performance.supportedPerformanceRefreshRates
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.NerdStats
-import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.OutputPcmMode
@@ -200,7 +198,12 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onAccountScrobbling: () -> Unit,
     onEqualizer: () -> Unit,
+    onSoundFx: () -> Unit = onEqualizer,
+    /** Opens the JamesDSP page, under Playback. */
+    onJamesDsp: () -> Unit = {},
     onOpenReplay: () -> Unit,
+    /** Opens [DriveBackupScreen], under Your data. */
+    onDriveBackup: () -> Unit,
     onLyricsSources: () -> Unit,
     onTranslationLanguage: () -> Unit,
     onSources: () -> Unit,
@@ -228,6 +231,12 @@ fun SettingsScreen(
     onOpenSection: (SettingsCategory) -> Unit = {},
     /** Opens a choice with more options than its row can show, as a page. */
     onOpenChoice: (SettingsChoiceKind) -> Unit = {},
+    /** Opens Software Update's list of every release and its notes. */
+    onOpenChangelog: () -> Unit = {},
+    /** Opens the API key editor for a lyric translator that takes one. */
+    onEditTranslatorKey: (com.music.bitchord.data.lyrics.LyricsTranslation.Provider) -> Unit = {},
+    /** Opens the proxy address editor. */
+    onEditProxy: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -314,8 +323,6 @@ fun SettingsScreen(
         }
     }
     var showListenBrainzTokenDialog by remember { mutableStateOf(false) }
-    var showLastfmLoginDialog by remember { mutableStateOf(false) }
-    val scrobbleScope = rememberCoroutineScope()
 
     val version = remember(context) {
         runCatching {
@@ -330,7 +337,10 @@ fun SettingsScreen(
     // A category page shows all of its rows, so it searches for nothing. The
     // main page searches every category at once: typed into, it lays out the
     // rows that answer from all of them, as the single page Settings once was.
-    val search = SettingsSearch(if (section == null) searchQuery else "", inPage = section != null)
+    val search = SettingsSearch(
+        if (section == null) searchQuery else "",
+        pageTitle = section?.let { stringResource(it.title) },
+    )
     val searching = section == null && searchQuery.isNotBlank()
     fun shows(category: SettingsCategory) = section == category || searching
     val watchAvailable = remember { WatchInstaller.available(context) }
@@ -433,7 +443,7 @@ fun SettingsScreen(
                     // others at each sync — see [DirectSourceGate.isActive].
                     val directSourceOn = directSourceStream && !party.inParty
                     SettingsRow(
-                        icon = OpalineIcons.Recording,
+                        icon = SfIcons.DirectSource,
                         title = directSourceTitle,
                         subtitle = stringResource(R.string.direct_source_stream_in_party).takeIf { party.inParty },
                         enabled = !party.inParty,
@@ -531,6 +541,8 @@ fun SettingsScreen(
                 search = search,
                 onOpenChoice = onOpenChoice,
                 onEqualizer = onEqualizer,
+                onSoundFx = onSoundFx,
+                onJamesDsp = onJamesDsp,
                 onConfirmFixedVolume = onConfirmFixedVolume,
             )
         }
@@ -540,6 +552,8 @@ fun SettingsScreen(
                 search = search,
                 onLyricsSources = onLyricsSources,
                 onTranslationLanguage = onTranslationLanguage,
+                onOpenChoice = onOpenChoice,
+                onEditTranslatorKey = onEditTranslatorKey,
             )
         }
 
@@ -598,15 +612,21 @@ fun SettingsScreen(
                 onOpenReplay = onOpenReplay,
                 onExportData = { exportPicker.launch(Backup.suggestedName()) },
                 onImportData = { confirmImport = true },
+                onDriveBackup = onDriveBackup,
             )
+            PrivacySettingsGroup(search = search)
         }
 
         if (shows(SettingsCategory.MISCELLANEOUS)) {
-            MiscellaneousSettingsGroup(search = search)
+            MiscellaneousSettingsGroup(search = search, onEditProxy = onEditProxy)
         }
 
         if (shows(SettingsCategory.LANGUAGE)) {
             LanguageSettingsGroup(search = search, onAppLanguage = onAppLanguage)
+        }
+
+        if (shows(SettingsCategory.SOFTWARE_UPDATE)) {
+            SoftwareUpdateSettingsGroup(search = search, onOpenChangelog = onOpenChangelog)
         }
 
         // Read after every group above has had its turn at the query, which is
@@ -780,7 +800,8 @@ internal fun SegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-) = com.music.bitchord.ui.screens.settings.SegmentedControl(options, selectedIndex, onSelect, modifier, enabled)
+    disabled: Set<Int> = emptySet(),
+) = com.music.bitchord.ui.screens.settings.SegmentedControl(options, selectedIndex, onSelect, modifier, enabled, disabled)
 
 @Composable
 internal fun <T> ChoiceGroup(
@@ -790,8 +811,10 @@ internal fun <T> ChoiceGroup(
     footer: String?,
     detail: (@Composable (T) -> String)? = null,
     enabled: (T) -> Boolean = { true },
+    /** Set where the card is one of several on its page rather than the whole of it. */
+    header: String? = null,
     onSelect: (T) -> Unit,
-) = com.music.bitchord.ui.screens.settings.ChoiceGroup(options, selected, label, footer, detail, enabled, onSelect)
+) = com.music.bitchord.ui.screens.settings.ChoiceGroup(options, selected, label, footer, detail, enabled, header, onSelect)
 
 @Composable
 internal fun AccountCard(
@@ -817,10 +840,12 @@ fun SettingsChoicePage(
     onConfirmBitPerfect: (BitPerfectMode) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onNeedsTranslatorKey: (com.music.bitchord.data.lyrics.LyricsTranslation.Provider) -> Unit = {},
 ) = com.music.bitchord.ui.screens.settings.SettingsChoicePage(
     choice = choice,
     onChosen = onChosen,
     onConfirmBitPerfect = onConfirmBitPerfect,
     contentPadding = contentPadding,
     modifier = modifier,
+    onNeedsTranslatorKey = onNeedsTranslatorKey,
 )

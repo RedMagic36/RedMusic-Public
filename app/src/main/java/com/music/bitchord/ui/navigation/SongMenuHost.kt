@@ -50,6 +50,8 @@ import kotlinx.coroutines.withContext
 interface SongMenuEnv {
     /** Opened from the player's ⋯ — see the activity's `menuFromPlayer`. */
     val fromPlayer: Boolean
+    /** Opened by the queue's clock: the player's menu, starting on its sleep timer. */
+    val sleepTimerFirst: Boolean get() = false
     val fromHistory: Boolean
     val isSignedIn: Boolean
     /** The release page on screen, if any. */
@@ -81,6 +83,8 @@ interface SongMenuEnv {
     fun uploadToServer(songs: List<Song>)
     /** Hands [song] on to the right playlist picker (device or YouTube). */
     fun addToPlaylist(song: Song)
+    /** Offers [song]'s credited artists to pick a page from, once the menu has closed. */
+    fun pickArtist(song: Song)
     fun openLyricsOffset()
     /**
      * Whether [song] is playing as its audio version, and the switch to the
@@ -121,6 +125,11 @@ fun SongMenuBody(heldSong: Song, env: SongMenuEnv, viewModel: MainViewModel) {
     val song = menuLinks?.takeIf { needsLinks && it.videoId == heldSong.videoId }?.let { extra ->
         heldSong.copy(
             artistId = heldSong.artistId ?: extra.artistId,
+            // A feed row states the lead but rarely the rest of the byline;
+            // the track's own entry has every credited channel. Whichever
+            // list is fuller, not merely whichever is there.
+            artists = if (heldSong.artists.size >= extra.artists.size) heldSong.artists else extra.artists,
+            artist = heldSong.artist.ifBlank { extra.artist },
             albumId = heldSong.albumId ?: extra.albumId,
             albumName = heldSong.albumName ?: extra.albumName,
         )
@@ -255,13 +264,28 @@ fun SongMenuBody(heldSong: Song, env: SongMenuEnv, viewModel: MainViewModel) {
                 BrowseType.ALBUM,
             )
         },
-        onOpenArtist = { id ->
-            openPage(id, song.artist, context.getString(R.string.artist), BrowseType.ARTIST)
+        // One credit has one page. A collaboration has a page per name, and
+        // the row alone can't say which was meant, so its credits are offered
+        // to pick from instead of the lead opening and the rest being out of
+        // reach. Adapted from BitChord
+        // (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+        onOpenArtist = { credited ->
+            if (credited.size > 1) {
+                env.close()
+                env.pickArtist(song)
+            } else {
+                credited.firstOrNull()?.let { only ->
+                    only.browseId?.let { id ->
+                        openPage(id, only.name, context.getString(R.string.artist), BrowseType.ARTIST)
+                    }
+                }
+            }
         },
         // The player backfills its own track; any other row is
         // looked up as the menu opens — see `needsLinks` above.
         resolvingLinks = if (fromPlayer) env.playerLinksLoading else needsLinks && menuLinksLoading,
         showSleepTimer = fromPlayer,
+        startOnSleepTimer = fromPlayer && env.sleepTimerFirst,
         fromPlayer = fromPlayer,
         // Offered for every playing track with a YouTube upload
         // behind it, not only for one an upgrade visibly swapped:
@@ -388,9 +412,12 @@ fun SongMenuBody(heldSong: Song, env: SongMenuEnv, viewModel: MainViewModel) {
         } else {
             null
         },
+        // The player is a sheet in its own window, above everything the activity
+        // draws, Bedside mode included: left up, it hid the page just asked for.
         onBedsideMode = if (fromPlayer) {
             {
                 env.close()
+                env.closePlayer()
                 env.openBedsideMode()
             }
         } else {

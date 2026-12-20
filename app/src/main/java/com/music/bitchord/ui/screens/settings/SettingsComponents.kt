@@ -26,7 +26,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -53,6 +55,7 @@ import com.music.bitchord.ui.components.IosSlider
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.components.PillSegmentedControl
 import com.music.bitchord.ui.components.thumbnailBorder
+import com.music.bitchord.ui.haptics.HapticSettings
 import com.music.bitchord.ui.icons.SfIcons
 import java.util.Locale
 import kotlin.math.abs
@@ -198,10 +201,13 @@ internal fun BypassedByBitPerfect(bypassed: Boolean, content: @Composable () -> 
 /**
  * What is typed into the field under the Settings title, and whether anything
  * on the screen has answered to it.
+ *
+ * [pageTitle] is the large title of the category page being shown, or null on
+ * the main page.
  */
 internal class SettingsSearch(
     query: String,
-    val inPage: Boolean = false,
+    val pageTitle: String? = null,
 ) {
     private val needle = query.trim()
 
@@ -214,6 +220,14 @@ internal class SettingsSearch(
         if (hit) anyMatch = true
         return hit
     }
+
+    /**
+     * Whether something was typed and one of [keywords] answers it, for a row
+     * that goes somewhere different depending on what was looked for. Not a
+     * match of its own: [anyMatch] is left alone.
+     */
+    fun isFor(vararg keywords: String?): Boolean =
+        needle.isNotEmpty() && keywords.any { it?.contains(needle, ignoreCase = true) == true }
 }
 
 /** Collects the rows of one group that survived the search. */
@@ -249,7 +263,11 @@ internal inline fun SearchableSettingsGroup(
     val scope = SettingsGroupScope(search, header)
     scope.content()
     if (scope.entries.isEmpty()) return
-    val inPageHeader = header != null && search.inPage
+    // The group a page is named after drops its own small header, and the gap
+    // above it, because the page's large title already says the same thing.
+    // Any other group on the page keeps both. Dropping them for every group
+    // glued the Privacy card straight onto the Your data card above it.
+    val inPageHeader = header != null && header == search.pageTitle
     SettingsGroup(
         header = header.takeUnless { inPageHeader },
         footer = footer,
@@ -260,7 +278,9 @@ internal inline fun SearchableSettingsGroup(
                 index > 0 && entry.divided -> RowDivider()
                 index == 0 && !entry.divided -> Spacer(Modifier.height(10.dp))
             }
-            entry.content()
+            CompositionLocalProvider(LocalSubRowStandalone provides entry.divided) {
+                entry.content()
+            }
         }
     }
 }
@@ -422,6 +442,20 @@ internal fun SettingsRow(
     }
 }
 
+/**
+ * Whether the [SettingsSubRow] being drawn is a row of its own, under a
+ * divider or at the top of its card, rather than hanging off the row above.
+ * Set per row by [SearchableSettingsGroup], which knows which rows are divided.
+ * Internal rather than private because that group is an internal inline
+ * function, which may not reach a private declaration.
+ */
+internal val LocalSubRowStandalone = staticCompositionLocalOf { false }
+
+/**
+ * A toggle that hangs off the option above it, or, under a divider, a plain
+ * toggle row of its own. There it gets the same gap above its title as below
+ * it, or the title sits on the line.
+ */
 @Composable
 internal fun SettingsSubRow(
     title: String,
@@ -436,7 +470,12 @@ internal fun SettingsSubRow(
             .fillMaxWidth()
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .alpha(if (enabled) 1f else 0.45f)
-            .padding(start = ROW_INSET, end = ROW_INSET, top = 0.dp, bottom = 10.dp),
+            .padding(
+                start = ROW_INSET,
+                end = ROW_INSET,
+                top = if (LocalSubRowStandalone.current) 10.dp else 0.dp,
+                bottom = 10.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -584,8 +623,10 @@ internal fun SegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** Segments shown but not offered; see [PillSegmentedControl]. */
+    disabled: Set<Int> = emptySet(),
 ) {
-    PillSegmentedControl(options, selectedIndex, onSelect, modifier, enabled)
+    PillSegmentedControl(options, selectedIndex, onSelect, modifier, enabled, disabled)
 }
 
 /**
@@ -599,10 +640,12 @@ internal fun <T> ChoiceGroup(
     footer: String?,
     detail: (@Composable (T) -> String)? = null,
     enabled: (T) -> Boolean = { true },
+    /** Set where the card is one of several on its page rather than the whole of it. */
+    header: String? = null,
     onSelect: (T) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    SettingsGroup(footer = footer, topSpacing = 0.dp) {
+    SettingsGroup(header = header, footer = footer, topSpacing = 0.dp) {
         options.forEachIndexed { index, option ->
             if (index > 0) {
                 HorizontalDivider(
@@ -616,7 +659,9 @@ internal fun <T> ChoiceGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(enabled = available) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (HapticSettings.enabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
                         onSelect(option)
                     }
                     .alpha(if (available) 1f else 0.45f)

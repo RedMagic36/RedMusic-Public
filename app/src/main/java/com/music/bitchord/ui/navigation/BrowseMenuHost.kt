@@ -73,6 +73,8 @@ class BrowseMenuActions(
     val addToPlaylist: (List<Song>, BrowseTarget) -> Unit,
     /** Opens the reorder list on [UserPlaylist]'s page. */
     val reorder: (UserPlaylist) -> Unit,
+    /** Opens the tags sheet on the playlist with this browse id and name. */
+    val editTags: (String, String) -> Unit,
 )
 
 /**
@@ -225,6 +227,10 @@ private fun BrowseMenuBody(
         target.type == BrowseType.PLAYLIST &&
             !it.startsWith(OfflinePlaylists.PREFIX) && !it.startsWith(LocalGroups.PREFIX)
     }
+    // Tags sort the Library's Playlists, which are the account's: a playlist
+    // kept on this device is shown somewhere else, where no tag reaches.
+    val taggableId = target.browseId?.takeIf { target.type == BrowseType.PLAYLIST && !it.startsWith("local:") }
+    val playlistTags by AppSettings.playlistTags.collectAsStateWithLifecycle()
     // One of the offline player's own playlists, which are the user's
     // to rename and delete — all but Liked, which is the app's.
     val offlineEditable = OfflinePlaylists.get(target.browseId)?.takeUnless { it.isLiked }
@@ -247,8 +253,10 @@ private fun BrowseMenuBody(
             // As on a release page: shuffle goes on before the queue
             // is built, so it is built shuffled rather than played
             // out of order.
-            QueueShuffle.enableForNextQueue()
-            actions.play(songs, songs.indices.random())
+            if (songs.isNotEmpty()) {
+                QueueShuffle.enableForNextQueue()
+                actions.play(songs, songs.indices.random())
+            }
         }.takeIf { target.fromCard },
         onOpen = target.browseId
             ?.takeIf { target.fromCard }
@@ -314,6 +322,19 @@ private fun BrowseMenuBody(
                     state.target = null
                 }
             },
+        // A playlist kept on this device, as an .m3u another player can open.
+        onExportM3u = target.browseId
+            ?.let { com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(it) }
+            ?.let { local ->
+                {
+                    state.target = null
+                    scope.launch {
+                        if (!shareM3u(context, local)) {
+                            Toast.makeText(context, context.getString(R.string.m3u_export_failed), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            },
         isPinned = pinnableId != null && pinnableId in pinnedPlaylists,
         onTogglePin = pinnableId?.let { id ->
             {
@@ -331,6 +352,15 @@ private fun BrowseMenuBody(
                 state.target = null
             }
         },
+        onEditTags = taggableId?.let { id ->
+            {
+                state.target = null
+                actions.editTags(id, target.title)
+            }
+        },
+        tagNames = taggableId
+            ?.let { id -> playlistTags.tagsOf(id).joinToString(", ") { it.name } }
+            ?.takeIf { it.isNotEmpty() },
         onRename = playlist?.let { p ->
             { name: String ->
                 state.target = null

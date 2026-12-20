@@ -41,6 +41,19 @@ object LikeState {
         if (next != _overrides.value) _overrides.value = next
     }
 
+    /**
+     * Takes back likes seeded from a saved copy of the collection that a full
+     * read of it no longer has: tracks unliked somewhere else since the copy
+     * was saved. Only ids still holding [LikeStatus.LIKE] are touched, so a
+     * rating changed the other way during this session is left as it is.
+     */
+    fun forgetLiked(videoIds: Set<String>) {
+        if (videoIds.isEmpty()) return
+        val current = _overrides.value
+        val next = current.filterNot { (id, status) -> id in videoIds && status == LikeStatus.LIKE }
+        if (next.size != current.size) _overrides.value = next
+    }
+
     fun clear() {
         _overrides.value = emptyMap()
     }

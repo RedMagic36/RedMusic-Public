@@ -75,6 +75,9 @@ Java_com_music_bitchord_playback_smart_MelSpectrogram_nativeCompute(
     jclass /* clazz */,
     jfloatArray samples,
     jdouble sample_rate) {
+  // A null array from Java is refused, not handed to GetArrayLength.
+  // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+  if (samples == nullptr) return nullptr;
   const jsize count = env->GetArrayLength(samples);
   std::vector<float> input(static_cast<size_t>(count));
   if (count > 0) {

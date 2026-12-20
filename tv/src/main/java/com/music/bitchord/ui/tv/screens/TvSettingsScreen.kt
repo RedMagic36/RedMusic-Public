@@ -94,6 +94,7 @@ fun TvSettingsScreen(
     var blurb by remember { mutableStateOf(DefaultBlurb) }
     var sheet by remember { mutableStateOf<SettingsSheet?>(null) }
     val update by AppUpdateChecker.available.collectAsState()
+    val updateCheck by AppUpdateChecker.checkState.collectAsState()
 
     Row(
         modifier = modifier
@@ -331,15 +332,28 @@ fun TvSettingsScreen(
             }
 
             item { TvListHeader("General") }
-            if (update != null) {
-                item {
-                    TvListRow(
-                        title = "Software Update",
-                        value = "${update?.version.orEmpty()} Available",
-                        onFocused = { blurb = "Download and install the new version of BitChord for TV." },
-                        onClick = { sheet = SettingsSheet.Update },
-                    )
-                }
+            // Always listed: with no update waiting, selecting it checks now.
+            item {
+                TvListRow(
+                    title = "Software Update",
+                    value = when {
+                        update != null -> "${update?.version.orEmpty()} Available"
+                        updateCheck == AppUpdateChecker.CheckState.Checking -> "Checking…"
+                        updateCheck == AppUpdateChecker.CheckState.UpToDate -> "Up to Date"
+                        updateCheck is AppUpdateChecker.CheckState.Failed -> "Couldn’t Check"
+                        else -> "Check Now"
+                    },
+                    onFocused = {
+                        blurb = if (update != null) {
+                            "Download and install the new version of BitChord for TV."
+                        } else {
+                            "Look for a newer version on GitHub."
+                        }
+                    },
+                    onClick = {
+                        if (update != null) sheet = SettingsSheet.Update else AppUpdateChecker.checkNow()
+                    },
+                )
             }
             item {
                 TvListRow(

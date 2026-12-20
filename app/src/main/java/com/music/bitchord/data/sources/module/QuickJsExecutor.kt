@@ -12,13 +12,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Dns
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import java.util.Locale
 
@@ -58,6 +62,20 @@ import java.util.Locale
 internal object QuickJsExecutor {
 
     private const val TAG = "BitChord"
+
+    /** The most of one response a module is handed. A music API's biggest JSON is a few MB. */
+    private const val MAX_RESPONSE_BYTES = 16L * 1024 * 1024
+
+    /**
+     * An engine's heap: eight times [MAX_RESPONSE_BYTES], the ratio upstream
+     * BitChord set (64 MB for its 8 MB responses), since a response is held
+     * as a string and then parsed again inside the VM.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    private const val MEMORY_LIMIT_BYTES = 128L * 1024 * 1024
+
+    /** JavaScript running time allowed per evaluation, awaited fetches not counted. */
+    private const val EVALUATION_TIMEOUT_MS = 60_000L
 
     /**
      * How many modules stay resident.
@@ -99,6 +117,17 @@ internal object QuickJsExecutor {
         var started = 0
         /** Engines actually made, for closing them on unload. Guarded by [lock]. */
         val made = mutableListOf<QuickJs>()
+
+        /**
+         * Callers inside one of [made] right now.
+         *
+         * Read by eviction before anything is closed. An interpreter in the
+         * middle of a call is running somebody's track: closing it under them
+         * is a native crash at best and another track's answer at worst, so a
+         * busy module is never a candidate.
+         * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+         */
+        val inUse = java.util.concurrent.atomic.AtomicInteger()
     }
 
     /** Whether [moduleId] still has a live pool, i.e. hasn't been evicted. */
@@ -115,15 +144,72 @@ internal object QuickJsExecutor {
         addresses
     }
 
-    private val syncHttpClient by lazy {
-        OkHttpClient.Builder()
-            .dns(safeDns)
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .build()
-    }
+    private val syncHttpClient by lazy { moduleHttpClient() }
+
+    /**
+     * The client a module's `fetch` goes through.
+     *
+     * [safeDns] alone is not enough: OkHttp never looks up a host that is
+     * already an IP address, and it follows redirects, so a module (or the API
+     * it calls) answering `302 Location: http://192.168.1.1/` would get the
+     * router's page back without the DNS check ever running. The network
+     * interceptor runs on every hop, redirects included, once the connection is
+     * made and before any of the request is sent, and judges the address
+     * actually connected to. Behind a proxy that address is the proxy's, so the
+     * hop's own host is judged instead.
+     *
+     * [blocked] is the test seam: a JVM test has only loopback to stand in for
+     * both a public API and a device on the LAN.
+     */
+    internal fun moduleHttpClient(
+        dns: Dns = safeDns,
+        blocked: (InetSocketAddress) -> Boolean = { isPrivateOrLocalAddress(it.address) },
+    ): OkHttpClient = OkHttpClient.Builder()
+        .dns(dns)
+        .addNetworkInterceptor(Interceptor { chain ->
+            val request = chain.request()
+            val route = chain.connection()?.route()
+            val target = if (route != null && route.proxy.type() == Proxy.Type.DIRECT) {
+                route.socketAddress.takeUnless { it.isUnresolved }
+            } else {
+                null
+            }
+            val refused = if (target != null) blocked(target) else isPrivateOrLocalAddress(request.url.host)
+            if (refused) {
+                throw SecurityException(
+                    "Module network access to private or local network address " +
+                        "${target?.address?.hostAddress ?: request.url.host} is blocked",
+                )
+            }
+            if (com.music.bitchord.data.webdav.WebDavAuth.shouldAuthorize(request.url.toString())) {
+                throw SecurityException("Module network access to private WebDAV storage endpoint is blocked")
+            }
+            chain.proceed(request)
+        })
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
 
     private val engineLock = Any()
+
+    /**
+     * Which modules may be closed to make room, oldest used first.
+     *
+     * A busy module is skipped rather than waited for: the caller asking for
+     * room is itself a search, and blocking it until another module's request
+     * comes back would turn parallel lookups into a queue, the exact latency
+     * the pool exists to remove. [excess] is how many slots are wanted; fewer
+     * are returned when fewer are idle, including none.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    internal fun evictionVictims(
+        lruOrder: List<String>,
+        inUse: (String) -> Int,
+        excess: Int,
+    ): List<String> {
+        if (excess <= 0) return emptyList()
+        return lruOrder.filter { inUse(it) == 0 }.take(excess)
+    }
 
     /** LRU map: access-ordered so the oldest-used entry is first. */
     private val pools = LinkedHashMap<String, Pool>(16, 0.75f, true)
@@ -137,10 +223,21 @@ internal object QuickJsExecutor {
                 return Result.success(Unit)
             }
             buildList {
-                while (pools.size >= MAX_MODULES) {
-                    val lruId = pools.keys.firstOrNull() ?: break
-                    TrackLog.d(TAG, "  Evicting LRU module engine: $lruId")
-                    pools.remove(lruId)?.let { addAll(it.made) }
+                // Only a pool nobody is inside may be closed. When every one
+                // is busy the cap is briefly exceeded instead of violated: the
+                // work in flight is what bounds it, and it drains. Evicting
+                // blindly is what closed an interpreter mid-call.
+                // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                if (pools.size >= MAX_MODULES) {
+                    val victims = evictionVictims(
+                        lruOrder = pools.keys.toList(),
+                        inUse = { id -> pools[id]?.inUse?.get() ?: 0 },
+                        excess = pools.size - MAX_MODULES + 1,
+                    )
+                    victims.forEach { id ->
+                        TrackLog.d(TAG, "  Evicting LRU module engine: $id")
+                        pools.remove(id)?.let { addAll(it.made) }
+                    }
                 }
             }
         }
@@ -168,6 +265,14 @@ internal object QuickJsExecutor {
     private suspend fun newEngine(jsCode: String, fetchBase: String): QuickJs {
         val qjs = QuickJs.create(Dispatchers.Default)
         qjs.maxStackSize = 512 * 1024L
+        // A module is untrusted code: bound the heap it can allocate and the
+        // time one evaluation may spend running JavaScript, so a runaway loop
+        // fails its call instead of holding one of the pool's engines for
+        // good. Time awaiting a fetch doesn't count against the timeout, and
+        // cancelling the caller interrupts the engine on its own.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        qjs.memoryLimit = MEMORY_LIMIT_BYTES
+        qjs.evaluationTimeoutMillis = EVALUATION_TIMEOUT_MS
         try {
             bindConsole(qjs)
             bindAsyncFetch(qjs, fetchBase)
@@ -243,25 +348,35 @@ internal object QuickJsExecutor {
     // ── Call ─────────────────────────────────────────────────────────────
 
     suspend fun callExport(moduleId: String, functionName: String, argsJson: String): Result<String> {
-        val pool = synchronized(engineLock) { pools[moduleId] }
+        // Marked busy for the whole call, so eviction can see that this module
+        // is not a candidate for closing. The mark is taken under the lock
+        // eviction holds, in the same step as the lookup, so there is no
+        // moment where this caller has the pool (waiting for an engine, or
+        // building one) and eviction still counts it as idle.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        val pool = synchronized(engineLock) { pools[moduleId]?.also { it.inUse.incrementAndGet() } }
             ?: return Result.failure(IllegalStateException("Module $moduleId is not loaded"))
 
         TrackLog.d(TAG, "QuickJsExecutor.callExport($moduleId, $functionName)")
-        return withContext(Dispatchers.Default) {
-            val qjs = try {
-                acquire(moduleId, pool)
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                return@withContext Result.failure(e)
+        return try {
+            withContext(Dispatchers.Default) {
+                val qjs = try {
+                    acquire(moduleId, pool)
+                } catch (e: Throwable) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    return@withContext Result.failure(e)
+                }
+                try {
+                    callOn(qjs, moduleId, functionName, argsJson)
+                } finally {
+                    // Back into circulation on every path, including a throw: an
+                    // engine that is never returned is a slot the pool can never
+                    // hand out again, and three of those would deadlock the module.
+                    pool.free.trySend(qjs)
+                }
             }
-            try {
-                callOn(qjs, moduleId, functionName, argsJson)
-            } finally {
-                // Back into circulation on every path, including a throw: an
-                // engine that is never returned is a slot the pool can never
-                // hand out again, and three of those would deadlock the module.
-                pool.free.trySend(qjs)
-            }
+        } finally {
+            pool.inUse.decrementAndGet()
         }
     }
 
@@ -331,8 +446,13 @@ internal object QuickJsExecutor {
                 val rawResult = qjs.evaluate<String>("__spine_resolved_json")
                 TrackLog.d(TAG, "  callExport result (${rawResult.length} chars): ${rawResult.take(500)}")
                 rawResult
-            }.onFailure {
-                TrackLog.e(TAG, "  ✗ callExport FAILED for $moduleId.$functionName: ${it.message}", it)
+            }.onFailure { failure ->
+                // runCatching also catches cancellation. Re-throw it so the
+                // caller's deadline/coroutine cancellation actually stops the
+                // evaluation instead of being reported as a module error.
+                // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                TrackLog.e(TAG, "  ✗ callExport FAILED for $moduleId.$functionName: ${failure.message}", failure)
             }
         }
 
@@ -514,42 +634,41 @@ internal object QuickJsExecutor {
     }
 
     internal fun isPrivateOrLocalAddress(addr: InetAddress): Boolean {
-        if (addr.isLoopbackAddress || addr.isSiteLocalAddress || addr.isLinkLocalAddress || addr.isAnyLocalAddress) return true
-        val hostAddress = addr.hostAddress.orEmpty().lowercase(Locale.ROOT)
-        if (hostAddress == "::1" || hostAddress == "0.0.0.0") return true
-        // IPv4-mapped IPv6 (::ffff:127.0.0.1, etc.)
-        if (hostAddress.startsWith("::ffff:")) {
-            val v4 = hostAddress.substring(7)
-            val parts = v4.split('.')
-            if (parts.size == 4 && parts.all { it.toIntOrNull() != null }) {
-                val b0 = parts[0].toInt()
-                val b1 = parts[1].toInt()
-                if (b0 == 127 || b0 == 10 || b0 == 0 || (b0 == 172 && b1 in 16..31) || (b0 == 192 && b1 == 168) || (b0 == 169 && b1 == 254)) {
-                    return true
-                }
-            }
-        }
-        // Unique Local IPv6 (fc00::/7)
-        if (hostAddress.startsWith("fc") || hostAddress.startsWith("fd")) return true
-        return false
-    }
-
-    internal fun isPrivateOrLocalAddress(host: String): Boolean {
-        val h = host.lowercase(Locale.ROOT).trim()
-        if (h == "localhost" || h.endsWith(".localhost") || h == "::1" || h == "0.0.0.0") return true
-        val parts = h.split('.')
-        if (parts.size == 4 && parts.all { it.toIntOrNull() != null }) {
-            val b0 = parts[0].toInt()
-            val b1 = parts[1].toInt()
-            if (b0 == 127 || b0 == 10 || b0 == 0 || (b0 == 172 && b1 in 16..31) || (b0 == 192 && b1 == 168) || (b0 == 169 && b1 == 254)) {
-                return true
-            }
-        }
-        val resolved = runCatching { InetAddress.getAllByName(host) }.getOrNull()
-        if (resolved != null && resolved.any { isPrivateOrLocalAddress(it) }) {
+        if (addr.isLoopbackAddress || addr.isSiteLocalAddress || addr.isLinkLocalAddress ||
+            addr.isAnyLocalAddress || addr.isMulticastAddress
+        ) {
             return true
         }
-        return false
+        val bytes = addr.address
+        fun octet(i: Int) = bytes[i].toInt() and 0xff
+        if (bytes.size == 4) return isPrivateV4(octet(0), octet(1))
+        // Unique local IPv6, fc00::/7.
+        if ((octet(0) and 0xfe) == 0xfc) return true
+        // An IPv4 address written as IPv6 (::ffff:a.b.c.d), judged as the IPv4 address it is.
+        val mapped = (0 until 10).all { bytes[it].toInt() == 0 } && octet(10) == 0xff && octet(11) == 0xff
+        return mapped && isPrivateV4(octet(12), octet(13))
+    }
+
+    /**
+     * 0/8, 10/8, 127/8, 169.254/16, 172.16/12, 192.168/16, and carrier-grade
+     * NAT's 100.64/10, where Tailscale and some ISPs' home networks live.
+     */
+    private fun isPrivateV4(b0: Int, b1: Int): Boolean =
+        b0 == 0 || b0 == 10 || b0 == 127 ||
+            (b0 == 100 && b1 in 64..127) ||
+            (b0 == 169 && b1 == 254) ||
+            (b0 == 172 && b1 in 16..31) ||
+            (b0 == 192 && b1 == 168)
+
+    internal fun isPrivateOrLocalAddress(host: String): Boolean {
+        val h = host.lowercase(Locale.ROOT).trim().removePrefix("[").removeSuffix("]")
+        if (h == "localhost" || h.endsWith(".localhost") || h == "::1" || h == "0.0.0.0") return true
+        val parts = h.split('.')
+        if (parts.size == 4 && parts.all { it.toIntOrNull() != null } && isPrivateV4(parts[0].toInt(), parts[1].toInt())) {
+            return true
+        }
+        val resolved = runCatching { InetAddress.getAllByName(h) }.getOrNull()
+        return resolved != null && resolved.any { isPrivateOrLocalAddress(it) }
     }
 
     private fun fetchUrlSync(
@@ -602,8 +721,13 @@ internal object QuickJsExecutor {
         }
 
         syncHttpClient.newCall(builder.build()).execute().use { response ->
-            val responseBody = response.body.string()
-            return response.code to responseBody
+            // Read through a window one byte past the cap: a body that fills it
+            // is too big to hand to the VM, whatever its headers claimed.
+            val responseBody = response.peekBody(MAX_RESPONSE_BYTES + 1)
+            if (responseBody.contentLength() > MAX_RESPONSE_BYTES) {
+                throw IOException("Module response is over ${MAX_RESPONSE_BYTES / (1024 * 1024)} MB")
+            }
+            return response.code to responseBody.string()
         }
     }
 

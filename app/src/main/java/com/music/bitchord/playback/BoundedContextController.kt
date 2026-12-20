@@ -5,11 +5,14 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import com.google.common.collect.ImmutableList
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.isUnresolvedSpotify
+import com.music.bitchord.data.model.withoutExplicitSongs
 import com.music.bitchord.data.settings.AppSettings
 import java.util.UUID
 import kotlin.random.Random
@@ -138,15 +141,30 @@ class BoundedContextController(
      * PartySync user-intent path.
      */
     fun startBoundedContext(args: Bundle) {
-        val exoPlayer = player() ?: return
         val requestToken = args.getString(EXTRA_BOUNDED_CONTEXT_SONGS) ?: return
         val request = BoundedContextRequests.take(requestToken) ?: return
+        val result = prepare(request) ?: return
+        val exoPlayer = player() ?: return
+        exoPlayer.setMediaItems(result.mediaItems, result.startIndex, result.startPositionMs)
+        saveBoundedContextSnapshot(exoPlayer)
+        exoPlayer.prepare()
+        exoPlayer.play()
+    }
+
+    /**
+     * Sets up [request] as the bounded context and returns its first window, for
+     * the caller to install: [startBoundedContext] puts it on the player itself,
+     * and a car's play request hands it to the session. Null with no player,
+     * while casting, or with nothing in [request] that plays. Main thread.
+     */
+    fun prepare(request: BoundedContextRequests.Request): MediaSession.MediaItemsWithStartPosition? {
+        val exoPlayer = player() ?: return null
         if (casting()) {
             // MainActivity normally keeps Cast on the full-queue path. This
             // closes the race where a receiver connects after the tap but
             // before this session command is handled.
-            BoundedContextRequests.discard(requestToken)
-            return
+            request.handoffToken?.let(BoundedContextRequests::discard)
+            return null
         }
         BoundedContextPersistence.clearImmediately()
         boundedEditState = BoundedQueueEdits.invalidateContext(boundedEditState)
@@ -160,9 +178,12 @@ class BoundedContextController(
                 playbackSourceType = source.type,
                 playbackSourceId = source.id,
             ) }
-        if (requestedSongs.isEmpty()) return
+        if (requestedSongs.isEmpty()) return null
 
-        val requestedIndex = request.startIndex
+        // request.startIndex counts the unfiltered list; each unresolved row dropped
+        // before it shifts the tapped song down one.
+        val requestedIndex = request.songs.take(request.startIndex.coerceAtLeast(0))
+            .count { !it.isUnresolvedSpotify }
             .coerceIn(requestedSongs.indices)
         val selectedKey = requestedSongs[requestedIndex].contextEntryKey()
         val contextToken = "${source.type.name}:${source.id.orEmpty()}:${UUID.randomUUID()}"
@@ -229,11 +250,44 @@ class BoundedContextController(
 
         val items = boundedMediaItems(plan, window)
         val start = plan.history.size
-        exoPlayer.setMediaItems(items, start.coerceIn(items.indices), 0L)
-        saveBoundedContextSnapshot(exoPlayer)
-        exoPlayer.prepare()
-        exoPlayer.play()
         startBoundedContinuationLoading(contextToken)
+        return MediaSession.MediaItemsWithStartPosition(
+            ImmutableList.copyOf(items), start.coerceIn(items.indices), 0L,
+        )
+    }
+
+    /**
+     * The ended context played again from its first song, rebuilt from the
+     * registry's full record rather than the player's trimmed window: the player
+     * keeps only a few songs behind the current one. Null when there is no
+     * context to restart. Main thread.
+     */
+    fun restartEnded(): MediaSession.MediaItemsWithStartPosition? {
+        // In a party the shared queue is PartySync's to change, not this request's.
+        if (ListenTogether.state.value.inParty) return null
+        val context = boundedContextRegistry.snapshot()
+            ?.takeIf { it.contextToken == boundedContextToken && it.songs.isNotEmpty() } ?: return null
+        val first = context.songs.first()
+        val source = boundedContextSource ?: QueueSource(
+            first.playbackSource ?: return null,
+            first.playbackSourceType ?: return null,
+            first.playbackSourceId,
+        )
+        val token = BoundedContextRequests.put(
+            BoundedContextRequests.Request(
+                songs = context.songs,
+                startIndex = 0,
+                source = source,
+                continuationToken = context.continuationToken,
+                shuffle = QueueShuffle.enabled.value,
+            ),
+        )
+        val result = prepare(checkNotNull(BoundedContextRequests.take(token)))
+        if (result == null) {
+            BoundedContextRequests.discard(token)
+            return null
+        }
+        return MediaSession.MediaItemsWithStartPosition(result.mediaItems, result.startIndex, 0L)
     }
 
     /** Clears local bounded state before a non-context queue replaces the player. */
@@ -286,7 +340,10 @@ class BoundedContextController(
                 }
                 failures = 0
                 val source = boundedContextSource
-                val songs = page.songs.map { song ->
+                // The page the queue started from was shown without them; so
+                // is the rest of it as it comes in.
+                val pageSongs = if (AppSettings.hideExplicit.value) page.songs.withoutExplicitSongs() else page.songs
+                val songs = pageSongs.map { song ->
                     if (source == null) song else song.copy(
                         queueTier = QueueTier.CONTEXT,
                         playbackSource = source.title,

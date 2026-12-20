@@ -322,6 +322,40 @@ suspend fun MediaController.replayFromHistory(index: Int, song: Song): Boolean =
         false
     }
 
+/**
+ * Takes several queue rows out together: [rows] are timeline indices with the
+ * media id each should still hold. False when the service refused or none
+ * still matched. Undo with [undoQueueRowRemoval].
+ */
+suspend fun MediaController.removeQueueRows(rows: List<Pair<Int, String>>): Boolean =
+    try {
+        val bundle = Bundle().apply {
+            putIntArray(EXTRA_QUEUE_ROW_INDICES, rows.map { it.first }.toIntArray())
+            putStringArrayList(EXTRA_QUEUE_ROW_MEDIA, ArrayList(rows.map { it.second }))
+        }
+        sendCustomCommand(
+            SessionCommand(ACTION_QUEUE_REMOVE_ROWS, Bundle.EMPTY),
+            bundle,
+        ).await().resultCode == SessionResult.RESULT_SUCCESS
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+
+/** Puts back the rows the last [removeQueueRows] took. False when the queue had moved on. */
+suspend fun MediaController.undoQueueRowRemoval(): Boolean =
+    try {
+        sendCustomCommand(
+            SessionCommand(ACTION_QUEUE_UNDO_REMOVE, Bundle.EMPTY),
+            Bundle.EMPTY,
+        ).await().resultCode == SessionResult.RESULT_SUCCESS
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+
 /** Mirrors the controller into Compose state, polling position while playing. */
 @Composable
 fun rememberPlayerState(controller: MediaController?): PlayerState {
@@ -478,6 +512,7 @@ fun MediaItem.toSong() = Song(
     isVideo = mediaMetadata.extras?.getBoolean(EXTRA_IS_VIDEO) == true,
     isVideoOrigin = mediaMetadata.extras?.getBoolean(EXTRA_VIDEO_ORIGIN) == true ||
         mediaMetadata.extras?.getBoolean(EXTRA_IS_VIDEO) == true,
+    isPodcast = mediaMetadata.extras?.getBoolean(EXTRA_IS_PODCAST) == true,
     setVideoId = mediaMetadata.extras?.getString(EXTRA_SET_VIDEO_ID),
     sourceQuality = mediaMetadata.extras?.getString(EXTRA_SOURCE_QUALITY),
     sourceHiRes = mediaMetadata.extras?.getBoolean(EXTRA_SOURCE_HI_RES) == true,
@@ -582,7 +617,7 @@ internal const val EXTRA_LOCAL_PATH = "bitchord.localPath"
  * to the live queue and matching code.
  */
 private const val EXTRA_DURATION = "bitchord.durationText"
-private const val EXTRA_EXPLICIT = "bitchord.explicit"
+internal const val EXTRA_EXPLICIT = "bitchord.explicit"
 
 /**
  * @see Song.sourceQuality — carried so an addon row rebuilt from the queue
@@ -593,6 +628,7 @@ private const val EXTRA_SOURCE_QUALITY = "bitchord.sourceQuality"
 private const val EXTRA_SOURCE_HI_RES = "bitchord.sourceHiRes"
 private const val EXTRA_IS_VIDEO = "bitchord.isVideo"
 private const val EXTRA_VIDEO_ORIGIN = "bitchord.isVideoOrigin"
+private const val EXTRA_IS_PODCAST = "bitchord.isPodcast"
 
 /** Set only on the replacement item produced by [QualityUpgrade]. */
 const val EXTRA_QUALITY_UPGRADED = "bitchord.qualityUpgraded"
@@ -671,10 +707,9 @@ private fun Song.pickedMixQuery(configId: String): String {
 /**
  * Should a track with a downloaded file play that file, or stream?
  *
- * Network-always-wins, decided from [AppSettings.effectiveOffline]: the switch
- * in Settings, or the detector, or either — never a value read from one and
- * forgotten about the other. The detector is optimistic about a network and
- * waits out a handover before believing one has gone. Getting this wrong is
+ * Network-always-wins, decided from [AppSettings.effectiveOffline]: the
+ * network detector's verdict, which is optimistic about a network and waits
+ * out a handover before believing one has gone. Getting this wrong is
  * survivable in one direction only: a stream that fails falls back to the file
  * ([PlaybackService.fallbackOnlineStreamToFile]), while a stale file cannot
  * fall forward.
@@ -683,10 +718,8 @@ internal fun shouldPlayLocalFile(hasLocalFile: Boolean, canStream: Boolean): Boo
     hasLocalFile && !canStream
 
 /**
- * The same question, asked of the app's own answers rather than of two
- * booleans someone remembered to combine: [AppSettings.effectiveOffline] is the
- * manual switch OR the detector, so a caller cannot get this wrong by reading
- * one and forgetting the other.
+ * The same question, asked of the app's own answer: whether
+ * [AppSettings.effectiveOffline] says there is no network to stream from.
  */
 internal fun shouldPlayLocalFile(hasLocalFile: Boolean): Boolean =
     shouldPlayLocalFile(
@@ -796,7 +829,7 @@ fun Song.toMediaItem(): MediaItem {
                 if (queueTier != QueueTier.CONTEXT || queueEntryId != null || fromAutoplay ||
                     offlineUri != null || durationText != null ||
                     artistId != null || albumId != null || setVideoId != null ||
-                    isExplicit != null || isVideo || isVideoOrigin || radioName != null ||
+                    isExplicit != null || isVideo || isVideoOrigin || isPodcast || radioName != null ||
                     sourceQuality != null ||
                     playbackSource != null || playbackSourceType != null || playbackSourceId != null
                 ) {
@@ -818,6 +851,7 @@ fun Song.toMediaItem(): MediaItem {
                             EXTRA_EXPLICIT to isExplicit,
                             EXTRA_IS_VIDEO to isVideo,
                             EXTRA_VIDEO_ORIGIN to isVideoOrigin,
+                            EXTRA_IS_PODCAST to isPodcast,
                             EXTRA_SOURCE_QUALITY to sourceQuality,
                             EXTRA_SOURCE_HI_RES to sourceHiRes,
                         ),

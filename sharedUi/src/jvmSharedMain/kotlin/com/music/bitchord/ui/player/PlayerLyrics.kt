@@ -97,21 +97,26 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.withSaveLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import org.jetbrains.compose.resources.Font
@@ -1520,10 +1525,8 @@ private fun ContentDrawScope.sweepTo(
 }
 
 /**
- * The translate control, sized and lit like every other disc in the player —
- * see [CircleGlyph]. Its own composable rather than a [CircleGlyph] call
- * because it has a fourth state the others do not: a request in flight, which
- * takes the icon's place rather than sitting beside it.
+ * The translate control: a disc, lit while the translation is showing. A
+ * request in flight takes the icon's place rather than sitting beside it.
  */
 @Composable
 internal fun TranslationToggleButton(
@@ -2867,6 +2870,97 @@ private const val LYRIC_FADE_FRACTION = 0.28f
 private const val LYRIC_FADE_MIN_MS = 160f
 private const val LYRIC_FADE_MAX_MS = 700f
 
+/** The share of a line's time spent before, and by the end of, its scroll across the strip. */
+private const val STRIP_SCROLL_START = 0.12f
+private const val STRIP_SCROLL_END = 0.82f
+/** How far a scrolling line fades out at the strip's edge, where there is more of it to see. */
+private val STRIP_EDGE_FADE = 22.dp
+
+/**
+ * How far along a line too long for the strip has scrolled, 0 to 1: it holds
+ * still at its start for a moment, eases across, and rests on its end before
+ * the next line comes, so the whole line has been on screen by the time it is
+ * over.
+ */
+private fun stripScrollAmount(positionMs: Long, startMs: Long, endMs: Long): Float {
+    if (endMs <= startMs) return 0f
+    val progress = (positionMs - startMs).toFloat() / (endMs - startMs)
+    val t = ((progress - STRIP_SCROLL_START) / (STRIP_SCROLL_END - STRIP_SCROLL_START)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+/**
+ * Lays a lyric out at its full width and, where that is wider than the strip,
+ * slides it across by [amount] instead of cutting it short with an ellipsis.
+ * The edge with more text past it fades out. A line that fits is left exactly
+ * as it was.
+ */
+@Composable
+private fun Modifier.lyricStripScroll(
+    rtl: Boolean,
+    rasterizeText: Boolean,
+    amount: () -> Float,
+): Modifier {
+    val overflow = remember { mutableFloatStateOf(0f) }
+    return this
+        .drawWithCache {
+            val outset = GLOW_ROOM.toPx()
+            val bounds = Rect(0f, -outset, size.width, size.height + outset)
+            val paint = Paint()
+            val fadeWidth = minOf(STRIP_EDGE_FADE.toPx(), size.width / 3f)
+            onDrawWithContent {
+                val range = overflow.floatValue
+                if (range <= 0f) {
+                    drawContent()
+                } else if (fadeWidth > 0f) {
+                    val consumed = range * amount()
+                    val startFade = (consumed / fadeWidth).coerceIn(0f, 1f)
+                    val endFade = ((range - consumed) / fadeWidth).coerceIn(0f, 1f)
+                    val leftFade = if (rtl) endFade else startFade
+                    val rightFade = if (rtl) startFade else endFade
+                    val edge = fadeWidth / size.width
+                    // Cut off at the sides only: the line's ascenders and
+                    // descenders keep the room above and below it.
+                    clipRect(top = bounds.top, bottom = bounds.bottom) {
+                        drawContext.canvas.withSaveLayer(bounds, paint) {
+                            this@onDrawWithContent.drawContent()
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    0f to Color.White.copy(alpha = 1f - leftFade),
+                                    edge to Color.White,
+                                    (1f - edge) to Color.White,
+                                    1f to Color.White.copy(alpha = 1f - rightFade),
+                                ),
+                                topLeft = bounds.topLeft,
+                                size = bounds.size,
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        .layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+            val width = constraints.constrainWidth(placeable.width)
+            val range = (placeable.width - width).coerceAtLeast(0).toFloat()
+            overflow.floatValue = range
+            layout(width, placeable.height) {
+                if (range <= 0f || width == 0) {
+                    placeable.place(0, 0)
+                } else {
+                    placeable.placeWithLayer(0, 0) {
+                        // A plain line moves as one picture, rather than each
+                        // glyph snapping to the pixel grid as it goes.
+                        if (rasterizeText) compositingStrategy = CompositingStrategy.Offscreen
+                        val consumed = range * amount()
+                        translationX = if (rtl) consumed - range else -consumed
+                    }
+                }
+            }
+        }
+}
+
 /**
  * The single lyric line above the scrubber.
  *
@@ -3026,20 +3120,45 @@ private fun CurrentLyricLine(
                 val remaining = (end - clock.longValue).toFloat()
                 alpha = 0.78f * (remaining / fade).coerceIn(0f, 1f)
             }
+            // A line too long for the strip scrolls across it in step with the
+            // song, so all of it is read before the next one comes.
+            val scrolling = if (supportsLyricStripMarquee && lineItem != null && !lineItem.isGap) {
+                val start = lineItem.timeMs
+                val displayEnd = lines.getOrNull(itemIndex + 1)?.timeMs
+                    ?: durationMs.takeIf { it > start }
+                    ?: (start + 4_000L)
+                // A word-synced line reaches its end by the time its last word
+                // is sung, rather than while the music runs on after it.
+                val sungEnd = swept?.words?.lastOrNull()?.endMs
+                val end = if (sungEnd != null && sungEnd > start) minOf(sungEnd, displayEnd) else displayEnd
+                val amount = remember(clock, start, end) {
+                    derivedStateOf(structuralEqualityPolicy()) {
+                        stripScrollAmount(clock.longValue, start, end)
+                    }
+                }
+                fading.lyricStripScroll(rtl = isRtl(lineText), rasterizeText = swept == null) { amount.value }
+            } else {
+                fading
+            }
             if (swept != null) {
                 SweptLyricLine(
                     line = swept,
                     clock = clock,
-                    style = voiceStyle(stripStyle, text, alignEnd = false, laneLocked = false),
+                    style = voiceStyle(
+                        stripStyle,
+                        if (supportsLyricStripMarquee) lineText else text,
+                        alignEnd = false,
+                        laneLocked = false,
+                    ),
                     dimAlpha = UNSUNG_ALPHA_STRIP,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     rise = false,
-                    modifier = fading,
+                    modifier = scrolling,
                 )
             } else {
                 Text(
-                    modifier = fading,
+                    modifier = scrolling,
                     text = lineText,
                     style = voiceStyle(
                         stripStyle.copy(

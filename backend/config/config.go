@@ -50,6 +50,13 @@ func getBool(key string, fallback bool) bool {
 	return parsed
 }
 
+func getString(key string, fallback string) string {
+	if val := strings.TrimSpace(os.Getenv(key)); val != "" {
+		return val
+	}
+	return fallback
+}
+
 func getOrigin(key string) string {
 	val := strings.TrimRight(strings.TrimSpace(os.Getenv(key)), "/")
 	if val == "" {
@@ -80,6 +87,9 @@ var (
 	PlayLeadMs           = getInt("JAM_PLAY_LEAD_MS", 350)
 	DisconnectGraceMs    = int64(getInt("JAM_DISCONNECT_GRACE_MS", 45000))
 	EmptyPartyTTLMs      = int64(getInt("JAM_EMPTY_PARTY_TTL_MS", 120000))
+	// A party nobody has ever connected to gives its slot back after this,
+	// well before the empty-party grace a real one gets.
+	UnclaimedPartyTTLMs  = int64(getInt("JAM_UNCLAIMED_PARTY_TTL_MS", 60000))
 	PartyMaxAgeMs        = int64(getInt("JAM_PARTY_MAX_AGE_MS", 12*60*60*1000))
 	ControlRatePerSecond = float64(getInt("JAM_CONTROL_RATE_PER_SECOND", 25))
 	MaxUpcomingQueue     = getInt("JAM_MAX_UPCOMING_QUEUE", 25)
@@ -88,6 +98,12 @@ var (
 	// starting ceiling; raise it only after measuring CPU and memory usage.
 	MaxParties           = getInt("JAM_MAX_PARTIES", 50)
 	CreateRatePerMinute  = getInt("JAM_CREATE_RATE_PER_MINUTE", 2)
+	// Live parties one client address may hold at once. Without it, one
+	// address that keeps a socket open in each party it makes fills every
+	// slot in about 25 minutes at two creates a minute. 0 turns it off.
+	MaxPartiesPerIP      = getInt("JAM_MAX_PARTIES_PER_IP", 3)
+	// Preview, join, get and socket requests per client per minute.
+	LookupRatePerMinute  = getInt("JAM_LOOKUP_RATE_PER_MINUTE", 30)
 	RateLimitMaxEntries  = getInt("JAM_RATE_LIMIT_MAX_ENTRIES", 10000)
 	RequestMaxBytes      = int64(getInt("JAM_REQUEST_MAX_BYTES", 16*1024))
 	WebSocketMaxBytes    = int64(getInt("JAM_WEBSOCKET_MAX_BYTES", 16*1024))
@@ -95,6 +111,12 @@ var (
 	FrameRatePerSecond   = float64(getInt("JAM_FRAME_RATE_PER_SECOND", 30))
 	AllowedOrigins       = getCSV("JAM_ALLOWED_ORIGINS", "")
 	TrustProxy           = getBool("JAM_TRUST_PROXY", false)
+	// With TrustProxy: a header a proxy overwrites with the client's address
+	// (Cloudflare's CF-Connecting-IP, in front of Render), read first.
+	ClientIPHeader       = getString("JAM_CLIENT_IP_HEADER", "")
+	// With TrustProxy: how many proxies append to X-Forwarded-For. The client
+	// is that many entries from the right.
+	TrustedProxyHops     = getInt("JAM_TRUSTED_PROXY_HOPS", 1)
 	PublicOrigin         = getOrigin("JAM_PUBLIC_ORIGIN")
 	Port                 = getInt("PORT", 8000)
 )

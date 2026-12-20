@@ -49,7 +49,9 @@ import com.composables.sfsymbols.monochrome.SFHeart
 import com.composables.sfsymbols.monochrome.SFHeartFill
 import com.composables.sfsymbols.monochrome.SFHifispeaker
 import com.composables.sfsymbols.monochrome.SFIcloud
+import com.composables.sfsymbols.monochrome.SFIcloudAndArrowUp
 import com.composables.sfsymbols.monochrome.SFIcloudSlash
+import com.composables.sfsymbols.monochrome.SFIphone
 import com.composables.sfsymbols.monochrome.SFInfoCircle
 import com.composables.sfsymbols.monochrome.SFInternaldrive
 import com.composables.sfsymbols.monochrome.SFKey
@@ -58,6 +60,7 @@ import com.composables.sfsymbols.monochrome.SFLine3Horizontal
 import com.composables.sfsymbols.monochrome.SFLine3HorizontalDecreaseCircle
 import com.composables.sfsymbols.monochrome.SFLivephotoSlash
 import com.composables.sfsymbols.monochrome.SFLock
+import com.composables.sfsymbols.monochrome.SFMagnifyingglass
 import com.composables.sfsymbols.monochrome.SFMoonZzz
 import com.composables.sfsymbols.monochrome.SFMusicMicrophone
 import com.composables.sfsymbols.monochrome.SFMusicNote
@@ -78,6 +81,7 @@ import com.composables.sfsymbols.monochrome.SFPlay
 import com.composables.sfsymbols.monochrome.SFPlayCircle
 import com.composables.sfsymbols.monochrome.SFPlus
 import com.composables.sfsymbols.monochrome.SFPuzzlepieceExtension
+import com.composables.sfsymbols.monochrome.SFQuoteBubble
 import com.composables.sfsymbols.monochrome.SFRecordCircle
 import com.composables.sfsymbols.monochrome.SFRectanglePortraitAndArrowRight
 import com.composables.sfsymbols.monochrome.SFRectangleSlash
@@ -93,6 +97,7 @@ import com.composables.sfsymbols.monochrome.SFSquareStack
 import com.composables.sfsymbols.monochrome.SFStar
 import com.composables.sfsymbols.monochrome.SFStarFill
 import com.composables.sfsymbols.monochrome.SFStopwatch
+import com.composables.sfsymbols.monochrome.SFSunLefthalfFilled
 import com.composables.sfsymbols.monochrome.SFSunMax
 import com.composables.sfsymbols.monochrome.SFTag
 import com.composables.sfsymbols.monochrome.SFTextAlignleft
@@ -105,6 +110,7 @@ import com.composables.sfsymbols.monochrome.SFTrash
 import com.composables.sfsymbols.monochrome.SFVideo
 import com.composables.sfsymbols.monochrome.SFWaterWaves
 import com.composables.sfsymbols.monochrome.SFWaveform
+import com.composables.sfsymbols.monochrome.SFWaveformCircle
 import com.composables.sfsymbols.monochrome.SFWifi
 import com.composables.sfsymbols.monochrome.SFWrenchAndScrewdriver
 import com.composables.sfsymbols.monochrome.SFXmark
@@ -135,6 +141,7 @@ object SfIcons {
     val AutoAwesome: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSparkles) }
     val BarChart: ImageVector by lazy { bold(SfSymbols.Monochrome.SFChartBar) }
     val Bluetooth: ImageVector by lazy { bold(SfSymbols.Monochrome.SFHeadphones) }
+    val Headphones: ImageVector by lazy { bold(SfSymbols.Monochrome.SFHeadphones) }
     val BlurOff: ImageVector by lazy { bold(SfSymbols.Monochrome.SFDrop) }
     val BlurOn: ImageVector by lazy { bold(SfSymbols.Monochrome.SFDropHalffull) }
     val Brightness: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSunMax) }
@@ -143,10 +150,13 @@ object SfIcons {
     val ChevronRight: ImageVector by lazy { bold(SfSymbols.Monochrome.SFChevronRight) }
     val Clock: ImageVector by lazy { bold(SfSymbols.Monochrome.SFClock) }
     val Cloud: ImageVector by lazy { bold(SfSymbols.Monochrome.SFIcloud) }
+    val CloudUpload: ImageVector by lazy { bold(SfSymbols.Monochrome.SFIcloudAndArrowUp) }
+    val Phone: ImageVector by lazy { bold(SfSymbols.Monochrome.SFIphone) }
     val CloudDone: ImageVector by lazy { bold(SfSymbols.Monochrome.SFCheckmarkIcloud) }
     val CloudOff: ImageVector by lazy { bold(SfSymbols.Monochrome.SFIcloudSlash) }
     val ContentCopy: ImageVector by lazy { bold(SfSymbols.Monochrome.SFDocumentOnDocument) }
     val DeleteSweep: ImageVector by lazy { bold(SfSymbols.Monochrome.SFTrash) }
+    val DirectSource: ImageVector by lazy { bold(SfSymbols.Monochrome.SFWaveformCircle) }
     val Dns: ImageVector by lazy { bold(SfSymbols.Monochrome.SFServerRack) }
     val Download: ImageVector by lazy { bold(SfSymbols.Monochrome.SFArrowDownCircle) }
     val DragHandle: ImageVector by lazy { bold(SfSymbols.Monochrome.SFLine3Horizontal) }
@@ -173,6 +183,7 @@ object SfIcons {
     val Lock: ImageVector by lazy { bold(SfSymbols.Monochrome.SFLock) }
     val Login: ImageVector by lazy { bold(SfSymbols.Monochrome.SFArrowRightCircle) }
     val Logout: ImageVector by lazy { bold(SfSymbols.Monochrome.SFRectanglePortraitAndArrowRight) }
+    val Lyrics: ImageVector by lazy { bold(SfSymbols.Monochrome.SFQuoteBubble) }
     val Miscellaneous: ImageVector by lazy { bold(SfSymbols.Monochrome.SFEllipsisCircle) }
     val MotionPhotosOff: ImageVector by lazy { bold(SfSymbols.Monochrome.SFLivephotoSlash) }
     val MusicNote: ImageVector by lazy { bold(SfSymbols.Monochrome.SFMusicNote) }
@@ -183,6 +194,7 @@ object SfIcons {
     val PlayCircle: ImageVector by lazy { bold(SfSymbols.Monochrome.SFPlayCircle) }
     val PlaylistPlay: ImageVector by lazy { bold(SfSymbols.Monochrome.SFMusicNoteList) }
     val RadioButtonChecked: ImageVector by lazy { bold(SfSymbols.Monochrome.SFRecordCircle) }
+    val Search: ImageVector by lazy { bold(SfSymbols.Monochrome.SFMagnifyingglass) }
     val Settings: ImageVector by lazy { bold(SfSymbols.Monochrome.SFGearshape) }
     val Share: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSquareAndArrowUp) }
     val ShowChart: ImageVector by lazy { bold(SfSymbols.Monochrome.SFChartLineUptrendXyaxis) }
@@ -191,6 +203,7 @@ object SfIcons {
     val Storage: ImageVector by lazy { bold(SfSymbols.Monochrome.SFInternaldrive) }
     val SurroundSound: ImageVector by lazy { bold(SfSymbols.Monochrome.SFHifispeaker) }
     val SwitchAccount: ImageVector by lazy { bold(SfSymbols.Monochrome.SFPersonCropCircle) }
+    val Theme: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSunLefthalfFilled) }
     val Translate: ImageVector by lazy { bold(SfSymbols.Monochrome.SFCharacterBubble) }
     val Tune: ImageVector by lazy { bold(SfSymbols.Monochrome.SFSliderHorizontal3) }
     val Usb: ImageVector by lazy { bold(SfSymbols.Monochrome.SFCableConnector) }

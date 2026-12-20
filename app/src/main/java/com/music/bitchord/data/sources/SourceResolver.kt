@@ -306,6 +306,92 @@ object SourceResolver {
     }
 
     /**
+     * The audio row an enabled addon holds for [target], for "Replace music
+     * videos with tracks", or null when no addon has it.
+     *
+     * A row, not a stream: the caller is replacing a music-video queue entry
+     * with the catalogue track, and the ordinary playback path resolves and
+     * upgrades the stream from it later. Nothing is length-checked here beyond
+     * [TrackMatcher]'s own comparison, so the same file checks that guard every
+     * other addon stream still run when this row actually plays.
+     *
+     * Every addon is asked at once, so two catalogues cost the quicker one's
+     * round trip rather than the sum. A video target is matched with
+     * [TrackMatcher.bestOfficialAudioForVideo] after the ordinary matcher,
+     * because a music video can legitimately run longer than its audio release.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    suspend fun addonAudioFor(target: TrackMatcher.Target): Song? {
+        if (target.title.isBlank()) return null
+        val addons = SourceRegistry.activeForPlayback().filter { it.kind == SourceKind.ADDON }
+        if (addons.isEmpty()) return null
+        return audioTrackAcross(addons, target)
+    }
+
+    /**
+     * The same lookup as [addonAudioFor], over [sources] rather than the
+     * registry. Kept separate so the race can be tested without a configured
+     * source list.
+     */
+    internal suspend fun audioTrackAcross(
+        sources: List<MusicSource>,
+        target: TrackMatcher.Target,
+    ): Song? = coroutineScope {
+        val queries = TrackMatcher.queries(target)
+        if (queries.isEmpty()) return@coroutineScope null
+        val rank = sources.withIndex().associate { (index, source) -> source to index }
+        val request = requestForNow()
+        val running: MutableList<Deferred<Pair<MusicSource, Song?>>> = sources.map { source ->
+            async {
+                source to searchAudioTrack(source, queries, target, request)
+            }
+        }.toMutableList()
+        try {
+            while (running.isNotEmpty()) {
+                val first = select<Deferred<Pair<MusicSource, Song?>>> {
+                    running.forEach { candidate -> candidate.onAwait { candidate } }
+                }
+                // Fold in anything that crossed the line while that one was
+                // awaited, so registry order still decides between answers
+                // that arrived together.
+                val ready = listOf(first) + running.filter { it !== first && it.isCompleted }
+                running.removeAll(ready.toSet())
+                val winner = ready
+                    .map { it.await() }
+                    .filter { it.second != null }
+                    .minByOrNull { rank.getValue(it.first) }
+                if (winner != null) return@coroutineScope winner.second
+            }
+            null
+        } finally {
+            running.forEach { it.cancel() }
+        }
+    }
+
+    private suspend fun searchAudioTrack(
+        source: MusicSource,
+        queries: List<String>,
+        target: TrackMatcher.Target,
+        request: StreamRequest,
+    ): Song? {
+        for (query in queries) {
+            val candidates = attempt(source) {
+                source.search(
+                    query,
+                    limit = MATCH_CANDIDATES,
+                    request = request,
+                )
+            } ?: return null
+            val audio = candidates.filterNot { it.isVideo }
+            TrackMatcher.best(audio, target)?.let { return it }
+            if (target.isVideo) {
+                TrackMatcher.bestOfficialAudioForVideo(audio, target)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /**
      * The addons Direct Source Stream plays from: enabled, inside the
      * connection's ceiling, and ranked above YouTube — in rank order.
      *
@@ -318,7 +404,9 @@ object SourceResolver {
     fun directAddons(): List<MusicSource> {
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return emptyList()
-        return rankedAbove(youtube.configId, active).filter { it.kind == SourceKind.ADDON }
+        return rankedAbove(youtube.configId, active).filter {
+            it.kind == SourceKind.ADDON || it.kind == SourceKind.TIDAL || it.kind == SourceKind.HIRES
+        }
     }
 
     /**
@@ -546,7 +634,22 @@ object SourceResolver {
         // Thirteen seconds of a 143-second track played at the wrong bitrate,
         // and the seam then landed mid-song rather than near its start. Raced,
         // the same swap happens inside a second.
-        val (source, chosen) = bestAcross(
+        val found = upgradeCandidatesFor(target, playing, servedBy)
+        val (source, chosen) = found.firstOrNull() ?: return null
+        TrackLog.d(TAG, "upgrade found: '${target.title}' at ${chosen.format.summary} from ${source.displayName}")
+        return chosen
+    }
+
+    suspend fun upgradeCandidatesFor(
+        target: TrackMatcher.Target,
+        playing: StreamFormat? = null,
+        servedBy: String? = null,
+    ): List<Pair<MusicSource, SourceStream>> {
+        if (target.title.isBlank() || target.durationSec == null || target.isVideo) return emptyList()
+        val request = requestForNow()
+        val active = SourceRegistry.activeForPlayback()
+        val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return emptyList()
+        val candidates = bestAcrossCandidates(
             rankedAbove(youtube.configId, active).filterNot { it.configId == servedBy },
             target,
             request,
@@ -556,12 +659,6 @@ object SourceResolver {
             driftSec = upgradeSlackSec(),
         ) { candidate, stream ->
             worthSwapping(stream.format, playing).also { worth ->
-                // Named rather than skipped silently. This is the one refusal
-                // in the upgrade path that discards a stream already found,
-                // matched and length-checked, and a silent skip reads in the log
-                // exactly like a source having nothing — which is how a null
-                // [playing] came to quietly turn the whole cached-track path
-                // lossless-only for a while without leaving a trace.
                 if (!worth) {
                     TrackLog.d(
                         TAG,
@@ -570,9 +667,11 @@ object SourceResolver {
                     )
                 }
             }
-        } ?: return null
-        TrackLog.d(TAG, "upgrade found: '${target.title}' at ${chosen.format.summary} from ${source.displayName}")
-        return chosen
+        }
+        for ((source, stream) in candidates) {
+            TrackLog.d(TAG, "upgrade candidate: '${target.title}' at ${stream.format.summary} from ${source.displayName}")
+        }
+        return candidates
     }
 
     /**
@@ -1006,7 +1105,7 @@ object SourceResolver {
      * @return the winning source alongside its stream, so callers can name it in
      *   a log line without searching the list again.
      */
-    internal suspend fun bestAcross(
+    internal suspend fun bestAcrossCandidates(
         sources: List<MusicSource>,
         target: TrackMatcher.Target,
         request: StreamRequest,
@@ -1019,7 +1118,7 @@ object SourceResolver {
         refine: suspend (MusicSource, SourceStream) -> SourceStream? = { _, stream -> stream },
         timeoutMs: Long? = null,
         accept: (MusicSource, SourceStream) -> Boolean = { _, _ -> true },
-    ): Pair<MusicSource, SourceStream>? = coroutineScope {
+    ): List<Pair<MusicSource, SourceStream>> = coroutineScope {
         val until = timeoutMs?.let { System.nanoTime() + it * 1_000_000 }
         val rank = sources.withIndex().associate { (index, source) -> source to index }
         val running: MutableList<Deferred<Pair<MusicSource, SourceStream?>>> = sources
@@ -1039,7 +1138,7 @@ object SourceResolver {
                 }
             }
             .toMutableList()
-        var best: Pair<MusicSource, SourceStream>? = null
+        val accepted = mutableListOf<Pair<MusicSource, SourceStream>>()
         try {
             while (running.isNotEmpty()) {
                 val awaiting = suspend {
@@ -1052,33 +1151,56 @@ object SourceResolver {
                 } else {
                     withTimeoutOrNull(remainingMs(until)) { awaiting() } ?: break
                 }
-                // Anything that crossed the line while that one was being waited
-                // on is already sitting there. Folding those in costs no time at
-                // all and is what lets rank break a tie between two sources that
-                // both answered quickly.
                 val ready = listOf(first) + running.filter { it !== first && it.isCompleted }
                 running -= ready.toSet()
                 for (done in ready) {
                     val (source, stream) = done.await()
                     if (stream == null) continue
                     if (!accept(source, stream)) continue
-                    val held = best
-                    val wins = held == null || isBetter(stream.format, held.second.format) ||
-                        (!isBetter(held.second.format, stream.format) && rank.getValue(source) < rank.getValue(held.first))
-                    if (wins) best = source to stream
+                    accepted += (source to stream)
                 }
-                // Playback needs the first usable answer so sound can start.
-                // An upgrade is different: it runs while audio is already
-                // playing, and its caller explicitly requested every source's
-                // patient result. Let every source finish so a fast lower tier
-                // cannot cancel a later, better rendition.
-                if (best != null && !waitForAll) break
+                if (accepted.isNotEmpty() && !waitForAll) break
             }
         } finally {
             running.forEach { it.cancel() }
         }
-        best
+        accepted.sortedWith { a, b ->
+            when {
+                isBetter(a.second.format, b.second.format) -> -1
+                isBetter(b.second.format, a.second.format) -> 1
+                else -> rank.getValue(a.first).compareTo(rank.getValue(b.first))
+            }
+        }
     }
+
+    internal suspend fun bestAcross(
+        sources: List<MusicSource>,
+        target: TrackMatcher.Target,
+        request: StreamRequest,
+        waitForAll: Boolean = false,
+        strictLength: Boolean = false,
+        requireSharedArtist: Boolean = false,
+        driftSec: Int = UPGRADE_DRIFT_SEC,
+        lengthLater: (suspend () -> Int?)? = null,
+        checkFileLength: Boolean = false,
+        refine: suspend (MusicSource, SourceStream) -> SourceStream? = { _, stream -> stream },
+        timeoutMs: Long? = null,
+        accept: (MusicSource, SourceStream) -> Boolean = { _, _ -> true },
+    ): Pair<MusicSource, SourceStream>? =
+        bestAcrossCandidates(
+            sources = sources,
+            target = target,
+            request = request,
+            waitForAll = waitForAll,
+            strictLength = strictLength,
+            requireSharedArtist = requireSharedArtist,
+            driftSec = driftSec,
+            lengthLater = lengthLater,
+            checkFileLength = checkFileLength,
+            refine = refine,
+            timeoutMs = timeoutMs,
+            accept = accept,
+        ).firstOrNull()
 
     /**
      * Searches [source] for the recording in [target] and streams it if one of

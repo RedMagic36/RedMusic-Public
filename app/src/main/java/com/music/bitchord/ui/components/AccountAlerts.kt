@@ -117,16 +117,22 @@ fun ListenBrainzTokenAlert(
     }
 }
 
+/**
+ * Last.fm sign-in through Last.fm's own page.
+ *
+ * [onSignIn] opens that page in the browser; while [waiting], the caller is
+ * asking Last.fm whether it has been approved, and this says so. The button
+ * stays live in that state so a page closed by accident can be opened again.
+ * No username or password passes through the app.
+ *
+ * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+ */
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun LastfmLoginAlert(
     hazeState: HazeState,
-    usernameInput: String,
-    onUsernameInputChange: (String) -> Unit,
-    passwordInput: String,
-    onPasswordInputChange: (String) -> Unit,
+    waiting: Boolean,
     error: String?,
-    loading: Boolean,
     onSignIn: () -> Unit,
     onDismiss: () -> Unit,
     animatedScope: AnimatedVisibilityScope? = null,
@@ -145,38 +151,20 @@ fun LastfmLoginAlert(
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = error ?: stringResource(R.string.lastfm_login_description),
-                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                text = error ?: stringResource(
+                    if (waiting) R.string.lastfm_waiting_for_approval else R.string.lastfm_login_description,
+                ),
+                modifier = Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
                 color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
-            PillTextField(
-                value = usernameInput,
-                onValueChange = onUsernameInputChange,
-                placeholder = stringResource(R.string.username),
-                enabled = !loading,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            )
-            Spacer(Modifier.height(8.dp))
-            PillTextField(
-                value = passwordInput,
-                onValueChange = onPasswordInputChange,
-                placeholder = stringResource(R.string.password),
-                enabled = !loading,
-                isPassword = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = { if (usernameInput.isNotBlank() && passwordInput.isNotBlank()) onSignIn() },
-                ),
-            )
         }
         AlertRule()
         AlertAction(
-            label = if (loading) stringResource(R.string.signing_in) else stringResource(R.string.sign_in),
+            label = stringResource(if (waiting) R.string.lastfm_open_again else R.string.lastfm_continue_in_browser),
             emphasised = true,
             onClick = onSignIn,
-            enabled = !loading && usernameInput.isNotBlank() && passwordInput.isNotBlank(),
         )
         val dismiss = LocalAlertDismiss.current ?: onDismiss
         AlertRule()
@@ -184,7 +172,6 @@ fun LastfmLoginAlert(
             label = stringResource(R.string.cancel),
             emphasised = false,
             onClick = dismiss,
-            enabled = !loading,
         )
     }
 }
@@ -365,6 +352,12 @@ fun ServerEditorAlert(
     onRemove: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     animatedScope: AnimatedVisibilityScope? = null,
+    /**
+     * A standing warning about what is typed in, such as a password about to go
+     * over plain http://. Shown under the status in the error colour, and kept up
+     * after a test passes, since a working connection doesn't make it safe.
+     */
+    caution: String? = null,
 ) {
     AlertScaffold(hazeState = hazeState, onDismiss = { if (!testing) onDismiss() }, animatedScope = animatedScope) {
         Column(
@@ -381,7 +374,7 @@ fun ServerEditorAlert(
             )
             Text(
                 text = status ?: description,
-                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                modifier = Modifier.padding(top = 4.dp, bottom = if (caution == null) 14.dp else 6.dp),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
                 color = when {
                     status == null -> MaterialTheme.colorScheme.onSurface
@@ -390,6 +383,15 @@ fun ServerEditorAlert(
                 },
                 textAlign = TextAlign.Center,
             )
+            if (caution != null) {
+                Text(
+                    text = caution,
+                    modifier = Modifier.padding(bottom = 14.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+            }
             fields.forEachIndexed { index, field ->
                 if (index > 0) Spacer(Modifier.height(8.dp))
                 PillTextField(
@@ -481,6 +483,11 @@ fun ServerEditorHost(
     onSave: (List<String>) -> Unit,
     onDismiss: () -> Unit,
     animatedScope: AnimatedVisibilityScope? = null,
+    /** A standing warning for the values as typed, or null. See [ServerEditorAlert]. */
+    caution: (List<String>) -> String? = { null },
+    /** A destructive row under Save, such as forgetting a stored key. Both or neither. */
+    removeLabel: String? = null,
+    onRemove: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -528,7 +535,10 @@ fun ServerEditorHost(
             }
         },
         onSave = { onSave(values) },
+        removeLabel = removeLabel,
+        onRemove = onRemove,
         onDismiss = onDismiss,
+        caution = caution(values),
     )
 }
 

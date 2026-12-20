@@ -10,7 +10,7 @@
     "typecheck": "tsc -p . && tsc -p tsconfig.node.json",
     "dev-key": "node scripts/gen-dev-key.mjs",
     "postinstall": "wxt prepare",
-    "package": "wxt build && wxt build -b firefox && node scripts/publish-to-site.mjs",
+    "package": "node scripts/package-site.mjs",
     "icons": "node scripts/gen-icons.mjs"
   },
   "dependencies": {

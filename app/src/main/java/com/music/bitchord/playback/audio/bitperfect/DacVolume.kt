@@ -15,14 +15,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The DAC's hardware volume as one 0..1 level, for everything that is not a
- * settings slider in dB: the player's volume bar, the volume keys, the
- * system's remote-volume panel and the volume HUD.
+ * The exclusive output's own volume as one 0..1 level, for everything that
+ * is not a settings slider in dB: the player's volume bar, the volume keys,
+ * the system's remote-volume panel and the volume HUD.
  *
- * While direct USB output is open this *is* the app's volume: Android's
- * music stream no longer reaches the DAC, and nothing upstream may scale a
- * sample. [level] is null whenever there is no such DAC, and every caller
- * falls back to the system volume then.
+ * While direct USB output is open this *is* the app's volume, set on the
+ * DAC's hardware: Android's music stream no longer reaches the DAC, and
+ * nothing upstream may scale a sample. On Android's bit-perfect mixer it is
+ * Plonker's [SoftVolume], for a DAC whose volume the phone can't set. [level]
+ * is null whenever there is neither, and every caller falls back to the
+ * system volume then.
  *
  * Mornye maps its slider linearly across the DAC's whole dB range. Many DACs
  * reach -127 dB, which leaves the bottom half of that travel inaudible, so
@@ -45,20 +47,20 @@ internal object DacVolume {
 
     private var snapshot: UsbVolume.Snapshot? = null
 
-    /** Called by [BitPerfectOutput] whenever the DAC reports its volume, or stops having one. */
+    /** Called by [BitPerfectOutput] whenever the output's volume moves, comes or goes. */
     @Synchronized
     internal fun onSnapshot(value: UsbVolume.Snapshot?) {
         snapshot = value
         _level.value = value?.takeIf { it.available }?.let(::fractionOf)
     }
 
-    /** Sets the DAC to [fraction] of its travel. */
+    /** Sets the volume to [fraction] of its travel. */
     @Synchronized
     fun set(fraction: Float) {
         val volume = snapshot?.takeIf { it.available } ?: return
         val target = fraction.coerceIn(0f, 1f)
         _level.value = target
-        BitPerfectOutput.setHardwareVolume(dbOf(volume, target))
+        BitPerfectOutput.setVolume(dbOf(volume, target))
     }
 
     /**

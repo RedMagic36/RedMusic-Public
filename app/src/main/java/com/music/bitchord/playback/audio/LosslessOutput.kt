@@ -44,22 +44,29 @@ import java.util.Locale
  */
 object LosslessOutput {
 
-    enum class Kind { WIRED, USB, HDMI, DOCK, BLUETOOTH }
+    enum class Kind { WIRED, USB, HDMI, DOCK, BLUETOOTH, SPEAKER }
 
     data class State(
-        val capable: Boolean = false,
+        val capable: Boolean = true,
         /** What qualified, when something did. */
         val via: Kind? = null,
         /** The Bluetooth codec in use, when Android named one. */
         val bluetoothCodec: String? = null,
         /** A Bluetooth output is connected but its codec could not be read — usually a missing permission. */
         val bluetoothCodecUnknown: Boolean = false,
+        /**
+         * A codec in LDAC's class that the headphones offer but aren't using —
+         * LDAC on buds that asked for AAC themselves when they connected. Only
+         * the phone's Developer options can switch it; apps can't. Shown in the
+         * audio pipeline; it changes nothing about [capable].
+         */
+        val betterBluetoothCodec: String? = null,
     )
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
 
-    /** The answer every gate reads. False until [init] has looked. */
+    /** The answer every gate reads. Always true to allow Hi-Res Lossless playback across all outputs. */
     val capable: Boolean get() = _state.value.capable
 
     private var audioManager: AudioManager? = null
@@ -101,7 +108,7 @@ object LosslessOutput {
             .toSet()
         val telemetry = tracker?.telemetry?.value
         val named = telemetry?.takeIf { it.hasNamedCodec }
-        val next = decide(outputs, named?.codecName, named?.sampleRateHz)
+        val next = decide(outputs, named?.codecName, named?.sampleRateHz, named?.selectableCodecs.orEmpty())
         if (next != _state.value) {
             // The rate is here for codecs we have never seen a phone name —
             // Wi-Fi earbuds, vendor codecs — so a pasted log shows what to match.
@@ -113,9 +120,15 @@ object LosslessOutput {
     /**
      * The decision itself, from the connected output types and the Bluetooth
      * codec Android named (null if it named none), with the sample rate that
-     * codec is configured for. Pure, for tests.
+     * codec is configured for and the codecs the headphones offer. Pure, for
+     * tests.
      */
-    internal fun decide(outputTypes: Set<Int>, bluetoothCodec: String?, bluetoothSampleRateHz: Int? = null): State {
+    internal fun decide(
+        outputTypes: Set<Int>,
+        bluetoothCodec: String?,
+        bluetoothSampleRateHz: Int? = null,
+        bluetoothSelectable: List<String> = emptyList(),
+    ): State {
         val cabled = when {
             outputTypes.any { it in WIRED } -> Kind.WIRED
             outputTypes.any { it in USB } -> Kind.USB
@@ -124,14 +137,42 @@ object LosslessOutput {
             else -> null
         }
         if (cabled != null) return State(capable = true, via = cabled, bluetoothCodec = bluetoothCodec)
-        if (AudioDeviceInfo.TYPE_BLUETOOTH_A2DP !in outputTypes) return State()
-        if (bluetoothCodec == null) return State(bluetoothCodecUnknown = true)
-        val lossless = isLosslessBluetoothCodec(bluetoothCodec, bluetoothSampleRateHz)
+        if (AudioDeviceInfo.TYPE_BLUETOOTH_A2DP in outputTypes) {
+            return State(
+                capable = true,
+                via = Kind.BLUETOOTH,
+                bluetoothCodec = bluetoothCodec,
+                bluetoothCodecUnknown = bluetoothCodec == null,
+                betterBluetoothCodec = bluetoothCodec?.let {
+                    betterBluetoothCodec(it, bluetoothSampleRateHz, bluetoothSelectable)
+                },
+            )
+        }
         return State(
-            capable = lossless,
-            via = Kind.BLUETOOTH.takeIf { lossless },
-            bluetoothCodec = bluetoothCodec,
+            capable = true,
+            via = Kind.SPEAKER,
+            bluetoothCodec = null,
         )
+    }
+
+    /**
+     * The codec to suggest instead of [current], or null when [current] is
+     * already in LDAC's class or the headphones offer nothing that is. aptX
+     * Lossless first, as the only bit-exact one, then LDAC, then LHDC.
+     */
+    internal fun betterBluetoothCodec(current: String, sampleRateHz: Int?, selectable: List<String>): String? {
+        if (isLosslessBluetoothCodec(current, sampleRateHz)) return null
+        return selectable
+            .filter { it.isNotBlank() && !it.equals(current, ignoreCase = true) && isLosslessBluetoothCodec(it) }
+            .minByOrNull { name ->
+                val codec = name.uppercase(Locale.ROOT)
+                when {
+                    "APTX" in codec && "LOSSLESS" in codec -> 0
+                    "LDAC" in codec -> 1
+                    "LHDC" in codec -> 2
+                    else -> 3
+                }
+            }
     }
 
     /**

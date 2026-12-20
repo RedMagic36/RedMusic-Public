@@ -10,7 +10,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.unit.dp
@@ -163,6 +162,25 @@ object BitChordIcons {
             "M219 374.24Q151 374.24 102.5 325.74Q54 277.24 54 209.24Q54 141.24 102.5 92.74Q151 44.24 219 44.24Q287 44.24 335.5 92.74Q384 141.24 384 209.24Q384 264.24 350 309.24L451 410.24Q458 417.24 458 427.24Q458 438.24 451 445.24Q444 452.24 434 452.24Q423 452.24 416 445.24L315 343.24Q271 374.24 219 374.24Z" +
                 "M128 300.24Q166 338.24 219 338.24Q272 338.24 310 300.24Q348 262.24 348 209.24Q348 156.24 310 118.24Q272 80.24 219 80.24Q166 80.24 128 118.24Q90 156.24 90 209.24Q90 262.24 128 300.24Z",
         )
+    }
+
+    val TabRadio: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_tab_radio",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).addPath(
+            pathData = addPathNodes(
+                "M0,12C0,14.94 1.09,17.67 3.02,19.7C3.4,20.11 3.98,20.1 4.31,19.71C4.64,19.36 4.58,18.84 4.21,18.44C2.6,16.75 1.73,14.48 1.73,12C1.73,9.52 2.6,7.25 4.21,5.56C4.58,5.16 4.64,4.64 4.31,4.28C3.98,3.9 3.4,3.89 3.02,4.3C1.09,6.34 0,9.06 0,12Z" +
+                    "M3.26,12C3.26,14.1 4,16.08 5.35,17.55C5.74,17.98 6.34,17.99 6.68,17.59C7.01,17.22 6.94,16.73 6.56,16.31C5.53,15.14 4.98,13.65 4.98,12C4.98,10.36 5.53,8.86 6.56,7.69C6.94,7.27 7.01,6.79 6.68,6.41C6.34,6.01 5.74,6.01 5.35,6.45C4,7.92 3.26,9.9 3.26,12Z" +
+                    "M6.51,12C6.51,13.19 6.91,14.33 7.62,15.24C7.98,15.71 8.62,15.72 8.98,15.32C9.31,14.96 9.21,14.51 8.88,14.04C8.46,13.48 8.24,12.79 8.24,12C8.24,11.21 8.46,10.52 8.88,9.96C9.21,9.49 9.31,9.04 8.98,8.68C8.62,8.28 7.98,8.29 7.62,8.76C6.91,9.66 6.51,10.81 6.51,12Z" +
+                    "M17.49,12C17.49,10.81 17.09,9.66 16.38,8.76C16.02,8.29 15.38,8.28 15.02,8.68C14.69,9.04 14.78,9.49 15.12,9.96C15.54,10.52 15.76,11.21 15.76,12C15.76,12.79 15.54,13.48 15.12,14.04C14.78,14.51 14.69,14.96 15.02,15.32C15.38,15.72 16.02,15.71 16.38,15.24C17.09,14.33 17.49,13.19 17.49,12Z" +
+                    "M20.74,12C20.74,9.9 20,7.92 18.65,6.45C18.26,6.01 17.66,6.01 17.32,6.41C16.98,6.79 17.05,7.27 17.43,7.69C18.47,8.86 19.02,10.36 19.02,12C19.02,13.65 18.47,15.14 17.43,16.31C17.05,16.73 16.98,17.22 17.32,17.59C17.66,17.99 18.26,17.98 18.65,17.55C20,16.08 20.74,14.1 20.74,12Z" +
+                    "M24,12C24,9.06 22.91,6.34 20.98,4.3C20.6,3.89 20.02,3.9 19.69,4.28C19.36,4.64 19.41,5.16 19.79,5.56C21.39,7.25 22.27,9.52 22.27,12C22.27,14.48 21.39,16.75 19.79,18.44C19.41,18.84 19.36,19.36 19.69,19.71C20.02,20.1 20.6,20.11 20.98,19.7C22.91,17.67 24,14.94 24,12Z" +
+                    "M10.24,12.02C10.24,12.96 11.06,13.75 12.02,13.75C12.97,13.75 13.76,12.96 13.76,12C13.76,11.03 12.99,10.23 12.02,10.23C11.04,10.23 10.24,11.05 10.24,12.02Z",
+            ),
+            fill = stroke,
+        ).build()
     }
 
     /** A filled glyph outline in the 512-unit em box — see [TabExplore]. */
@@ -671,6 +689,36 @@ object BitChordIcons {
         }.build()
     }
 
+    /** A luggage tag, its corner up and to the left: the Library's playlist tags. */
+    val Tag: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_tag",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(3.8f, 3.8f)
+                lineTo(11.2f, 3.8f)
+                lineTo(20.2f, 12.8f)
+                lineTo(12.8f, 20.2f)
+                lineTo(3.8f, 11.2f)
+                close()
+            }
+            // The hole the string goes through.
+            path(fill = stroke) {
+                moveTo(8.95f, 7.6f)
+                arcToRelative(1.35f, 1.35f, 0f, true, true, -2.7f, 0f)
+                arcToRelative(1.35f, 1.35f, 0f, true, true, 2.7f, 0f)
+                close()
+            }
+        }.build()
+    }
+
     /** Speed gauge used by high-performance display settings. */
     val Performance: ImageVector by lazy {
         ImageVector.Builder(
@@ -940,7 +988,7 @@ object BitChordIcons {
         }.build()
     }
 
-    /** Three dots, with no disc of their own — [CircleGlyph] paints that. */
+    /** Three dots, drawn bare: the player's track menu, beside the title. */
     val PlayerEllipsis: ImageVector by lazy {
         ImageVector.Builder(
             name = "bc_player_ellipsis",
@@ -1194,6 +1242,72 @@ object BitChordIcons {
         }.build()
     }
 
+    /**
+     * [PlayerRepeat] with a small 1 inside the loop, at the same weight, so
+     * the queue's repeat pill keeps its glyph as it steps through its modes.
+     */
+    val PlayerRepeatOne: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_player_repeat_one",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(8.2f, 7.2f)
+                lineTo(16.0f, 7.2f)
+                arcToRelative(4.8f, 4.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, 0f, 9.6f)
+                lineTo(8.2f, 16.8f)
+                arcToRelative(4.8f, 4.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, 0f, -9.6f)
+                close()
+            }
+            path(fill = stroke) {
+                moveTo(14.0f, 5.0f); lineTo(17.4f, 7.2f); lineTo(14.0f, 9.4f); close()
+                moveTo(10.4f, 14.6f); lineTo(7.0f, 16.8f); lineTo(10.4f, 19.0f); close()
+            }
+            path(
+                stroke = stroke,
+                strokeLineWidth = 1.6f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(11.0f, 10.6f); lineTo(12.2f, 9.8f); lineTo(12.2f, 14.2f)
+            }
+        }.build()
+    }
+
+    /**
+     * AutoMix: an outlined disc behind a solid one with a hole at its centre,
+     * one record handing over to the next. At [PlayerRepeat]'s weight, for the
+     * queue's AutoMix pill.
+     */
+    val PlayerAutoMix: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_player_automix",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(stroke = stroke, strokeLineWidth = 1.9f, strokeLineCap = StrokeCap.Round) {
+                moveTo(11.7f, 16.5f)
+                arcToRelative(5.65f, 5.65f, 0f, isMoreThanHalf = true, isPositiveArc = true, 0f, -9f)
+            }
+            path(fill = stroke, pathFillType = PathFillType.EvenOdd) {
+                moveTo(9.4f, 12f)
+                arcToRelative(5.8f, 5.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, 11.6f, 0f)
+                arcToRelative(5.8f, 5.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, -11.6f, 0f)
+                close()
+                moveTo(13.8f, 12f)
+                arcToRelative(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, 2.8f, 0f)
+                arcToRelative(1.4f, 1.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, -2.8f, 0f)
+                close()
+            }
+        }.build()
+    }
+
     private fun PathBuilder.circle(cx: Float, cy: Float, radius: Float) {
         moveTo(cx - radius, cy)
         arcToRelative(radius, radius, 0f, isMoreThanHalf = true, isPositiveArc = true, radius * 2f, 0f)
@@ -1239,31 +1353,4 @@ object BitChordIcons {
         }
         close()
     }
-
-    /**
-     * A note beside four lines of text: the Lyrics page in Settings.
-     *
-     * Traced artwork, drawn on a 512 grid that it fills edge to edge. The
-     * symbols it is listed among keep a margin inside their own boxes, so it is
-     * set in from each side to stand the same size as they do; its bars and
-     * stem are already about their weight.
-     */
-    val SongLyrics: ImageVector by lazy {
-        ImageVector.Builder(
-            name = "bc_song_lyrics", defaultWidth = 24.dp, defaultHeight = 24.dp,
-            viewportWidth = SONG_LYRICS_GRID + SONG_LYRICS_MARGIN * 2f,
-            viewportHeight = SONG_LYRICS_GRID + SONG_LYRICS_MARGIN * 2f,
-        ).apply {
-            group(translationX = SONG_LYRICS_MARGIN, translationY = SONG_LYRICS_MARGIN) {
-                addPath(pathData = addPathNodes("M331.98,1.76c8.98,5.5,14.58,13.45,19.9,22.3c5.84,9.43,11.89,18.46,18.74,27.18c1.38,1.76,2.74,3.54,4.11,5.31c14.95,19.43,31.54,38.63,50.16,54.62c2.29,1.98,4.51,4.03,6.74,6.08C437.82,122.84,444.4,127.9,451,133c5.34,4.13,10.66,8.27,15.98,12.43c1.24,.96,2.48,1.93,3.73,2.89c22.77,17.62,36.42,42.15,40.9,70.45c.68,5.66,.73,11.29,.7,16.98c0,1.23-.01,2.46-.01,3.73c-.41,30.46-13.42,56.6-34.82,78.1c-19.48,18.67-46.09,29.6-72.98,29.92c-.9,.02-1.79,.04-2.71,.06c-7.6-.08-14.13-1.98-20.38-6.38c-7.07-7.37-10.54-14.86-10.41-25.18c.89-9.59,5.6-16.1,12.55-22.46c6.29-3.96,13.44-4.99,20.7-5.91c15.78-2.29,27.49-7.87,37.9-20.13c7.46-10.09,12.57-23.81,10.85-36.5c-3.58-19.45-12.62-30.84-28-43c-1.73-1.41-3.46-2.83-5.19-4.25c-3.19-2.62-6.39-5.22-9.6-7.82c-42.23-34.17-42.23-34.17-57.85-52.08c-.63-.72-1.26-1.44-1.91-2.18c-.48-.55-.96-1.1-1.45-1.67c0,.64,0,1.29,0,1.95c-.08,38.22-.18,76.44-.28,114.67c-.01,4.59-.03,9.18-.04,13.78c0,.91,0,1.82,0,2.77c-.04,14.79-.08,29.57-.11,44.36c-.03,15.19-.07,30.37-.11,45.56c-.03,9.36-.05,18.73-.07,28.09c-.01,6.43-.03,12.86-.05,19.29c-.01,3.7-.02,7.4-.02,11.11c-.01,4.03-.02,8.05-.04,12.08c0,1.16,0,2.31,0,3.5c-.18,27.52-9.12,50.22-28.15,70.03c-19.86,19.28-44.07,25.36-71.06,25.09c-8.23-.22-15.31-1.49-23.07-4.28c-1.06-.37-2.11-.75-3.2-1.13C209.86,501.86,199.72,494.7,190,485c-.82-.8-1.63-1.61-2.47-2.44c-16.67-17.37-24.17-41.5-23.74-65.21c.92-25.41,12.13-48.09,30.46-65.54C214.57,333.98,239.5,327.47,266,329c7.55,.84,14.81,2.56,22,5c0-.65,0-1.3,0-1.98c.04-38.64,.09-77.29,.18-115.93c.01-4.65,.02-9.29,.03-13.93c0-.46,0-.46,0-2.8c.03-14.96,.05-29.91,.06-44.87c.02-15.35,.04-30.7,.08-46.05c.03-9.47,.04-18.94,.04-28.41c0-6.5,.02-13,.04-19.49c.02-3.75,.03-7.5,.02-11.24c-.01-4.07,.01-8.14,.03-12.21c-.01-1.17-.01-2.35-.02-3.56c.1-9.62,1.97-18.82,8.76-26.03c8.96-7.55,23.77-11.18,34.76-5.74Z"), fill = stroke)
-                addPath(pathData = addPathNodes("M28.18,178.61c.79-.01,1.59-.02,2.41-.02c2.65-.02,5.3-.01,7.95-.01c1.9-.01,3.81-.02,5.71-.03c5.17-.02,10.34-.02,15.51-.02c4.32,0,8.63-.01,12.95-.02c10.2-.01,20.39-.02,30.58-.01c10.5,.01,21.01-.02,31.51-.05c9.03-.04,18.05-.05,27.08-.04c5.39,0,10.78-.01,16.16-.03c5.07-.02,10.14-.02,15.21,0c1.85,0,3.71,0,5.56-.02c20.02-.14,20.02-.14,28.31,7.63c6.52,6.77,8.45,13.63,8.36,22.94c-.3,8.52-3.2,14.24-9.35,20.01c-5.88,5-11.74,6.51-19.31,6.45c-.79,.01-1.59,.02-2.41,.02c-2.65,.02-5.3,.01-7.95,.01c-1.9,.01-3.81,.02-5.71,.03c-5.17,.02-10.34,.02-15.51,.02c-4.32,0-8.63,.01-12.95,.02c-10.2,.01-20.39,.02-30.58,.01c-10.5-.01-21.01,.02-31.51,.05c-9.03,.04-18.05,.05-27.08,.04c-5.39,0-10.78,.01-16.16,.03c-5.07,.02-10.14,.02-15.21,0c-1.85,0-3.71,0-5.56,.02c-20.02,.14-20.02,.14-28.31-7.63c-6.52-6.77-8.45-13.63-8.36-22.94c.3-8.52,3.2-14.24,9.36-20.01c5.87-5,11.73-6.51,19.3-6.45Z"), fill = stroke)
-                addPath(pathData = addPathNodes("M28.18,80.61c.79-.01,1.59-.02,2.41-.02c2.65-.02,5.3-.01,7.95-.01c1.9-.01,3.81-.02,5.71-.03c5.17-.02,10.34-.02,15.51-.02c4.32,0,8.63-.01,12.95-.02c10.2-.01,20.39-.02,30.58-.01c10.5,.01,21.01-.02,31.51-.05c9.03-.04,18.05-.05,27.08-.04c5.39,0,10.78-.01,16.16-.03c5.07-.02,10.14-.02,15.21,0c1.85,0,3.71,0,5.56-.02c20.02-.14,20.02-.14,28.31,7.63c6.52,6.77,8.45,13.63,8.36,22.94c-.3,8.52-3.2,14.24-9.35,20.01c-5.88,5-11.74,6.51-19.31,6.45c-.79,.01-1.59,.02-2.41,.02c-2.65,.02-5.3,.01-7.95,.01c-1.9,.01-3.81,.02-5.71,.03c-5.17,.02-10.34,.02-15.51,.02c-4.32,0-8.63,.01-12.95,.02c-10.2,.01-20.39,.02-30.58,.01c-10.5-.01-21.01,.02-31.51,.05c-9.03,.04-18.05,.05-27.08,.04c-5.39,0-10.78,.01-16.16,.03c-5.07,.02-10.14,.02-15.21,0c-1.85,0-3.71,0-5.56,.02c-20.02,.14-20.02,.14-28.31-7.63c-6.52-6.77-8.45-13.63-8.36-22.94c.3-8.52,3.2-14.24,9.36-20.01c5.87-5,11.73-6.51,19.3-6.45Z"), fill = stroke)
-                addPath(pathData = addPathNodes("M30.92,276.58c1.07-.01,2.15-.02,3.26-.03c3.55-.02,7.1-.02,10.65-.02c2.48-.01,4.96-.01,7.43-.02c5.19-.02,10.38-.02,15.57-.01c6.63,0,13.27-.03,19.9-.07c5.12-.02,10.23-.02,15.35-.02c2.44,0,4.89-.01,7.33-.03c3.43-.02,6.86-.01,10.28,0c.5,0,.5,0,3.04-.04c7.91,.1,14.52,2.2,20.42,7.65c6.46,6.82,8.42,13.61,8.33,22.94c-.3,8.52-3.2,14.24-9.35,20.01c-6.87,5.84-13.37,6.51-22.05,6.48c-1.07,.01-2.15,.02-3.26,.03c-3.55,.02-7.1,.02-10.65,.02c-2.48,.01-4.96,.01-7.43,.02c-5.19,.02-10.38,.02-15.57,.01c-6.63,0-13.27,.03-19.9,.07c-5.12,.02-10.23,.02-15.35,.02c-2.44,0-4.89,.01-7.33,.03c-3.43,.02-6.86,.01-10.28,0c-.5,0-.5,0-3.04,.04c-7.91-.1-14.52-2.2-20.42-7.65C1.39,319.19-.57,312.4-.48,303.07c.3-8.52,3.2-14.24,9.36-20.01c6.86-5.84,13.36-6.51,22.04-6.48Z"), fill = stroke)
-                addPath(pathData = addPathNodes("M28.53,374.58c.82-.01,1.65-.02,2.5-.03c2.7-.02,5.41-.02,8.11-.02c1.9-.01,3.79-.01,5.69-.02c3.96-.02,7.93-.02,11.89-.01c5.06,0,10.12-.03,15.18-.07c3.91-.02,7.82-.02,11.74-.02c1.86,0,3.73-.01,5.59-.03c20.59-.18,20.59-.18,28.89,7.61c6.52,6.77,8.45,13.63,8.36,22.94c-.3,8.52-3.2,14.24-9.35,20.01c-6.05,5.15-11.97,6.51-19.66,6.48c-.82,.01-1.65,.02-2.5,.03c-2.7,.02-5.41,.02-8.11,.02c-1.9,.01-3.79,.01-5.69,.02c-3.96,.02-7.93,.02-11.89,.01c-5.06,0-10.12,.03-15.18,.07c-3.91,.02-7.82,.02-11.74,.02c-1.86,0-3.73,.01-5.59,.03c-20.59,.18-20.59,.18-28.89-7.61c-6.52-6.77-8.45-13.63-8.36-22.94c.3-8.52,3.2-14.24,9.36-20.01c6.04-5.15,11.96-6.51,19.65-6.48Z"), fill = stroke)
-            }
-        }.build()
-    }
-
-    private const val SONG_LYRICS_GRID = 512f
-    private const val SONG_LYRICS_MARGIN = 28f
 }

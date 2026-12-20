@@ -2,13 +2,16 @@ package com.music.bitchord.playback
 
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import com.music.bitchord.data.flow.FlowStore
 import com.music.bitchord.data.innertube.PlaybackTracker
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.scrobbling.ListenBrainzManager
 import com.music.bitchord.data.scrobbling.ScrobbleManager
+import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.stats.ListeningRecorder
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +37,10 @@ import kotlinx.coroutines.launch
  * at the track change that finishes it ([afterTrackChanged]).
  *
  * [player] is read when needed, never captured: the session moves between
- * players at every crossfade.
+ * players at every crossfade. [sessionPlayer] is the session's own player,
+ * which the timer pauses through so Cast or the watch stops too while one of
+ * them is the speaker.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  *
  * [volumeBusy] is whether something else is driving the players' volume right
  * now: a crossfade or a version swap. The timer's fade stays off the volume
@@ -46,6 +52,7 @@ import kotlinx.coroutines.launch
 internal class PlaybackHistoryAndSleepTimer(
     private val scope: CoroutineScope,
     private val player: () -> ExoPlayer?,
+    private val sessionPlayer: () -> Player? = { null },
     private val volumeBusy: () -> Boolean = { false },
 ) {
     /** Last sampled position of the playing track, in seconds. */
@@ -60,6 +67,21 @@ internal class PlaybackHistoryAndSleepTimer(
 
     fun registerCurrentPlay() {
         player()?.currentMediaItem?.mediaId?.let(PlaybackTracker::onPlaying)
+    }
+
+    /**
+     * Pauses through the session wrapper, so a sleep timer stops whichever
+     * destination is actually sounding: the phone, Cast, or the watch.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     *
+     * At once, not eased out like a listener's pause: "after this song" lands
+     * as the next song starts, and a fade would let that be heard.
+     */
+    private fun pauseActiveForSleep() {
+        when (val target = sleepPauseTarget(sessionPlayer(), player())) {
+            is SessionPlayer -> target.pauseNow()
+            else -> target?.pause()
+        }
     }
 
     /**
@@ -109,7 +131,7 @@ internal class PlaybackHistoryAndSleepTimer(
                         }
                     }
 
-                    player()?.pause()
+                    pauseActiveForSleep()
                     SleepTimer.cancel()
                 } finally {
                     SleepFade.running = false
@@ -181,6 +203,12 @@ internal class PlaybackHistoryAndSleepTimer(
      *   opposed to being skipped past. Only an ended song is a listen.
      */
     fun onTrackChanged(mediaItem: MediaItem?, previousEnded: Boolean, exoPlayer: ExoPlayer) {
+        // Flow learns from how its own tracks were left: early is a skip, and
+        // played out forgives one. Read before the position is reset for the
+        // track coming in.
+        listenBrainzSong?.let { left ->
+            FlowStore.onTrackLeft(left, previousEnded, lastPositionSeconds * 1000, listenBrainzDurationMs ?: 0L)
+        }
         // currentPosition already belongs to the new item by now, so
         // the outgoing track is closed out on the last sampled value.
         PlaybackTracker.onTrackChanged(lastPositionSeconds)
@@ -227,7 +255,7 @@ internal class PlaybackHistoryAndSleepTimer(
         // moment the track the user meant has finished. REPEAT counts
         // too, or the timer would never fire with repeat-one on.
         if (previousEnded && SleepTimer.afterTrack.value) {
-            exoPlayer.pause()
+            pauseActiveForSleep()
             SleepTimer.cancel()
         }
         if (exoPlayer.isPlaying) registerCurrentPlay()
@@ -236,6 +264,9 @@ internal class PlaybackHistoryAndSleepTimer(
     /** The progress sampler's tick while [player] is playing. */
     fun sample(player: ExoPlayer) {
         lastPositionSeconds = player.currentPosition / 1000
+        // A song playing while listening history is paused is never a
+        // ListenBrainz listen, even if history is back on by the time it ends.
+        if (AppSettings.pauseListeningHistory.value) listenBrainzStartMs = 0L
         player.currentMediaItem?.mediaId?.let {
             PlaybackTracker.onProgress(it, lastPositionSeconds)
         }
@@ -265,16 +296,19 @@ internal class PlaybackHistoryAndSleepTimer(
         // should still reach ListenBrainz.
         val lastSong = listenBrainzSong
         if (lastSong != null && listenBrainzStartMs > 0L) {
-            val lbEnabled =
-                AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
+            val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value &&
+                !AppSettings.pauseListeningHistory.value
             val lbToken = AppSettings.listenBrainzToken.value
             if (lbEnabled && lbToken.isNotBlank()) {
                 val lastStart = listenBrainzStartMs
                 val lastDuration = player()?.duration?.takeIf { it > 0 }
                 CoroutineScope(Dispatchers.IO).launch {
-                    ListenBrainzManager.submitFinished(
-                        lbToken, lastSong, lastStart, System.currentTimeMillis(), lastDuration,
-                        AppSettings.listenBrainzPrimaryArtistOnly.value,
+                    ScrobbleRetry.submitListenBrainz(
+                        song = lastSong,
+                        startMs = lastStart,
+                        endMs = System.currentTimeMillis(),
+                        durationMs = lastDuration,
+                        primaryArtistOnly = AppSettings.listenBrainzPrimaryArtistOnly.value,
                     )
                 }
             }
@@ -304,6 +338,7 @@ internal class PlaybackHistoryAndSleepTimer(
                 AppSettings.scrobbleMinDuration,
                 AppSettings.scrobbleDelayPercent,
                 AppSettings.scrobbleDelaySeconds,
+                AppSettings.pauseListeningHistory,
             ) { values ->
                 ScrobblingSnapshot(
                     lastfmEnabled = values[0] as Boolean,
@@ -317,9 +352,13 @@ internal class PlaybackHistoryAndSleepTimer(
                     minDuration = values[8] as Int,
                     delayPercent = values[9] as Float,
                     delaySeconds = values[10] as Int,
+                    historyPaused = values[11] as Boolean,
                 )
             }.collectLatest { snapshot ->
+                // Paused history takes the manager down, which drops the
+                // pending scrobble and the now playing update with it.
                 val shouldEnable = AppSettings.scrobblingAvailable &&
+                    !snapshot.historyPaused &&
                     snapshot.lastfmEnabled &&
                     snapshot.scrobbleEnabled &&
                     snapshot.sessionKey.isNotBlank() &&
@@ -372,6 +411,7 @@ internal class PlaybackHistoryAndSleepTimer(
         val minDuration: Int,
         val delayPercent: Float,
         val delaySeconds: Int,
+        val historyPaused: Boolean,
     )
 
     /**
@@ -380,18 +420,28 @@ internal class PlaybackHistoryAndSleepTimer(
      * stays a no-op whenever ListenBrainz is switched off.
      */
     private fun submitListenBrainzFinished(song: Song, startMs: Long, durationMs: Long?) {
-        val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
+        val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value &&
+            !AppSettings.pauseListeningHistory.value
         val lbToken = AppSettings.listenBrainzToken.value
         if (!lbEnabled || lbToken.isBlank()) return
         val endMs = System.currentTimeMillis()
         scope.launch {
-            ListenBrainzManager.submitFinished(lbToken, song, startMs, endMs, durationMs, AppSettings.listenBrainzPrimaryArtistOnly.value)
+            // Queued first, sent second: the listen survives the process now.
+            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+            ScrobbleRetry.submitListenBrainz(
+                song = song,
+                startMs = startMs,
+                endMs = endMs,
+                durationMs = durationMs,
+                primaryArtistOnly = AppSettings.listenBrainzPrimaryArtistOnly.value,
+            )
         }
     }
 
     /** Sends a ListenBrainz "now playing" update for the current track. */
     private fun submitListenBrainzPlayingNow(song: Song, positionMs: Long, durationMs: Long?) {
-        val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
+        val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value &&
+            !AppSettings.pauseListeningHistory.value
         val lbToken = AppSettings.listenBrainzToken.value
         if (!lbEnabled || lbToken.isBlank()) return
         scope.launch {
@@ -438,3 +488,10 @@ internal object SleepFade {
     /** The volume at [step], counted down from `STEPS - 1` to 0. */
     fun volumeAt(step: Int): Float = (step.toFloat() / STEPS).coerceIn(0f, 1f)
 }
+
+/**
+ * The session wrapper when present, because it routes pause to the active
+ * speaker.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun sleepPauseTarget(sessionPlayer: Player?, localPlayer: Player?): Player? = sessionPlayer ?: localPlayer

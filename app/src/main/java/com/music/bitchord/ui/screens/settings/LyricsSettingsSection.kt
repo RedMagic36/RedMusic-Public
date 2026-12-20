@@ -9,11 +9,14 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.data.lyrics.LyricsTranslation
 import com.music.bitchord.data.lyrics.translationLanguageName
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.playback.ColorOsLyrics
 import com.music.bitchord.ui.components.IosMotion
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.icons.SfIcons
@@ -29,12 +32,20 @@ internal fun LyricsSettingsGroup(
     search: SettingsSearch,
     onLyricsSources: () -> Unit,
     onTranslationLanguage: () -> Unit,
+    onOpenChoice: (SettingsChoiceKind) -> Unit = {},
+    onEditTranslatorKey: (LyricsTranslation.Provider) -> Unit = {},
 ) {
     val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
+    val hideLyricsPreview by AppSettings.hideLyricsPreview.collectAsStateWithLifecycle()
+    val colorOsLockScreenLyrics by AppSettings.colorOsLockScreenLyrics.collectAsStateWithLifecycle()
+    // Only OPPO, OnePlus and realme phones read these lyrics off the session.
+    val lockScreenLyricsOffered = remember { ColorOsLyrics.isSupportedDevice() }
     val lyricsBlur by AppSettings.lyricsBlur.collectAsStateWithLifecycle()
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val romanizedLyrics by AppSettings.romanizedLyrics.collectAsStateWithLifecycle()
+    val translator by AppSettings.lyricsTranslator.collectAsStateWithLifecycle()
+    val translatorKeys by AppSettings.translatorKeys.collectAsStateWithLifecycle()
 
     SearchableSettingsGroup(search, header = stringResource(R.string.lyrics)) {
         val syncedLyricsTitle = stringResource(R.string.synced_lyrics)
@@ -56,13 +67,25 @@ internal fun LyricsSettingsGroup(
         // Nothing to choose between while the feature is off, and the
         // sources are third-party services being reached on the user's
         // connection — which is the part worth being able to narrow.
+        val hideLyricsPreviewTitle = stringResource(R.string.hide_lyrics_preview)
         val lyricsBlurTitle = stringResource(R.string.blur_unfocused_lyrics)
         val lyricsSourcesTitle = stringResource(R.string.lyrics_sources)
         val translationLanguageTitle = stringResource(R.string.translation_language)
         val romanizedLyricsTitle = stringResource(R.string.romanized_lyrics)
+        val translatorTitle = stringResource(R.string.lyrics_translator)
+        val apiKeyTitle = stringResource(R.string.translator_api_key)
+        val lockScreenLyricsTitle = stringResource(R.string.coloros_lock_screen_lyrics)
+        val lockScreenLyricsKeywords: Array<String> = if (lockScreenLyricsOffered) {
+            arrayOf(lockScreenLyricsTitle, "lock screen", "lockscreen", "coloros", "oxygenos")
+        } else {
+            emptyArray()
+        }
         row(
             lyricsBlurTitle, "lyrics", "blur", "sources", "translation",
+            hideLyricsPreviewTitle, "hide", "preview",
             "romanize", "romanise", "romaji", "pinyin", "latin", "pronunciation",
+            translatorTitle, "translator", "deepl", "openai", "chatgpt", "claude", "gemini", "api key",
+            *lockScreenLyricsKeywords,
             divided = false,
         ) {
             AnimatedVisibility(
@@ -71,6 +94,42 @@ internal fun LyricsSettingsGroup(
                 exit = shrinkVertically(IosMotion.cardSpring()) + fadeOut(),
             ) {
                 Column {
+                    RowDivider()
+                    // The line on the player only: the lyrics are still looked up
+                    // and still open from its lyrics button, which is why it lives
+                    // under this switch rather than in place of it. (Ported from
+                    // BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                    SettingsRow(
+                        icon = SfIcons.VisibilityOff,
+                        title = hideLyricsPreviewTitle,
+                        subtitle = stringResource(R.string.hide_lyrics_preview_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = hideLyricsPreview,
+                                onCheckedChange = AppSettings::setHideLyricsPreview,
+                            )
+                        },
+                        onClick = { AppSettings.setHideLyricsPreview(!hideLyricsPreview) },
+                    )
+                    if (lockScreenLyricsOffered) {
+                        RowDivider()
+                        // Those phones put the line being sung where the song's
+                        // name was on their lock-screen player, and keep the full
+                        // lyrics page for the apps on OPPO's own list, so this
+                        // waits to be asked for. See ColorOsLyrics.
+                        SettingsRow(
+                            icon = SfIcons.Lock,
+                            title = lockScreenLyricsTitle,
+                            subtitle = stringResource(R.string.coloros_lock_screen_lyrics_subtitle),
+                            trailing = {
+                                IosSwitch(
+                                    checked = colorOsLockScreenLyrics,
+                                    onCheckedChange = AppSettings::setColorOsLockScreenLyrics,
+                                )
+                            },
+                            onClick = { AppSettings.setColorOsLockScreenLyrics(!colorOsLockScreenLyrics) },
+                        )
+                    }
                     RowDivider()
                     SettingsRow(
                         icon = SfIcons.BlurOn,
@@ -110,6 +169,35 @@ internal fun LyricsSettingsGroup(
                         trailing = { Chevron() },
                         onClick = onTranslationLanguage,
                     )
+                    RowDivider()
+                    // Google's free translator unless the listener brings a key
+                    // for one of the others.
+                    SettingsRow(
+                        icon = SfIcons.Translate,
+                        title = translatorTitle,
+                        value = translator.label(),
+                        onClick = { onOpenChoice(SettingsChoiceKind.LYRICS_TRANSLATOR) },
+                    )
+                    AnimatedVisibility(
+                        visible = translator.needsKey,
+                        enter = expandVertically(IosMotion.cardSpring()) + fadeIn(),
+                        exit = shrinkVertically(IosMotion.cardSpring()) + fadeOut(),
+                    ) {
+                        Column {
+                            RowDivider()
+                            SettingsRow(
+                                icon = SfIcons.Key,
+                                title = apiKeyTitle,
+                                subtitle = if (translatorKeys[translator].isNullOrBlank()) {
+                                    stringResource(R.string.translator_api_key_missing)
+                                } else {
+                                    stringResource(R.string.translator_api_key_saved, translator.label())
+                                },
+                                trailing = { Chevron() },
+                                onClick = { onEditTranslatorKey(translator) },
+                            )
+                        }
+                    }
                     RowDivider()
                     // The player's Romanize button is per song and forgets;
                     // this is the same thing left on.

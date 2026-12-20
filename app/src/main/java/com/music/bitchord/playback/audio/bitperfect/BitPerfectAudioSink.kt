@@ -40,7 +40,9 @@ import kotlin.math.abs
  *
  * Volume, playback speed, silence skipping and audio effects are accepted and
  * ignored. Nothing upstream may scale a sample, and a speed other than 1x
- * would have to be resampled to be heard.
+ * would have to be resampled to be heard. The transport's own [SoftVolume],
+ * when it has one, is the only volume applied here, and only below full
+ * (see [SoftGain]).
  *
  * The one exception, only with [com.music.bitchord.data.settings.AppSettings.convertForLimitedDac]
  * on, is a track the DAC cannot take at all. [DacFormatConverter] then fits it
@@ -100,6 +102,12 @@ internal class BitPerfectAudioSink(
 
     /** Set only while [transport] could not be opened at the track's own format. */
     private var converter: DacFormatConverter? = null
+
+    /** Set only while [transport] has a [BitPerfectTransport.softVolume]. */
+    private var softGain: SoftGain? = null
+
+    /** Whether the last status said that volume was below full. */
+    private var turnedDown = false
 
     private var output: ByteBuffer = ByteBuffer.allocateDirect(0)
     private var outputFrameBytes = 0
@@ -210,6 +218,8 @@ internal class BitPerfectAudioSink(
             closeTransport()
         }
         if (transport == null) open(input)
+        // Turned up or down while nothing new was converted, as when paused.
+        transport?.softVolume?.let { if ((it.gain < 1f) != turnedDown) publishStatus() }
 
         if (buffer !== currentInput) {
             currentInput = buffer
@@ -232,6 +242,7 @@ internal class BitPerfectAudioSink(
                 }
                 submittedFrames += (buffer.position() - before) / input.frameBytes
                 output.flip()
+                scaleOutput()
                 writeOutput()
                 if (output.hasRemaining()) return false
             }
@@ -377,6 +388,9 @@ internal class BitPerfectAudioSink(
         } else {
             null
         }
+        softGain = opened.softVolume?.let {
+            SoftGain(opened.sampleRate, opened.channelCount, opened.outputBits, opened.validBits, it.gain)
+        }
         outputFrameBytes = opened.channelCount * (opened.outputBits / 8)
         val capacity = OUTPUT_CHUNK_FRAMES * outputFrameBytes
         if (output.capacity() < capacity) {
@@ -413,6 +427,7 @@ internal class BitPerfectAudioSink(
         transport = null
         current = null
         converter = null
+        softGain = null
         transportStarted = false
         output.clear().limit(0)
     }
@@ -532,8 +547,17 @@ internal class BitPerfectAudioSink(
             output.clear()
             val done = converter.drain(output)
             output.flip()
+            scaleOutput()
             if (done && !output.hasRemaining()) return true
         }
+    }
+
+    /** Brings what was just converted into [output] to the transport's [SoftVolume], if it has one. */
+    private fun scaleOutput() {
+        val volume = transport?.softVolume ?: return
+        val gain = volume.gain
+        softGain?.apply(output, gain)
+        if ((gain < 1f) != turnedDown) publishStatus()
     }
 
     private fun writeOutput() {
@@ -597,6 +621,7 @@ internal class BitPerfectAudioSink(
 
     private fun publishStatus() {
         val active = transport ?: return
+        turnedDown = active.softVolume?.let { it.gain < 1f } == true
         outputs.publish(
             BitPerfectOutput.Status(
                 active = true,
@@ -608,6 +633,7 @@ internal class BitPerfectAudioSink(
                 sourceRateHz = current?.sampleRate ?: 0,
                 exact = exact && converter == null,
                 dacLimited = converter != null,
+                turnedDown = turnedDown,
             ),
         )
     }

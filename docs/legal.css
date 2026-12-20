@@ -1,0 +1,171 @@
+/* Hallmark · shape: Long Document · genre: atmospheric · theme: Midnight (by request, seed nocturnal-player-midnight-0400) · redesign: full · copy: verbatim
+ * hero: Banner (/privacy.html), Banner (/terms.html) · nav: search-led bar · footer: letter close · imagery: none · midnight: default
+ * finish-review: subagent · 8 findings · 8 resolved
+ * axes: dark/grotesk-sans/cool · posture: committed · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S4 R5 V4 · weakest: S, loaded after style.css with explicit 62ch legal prose column and single-row TOC */
+
+.doc-hero {
+  display: block;
+  min-height: auto;
+  padding-block: var(--space-2xl);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+.doc-hero__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  column-gap: var(--gap-columns);
+  row-gap: var(--space-xl);
+  align-items: start;
+}
+
+.doc-hero__meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.doc-hero__date {
+  color: var(--color-ink);
+  font-weight: 500;
+}
+
+.doc-hero__intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.doc-hero__lead {
+  font-size: var(--text-lead);
+  line-height: 1.5;
+  max-width: 60ch;
+  color: var(--color-ink-2);
+}
+
+.doc-band {
+  padding-block: var(--space-2xl);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+.doc-band--alt {
+  padding-block: var(--space-3xl);
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+}
+
+.doc-band:last-of-type {
+  padding-bottom: var(--space-3xl);
+  border-bottom: 0;
+}
+
+.doc-band__rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.doc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  column-gap: var(--gap-columns);
+  row-gap: var(--space-xl);
+  align-items: start;
+  padding-block: var(--space-xl);
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+
+.doc-row:first-child { padding-top: 0; border-top: 0; }
+.doc-row:last-child { padding-bottom: 0; }
+
+.doc-band__head {
+  position: sticky;
+  top: calc(var(--nav-h) + var(--space-xl));
+}
+
+.doc-band__head h2 {
+  font-size: var(--text-section);
+  line-height: 1.04;
+}
+
+.doc-band__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  max-width: 62ch;
+}
+
+.doc-band__body p,
+.doc-band__body ul {
+  max-width: 62ch;
+  color: var(--color-ink-2);
+  line-height: 1.68;
+}
+
+.doc-band__body ul {
+  margin: 0;
+  padding-left: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.doc-band__body strong {
+  font-weight: 500;
+  color: var(--color-ink);
+}
+
+.doc-band__body code {
+  font-size: var(--text-sm);
+  padding: var(--space-3xs) var(--space-xs);
+  background: var(--color-paper-3);
+  color: var(--color-ink);
+}
+
+.doc-band__body a {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-2);
+}
+
+.doc-band__body a:hover {
+  text-decoration-color: var(--color-accent);
+}
+
+.doc-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+  padding-top: var(--space-md);
+  border-top: var(--rule-hair) solid var(--color-rule);
+  margin-top: var(--space-sm);
+}
+
+.doc-toc a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.doc-toc a:hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent);
+}
+
+@media (max-width: 60rem) {
+  .doc-hero__grid,
+  .doc-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-lg);
+  }
+  .doc-band__head { position: static; }
+}

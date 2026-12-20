@@ -3,6 +3,7 @@ package com.music.bitchord.ui.navigation
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateListOf
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.ui.screens.JamesDspPage
 import com.music.bitchord.ui.screens.SettingsCategory
 import com.music.bitchord.ui.screens.SettingsChoiceKind
 
@@ -22,12 +23,19 @@ sealed interface AppRoute {
     data object ListenTogether : AppRoute
     data object WearOs : AppRoute
     data object Equalizer : AppRoute
+    data object SoundFx : AppRoute
     data object Replay : AppRoute
     data object History : AppRoute
     data object Discord : AppRoute
     data object Spotify : AppRoute
     data object Tidal : AppRoute
     data object Downloads : AppRoute
+
+    /** Settings → Backup and Restore → Google Drive backup. */
+    data object DriveBackup : AppRoute
+
+    /** Google Drive backup → which device this phone backs up or restores as. */
+    data object DriveDevices : AppRoute
 
     /** A Library shelf's "Show all" — its own cards laid out again as a grid. */
     data class LibraryShowAll(val shelf: HomeShelf) : AppRoute
@@ -50,6 +58,24 @@ sealed interface AppRoute {
 
     /** The Equalizer's list of preset curves. */
     data object EqualizerPresets : AppRoute
+
+    /** The Equalizer's headphone search: AutoEQ corrections by model. */
+    data object EqualizerHeadphones : AppRoute
+
+    /** Settings → Playback → JamesDSP: the master switch and a row per module. */
+    data object JamesDsp : AppRoute
+
+    /** One JamesDSP module's page, opened from [JamesDsp]. */
+    data class JamesDspModule(val page: JamesDspPage) : AppRoute
+
+    /** Software Update's Changelog: every release on GitHub and its notes. */
+    data object Changelog : AppRoute
+
+    /**
+     * Flow: the endless mix built from the listener's likes, plays and skips,
+     * opened from its card on Home or from "Playing from Flow".
+     */
+    data object Flow : AppRoute
 }
 
 /**

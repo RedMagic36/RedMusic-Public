@@ -44,6 +44,9 @@ Java_com_music_bitchord_playback_smart_VocalSpectrogram_nativeCompute(
     jfloatArray left,
     jfloatArray right,
     jdouble sample_rate) {
+  // A null array from Java is refused, not handed to GetArrayLength.
+  // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+  if (left == nullptr || right == nullptr) return nullptr;
   const jsize left_count = env->GetArrayLength(left);
   const jsize right_count = env->GetArrayLength(right);
 

@@ -64,7 +64,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.dsp.JamesDspPrefs
 import com.music.bitchord.playback.AudioOutputStatus
+import com.music.bitchord.playback.audio.LosslessOutput
+import com.music.bitchord.playback.audio.bluetooth.CodecSettings
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.playback.dsd.DsdFilter
 import com.music.bitchord.playback.dsd.DsdFormat
@@ -110,6 +113,7 @@ private fun bitExactVerdict(
     loudnessActive: Boolean,
     eqActive: Boolean,
     spatialActive: Boolean,
+    jamesDspActive: Boolean = false,
 ): String = when {
     // Not a fault to fix: there is no DSD output path (native DSD or DoP)
     // here, so the PCM conversion is a deviation every DSD track carries,
@@ -119,12 +123,15 @@ private fun bitExactVerdict(
         "No — ${bitPerfect.sourceBits}-bit / ${rateText(bitPerfect.sourceRateHz)} converted to " +
             "${bitPerfect.deviceName}'s max"
     // Every DSP stage is bypassed on the exclusive output, so the only
-    // question left is whether the source itself was integer PCM.
-    bitPerfect.active && bitPerfect.exact -> "Yes — bit-perfect to ${bitPerfect.deviceName}"
-    bitPerfect.active -> "No — source isn't lossless PCM"
+    // questions left are whether the source itself was integer PCM, and
+    // whether Plonker's own volume for a DAC without one is below full.
+    bitPerfect.active && !bitPerfect.exact -> "No — source isn't lossless PCM"
+    bitPerfect.active && bitPerfect.turnedDown -> "No — Plonker's volume is below full"
+    bitPerfect.active -> "Yes — bit-perfect to ${bitPerfect.deviceName}"
     loudnessActive -> "No — loudness normalization"
     eqActive -> "No — equalizer"
     spatialActive -> "No — spatial audio"
+    jamesDspActive -> "No — JamesDSP"
     outputExact -> "Yes${outputExactDetail?.let { " ($it)" }.orEmpty()}"
     else -> "No — ${outputExactDetail ?: "converted downstream"}"
 }
@@ -152,28 +159,23 @@ fun AudioPipelineDialog(
 ) {
     val nerdStats by NerdStats.current.collectAsStateWithLifecycle()
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
+    // Read from the lossless gate's own tracker, which follows every codec
+    // update; the output status is only refreshed when playback reroutes.
+    val losslessOutput by LosslessOutput.state.collectAsStateWithLifecycle()
     val bitPerfect by BitPerfectOutput.status.collectAsStateWithLifecycle()
 
     val eqEnabled by AppSettings.equalizerEnabled.collectAsStateWithLifecycle()
     val eqPreset by AppSettings.equalizerPreset.collectAsStateWithLifecycle()
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
     val loudnessNormalization by AppSettings.loudnessNormalization.collectAsStateWithLifecycle()
+    // Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+    val jamesDsp by JamesDspPrefs.settings.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val density = LocalDensity.current
-    val isReducedMotion = remember(context) {
-        try {
-            val resolver = context.contentResolver
-            val animScale = Settings.Global.getFloat(
-                resolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1.0f,
-            )
-            animScale == 0f
-        } catch (_: Exception) {
-            false
-        }
-    }
+    // The app's Reduce animation as well as the system's Remove animations,
+    // which was all this used to read: see ReduceMotion.
+    val isReducedMotion by com.music.bitchord.ui.ReduceMotion.enabled.collectAsStateWithLifecycle()
 
     val isSignalActive = isPlaying && !isReducedMotion
 
@@ -444,6 +446,7 @@ fun AudioPipelineDialog(
                         loudnessActive = loudnessNormalization && outputStatus.loudnessGainDb != null,
                         eqActive = eqEnabled,
                         spatialActive = spatialAudio,
+                        jamesDspActive = jamesDsp.enabled,
                     ),
                 )
             }
@@ -531,6 +534,10 @@ fun AudioPipelineDialog(
                         bt.sampleRateHz?.let { PipelineRow("Codec Sample Rate", rateText(it)) }
                         PipelineRow("Codec Bitrate", bt.bitrateLabel)
                         bt.mode?.let { PipelineRow("Codec Mode", it) }
+                        val better = losslessOutput.betterBluetoothCodec
+                        if (better != null && bt.hasNamedCodec) {
+                            CodecUpgradeNote(current = bt.codecName, better = better)
+                        }
                     } else {
                         PipelineRow("Codec", "System Managed")
                     }
@@ -928,6 +935,45 @@ internal fun PipelineDoneAction(label: String, onClick: () -> Unit) {
                 fontWeight = FontWeight.W600,
             ),
             color = Color.White,
+        )
+    }
+}
+
+/**
+ * The headphones offer [better] but the phone chose [current] — they picked it
+ * themselves when they connected. Tapping opens Developer options, the only
+ * place the codec can be switched.
+ */
+@Composable
+private fun CodecUpgradeNote(current: String, better: String) {
+    val context = LocalContext.current
+    val developerOptions = remember { CodecSettings.developerOptionsEnabled(context) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 4.dp)
+            .clickable { CodecSettings.open(context) },
+    ) {
+        Text(
+            text = stringResource(R.string.bt_codec_upgrade_title, better),
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF64B5F6),
+            ),
+        )
+        Text(
+            text = stringResource(
+                if (developerOptions) R.string.bt_codec_upgrade_detail else R.string.bt_codec_upgrade_detail_enable,
+                better,
+                current,
+            ),
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                color = Color.White.copy(alpha = 0.72f),
+            ),
         )
     }
 }

@@ -18,6 +18,9 @@ COPY --from=builder /app/plonker-server ./server
 
 EXPOSE 8000
 ENV PORT=8000
+# Assumes one reverse proxy in front that appends the caller's address to
+# X-Forwarded-For (Caddy, nginx). Behind more, set JAM_TRUSTED_PROXY_HOPS.
+# Exposed directly, with no proxy, set JAM_TRUST_PROXY=false.
 ENV JAM_TRUST_PROXY=true
 ENV JAM_MAX_MEMBERS=5
 ENV JAM_STATE_HEARTBEAT_MS=5000

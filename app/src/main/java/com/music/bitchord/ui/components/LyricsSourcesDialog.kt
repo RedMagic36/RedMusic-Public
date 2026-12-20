@@ -36,6 +36,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -410,7 +411,16 @@ private fun ReorderableSourceList(
     onReorder: (List<LyricsSource>) -> Unit,
     onToggle: (LyricsSource) -> Unit,
 ) {
-    var liveOrder by remember(order) { mutableStateOf(order) }
+    // One state for the dialog's whole life. The drag handlers below are set
+    // up once and outlive every composition after the first, so a state made
+    // afresh for each saved order (as `remember(order)` did) left them moving
+    // rows in a list nobody drew: the second drag didn't animate, and a
+    // cancel put back the order the dialog opened with. A saved order comes
+    // back in through [order] and is copied in instead.
+    var liveOrder by remember { mutableStateOf(order) }
+    LaunchedEffect(order) { liveOrder = order }
+    val currentOrder by rememberUpdatedState(order)
+    val currentOnReorder by rememberUpdatedState(onReorder)
     var draggedSource by remember { mutableStateOf<LyricsSource?>(null) }
 
     /** Distance the finger has covered since this gesture began, in pixels. */
@@ -617,13 +627,13 @@ private fun ReorderableSourceList(
                                             draggedSource = null
                                             totalDrag = 0f
                                             autoScroll.setSpeed(0f)
-                                            onReorder(liveOrder)
+                                            currentOnReorder(liveOrder)
                                         },
                                         onDragCancel = {
                                             draggedSource = null
                                             totalDrag = 0f
                                             autoScroll.setSpeed(0f)
-                                            liveOrder = order
+                                            liveOrder = currentOrder
                                         },
                                     )
                                 },

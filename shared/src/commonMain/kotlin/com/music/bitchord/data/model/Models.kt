@@ -55,6 +55,11 @@ data class Song(
      */
     val isVideoOrigin: Boolean = isVideo,
     /**
+     * A podcast episode rather than music, by the type YouTube's own row
+     * states. Replay leaves these off its charts and counts only their minutes.
+     */
+    val isPodcast: Boolean = false,
+    /**
      * This track's identity *within one playlist*, which is not its [videoId]:
      * the same song added twice is two entries with two set-video-ids, and
      * removing one of them is only expressible in those terms. Present only on
@@ -407,6 +412,10 @@ data class BrowseItem(
     val subtitle: String,
     val thumbnailUrl: String?,
     val type: BrowseType,
+    /** YouTube's explicit badge is on it: an album or single with explicit lyrics. */
+    val isExplicit: Boolean = false,
+    /** Who the row is by, as its byline links them. See [ShelfItem.channels]. */
+    val channels: List<ArtistRef> = emptyList(),
 )
 
 /** Search rows are heterogeneous once filters other than "Songs" are used. */
@@ -417,7 +426,12 @@ sealed interface SearchResult {
     data class Browse(val item: BrowseItem) : SearchResult
 }
 
-enum class SearchFilter(val label: String, val params: String?) {
+enum class SearchFilter(
+    val label: String,
+    val params: String?,
+    /** Searches the signed-in account's own data, so it can't be asked anonymously. */
+    val requiresAuth: Boolean = false,
+) {
     /** YouTube Music's mixed search page: songs, artists, albums and playlists. */
     ALL("All", null),
     SONGS("Songs", "EgWKAQIIAWoKEAkQChAFEAMQBA=="),
@@ -426,6 +440,12 @@ enum class SearchFilter(val label: String, val params: String?) {
     ARTISTS("Artists", "EgWKAQIgAWoKEAkQChAFEAMQBA=="),
     PLAYLISTS("Playlists", "EgWKAQIoAWoKEAkQChAFEAMQBA=="),
     COMMUNITY_PLAYLISTS("Community Playlists", "EgeKAQQoAEABagoQAxAEEAoQCRAF"),
+    /**
+     * Only what is in the account's YouTube Music library: saved songs, albums,
+     * artists and playlists, and uploads. (Ported from BitChord,
+     * github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    LIBRARY("Library", "agIYBA==", requiresAuth = true),
 }
 
 /** A card in a home-feed carousel: either a track (videoId) or an album/playlist (browseId). */
@@ -440,7 +460,25 @@ data class ShelfItem(
      * picture the player can show. Drawn as a 16:9 card, as the web player does.
      */
     val isVideo: Boolean = false,
+    /** YouTube's explicit badge is on it — see [withoutExplicit]. */
+    val isExplicit: Boolean = false,
+    /**
+     * Who the card is by, as its byline links them: its artists, or the
+     * channel that made a playlist. Empty where the byline links no one, and
+     * on cards made from anything but YouTube's own rows. Hide AI-generated
+     * music reads it; see [withoutAiChannels].
+     */
+    val channels: List<ArtistRef> = emptyList(),
 )
+
+/**
+ * A "Mixed for you" card and its English title, which is what says what kind
+ * of mix it is whatever language [item] is shown in — see
+ * [com.music.bitchord.data.YtMusicRepository.mixedForYouKeyed]. Null when the
+ * English read had no such card: the card's own title may be in another
+ * language, and sorting that by the English patterns would misfile it.
+ */
+data class KeyedMix(val item: ShelfItem, val englishTitle: String?)
 
 /** How a shelf's items are laid out — the web player's `ShelfLayout`, by the same rules. */
 enum class ShelfLayout {
@@ -509,6 +547,29 @@ fun List<HomeShelf>.withoutVideos(): List<HomeShelf> = mapNotNull { shelf ->
 }
 
 /**
+ * Shelves without the cards YouTube marks explicit, for Hide Explicit
+ * Content. A shelf left with nothing goes too, rather than as an empty row.
+ */
+fun List<HomeShelf>.withoutExplicit(): List<HomeShelf> = mapNotNull { shelf ->
+    if (shelf.items.none { it.isExplicit }) return@mapNotNull shelf
+    val items = shelf.items.filterNot { it.isExplicit }
+    if (items.isEmpty()) null else shelf.copy(items = items)
+}
+
+/** Songs without the ones YouTube marks explicit. A song it says nothing about stays. */
+fun List<Song>.withoutExplicitSongs(): List<Song> =
+    if (none { it.isExplicit == true }) this else filterNot { it.isExplicit == true }
+
+/** Search rows without explicit songs, albums and singles. */
+fun List<SearchResult>.withoutExplicitResults(): List<SearchResult> = filterNot { row ->
+    when (row) {
+        is SearchResult.TopTrack -> row.song.isExplicit == true
+        is SearchResult.Track -> row.song.isExplicit == true
+        is SearchResult.Browse -> row.item.isExplicit
+    }
+}
+
+/**
  * The layout a shelf of [items] gets, as the web player decides it: rows when
  * YouTube itself listed tracks as rows (or the shelf is Listen again, which the
  * web player shows that way), widescreen cards when most of it is videos.
@@ -553,6 +614,20 @@ private fun HomeShelf.browseKeys(): Set<String> = items.mapNotNullTo(HashSet()) 
 data class HomeFeed(
     val shelves: List<HomeShelf>,
     val continuation: String?,
+    /** The mood chips across the top of YouTube Music's Home; only the first page has them. */
+    val chips: List<HomeChip> = emptyList(),
+)
+
+/**
+ * One of the chips across the top of YouTube Music's Home: Energize, Workout,
+ * Relax, Podcasts and the rest. They're the server's own, named in the
+ * listener's language. [params] asks FEmusic_home for that chip's feed.
+ *
+ * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+ */
+data class HomeChip(
+    val title: String,
+    val params: String,
 )
 
 /** One server-defined group of the buttons shown on Explore. */
@@ -747,4 +822,17 @@ sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
     data class Error(val message: String) : UiState<Nothing>
+}
+
+/**
+ * The page without explicit songs, explicit cards in its shelves, or explicit
+ * suggestions: an artist's page and a playlist under Hide Explicit Content.
+ */
+fun DetailPage.withoutExplicit(): DetailPage {
+    val loaded = songs as? UiState.Success
+    return copy(
+        songs = if (loaded != null) UiState.Success(loaded.data.withoutExplicitSongs()) else songs,
+        sections = sections.withoutExplicit(),
+        suggestedSongs = suggestedSongs.withoutExplicitSongs(),
+    )
 }

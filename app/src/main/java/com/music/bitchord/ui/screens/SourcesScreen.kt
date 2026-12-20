@@ -70,7 +70,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.permits
+import com.music.bitchord.data.jellyfin.JellyfinRepository
 import com.music.bitchord.data.smb.SmbRepository
+import com.music.bitchord.data.subsonic.SubsonicRepository
 import com.music.bitchord.data.webdav.WebDavRepository
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.sources.AddonSource
@@ -123,6 +125,10 @@ fun SourcesScreen(
     onEditWebDav: () -> Unit,
     /** As [onEditWebDav], for the SMB share editor. */
     onEditSmb: () -> Unit,
+    /** As [onEditWebDav], for the Jellyfin server editor. */
+    onEditJellyfin: () -> Unit = {},
+    /** As [onEditWebDav], for the Navidrome / Subsonic server editor. */
+    onEditSubsonic: () -> Unit = {},
     /** As [onEditWebDav], for custom Monochrome Hi-Res mirrors. */
     onEditMonochrome: () -> Unit = {},
     /** Opens the full-window warning before JioSaavn is opted into. */
@@ -142,6 +148,10 @@ fun SourcesScreen(
     val smbShare by AppSettings.smbShare.collectAsStateWithLifecycle()
     val smbUsername by AppSettings.smbUsername.collectAsStateWithLifecycle()
     val smbPassword by AppSettings.smbPassword.collectAsStateWithLifecycle()
+    val jellyfinUrl by AppSettings.jellyfinUrl.collectAsStateWithLifecycle()
+    val jellyfinUsername by AppSettings.jellyfinUsername.collectAsStateWithLifecycle()
+    val subsonicUrl by AppSettings.subsonicUrl.collectAsStateWithLifecycle()
+    val subsonicUsername by AppSettings.subsonicUsername.collectAsStateWithLifecycle()
 
     /** Last known reachability per source, filled in as the probes come back. */
     val health = remember { mutableStateMapOf<String, SourceHealth>() }
@@ -255,9 +265,10 @@ fun SourcesScreen(
                         // Anything the user configured is theirs to edit or
                         // delete. JioSaavn and YouTube have no address to
                         // change, so a tap on them would open an empty editor.
+                        // Tidal Hi-Fi is sealed: toggle on/off only.
                         onClick = when {
                             config.kind == SourceKind.HIRES -> ({ onEditMonochrome() })
-                            config.kind.needsServer -> ({ onEditSource(config) })
+                            config.kind.needsServer && config.kind != SourceKind.TIDAL -> ({ onEditSource(config) })
                             else -> null
                         },
                         onChooseQuality = { onChooseSourceQuality(config) },
@@ -307,6 +318,12 @@ fun SourcesScreen(
             AddSourceRow(
                 onClick = { onEditSource(SourceConfig(kind = SourceKind.ADDON)) },
             )
+            // Community instances rotate, so the pool refreshes daily from the
+            // curated list — off, and only the primary URL is contacted.
+            if (configs.any { it.kind == SourceKind.TIDAL }) {
+                RowDivider()
+                TidalAutoUpdateRow()
+            }
         }
 
         // A personal library rather than a catalogue in the order above: it
@@ -364,6 +381,57 @@ fun SourcesScreen(
                 )
             },
             onDisconnect = { AppSettings.clearSmb() },
+        )
+
+        // Music servers, filed with the libraries above for the same reason.
+        // Unlike a folder of files they have read the tags, so their tracks
+        // arrive named, numbered and with covers.
+        RemoteLibrarySection(
+            icon = SfIcons.LibraryMusic,
+            title = stringResource(R.string.jellyfin),
+            description = stringResource(R.string.jellyfin_description),
+            subtitle = if (jellyfinUrl.isBlank()) {
+                stringResource(R.string.webdav_not_configured)
+            } else {
+                "$jellyfinUrl · $jellyfinUsername"
+            },
+            listSubtitle = stringResource(R.string.jellyfin_subtitle),
+            disconnectTitle = stringResource(R.string.webdav_disconnect),
+            configured = jellyfinUrl.isNotBlank(),
+            testFailedRes = R.string.webdav_test_failed,
+            onEdit = onEditJellyfin,
+            onTest = {
+                JellyfinRepository.testConnection(
+                    jellyfinUrl,
+                    jellyfinUsername,
+                    AppSettings.jellyfinPassword.value,
+                )
+            },
+            onDisconnect = { JellyfinRepository.disconnect() },
+        )
+
+        RemoteLibrarySection(
+            icon = SfIcons.Album,
+            title = stringResource(R.string.subsonic),
+            description = stringResource(R.string.subsonic_description),
+            subtitle = if (subsonicUrl.isBlank()) {
+                stringResource(R.string.webdav_not_configured)
+            } else {
+                "$subsonicUrl · $subsonicUsername"
+            },
+            listSubtitle = stringResource(R.string.subsonic_subtitle),
+            disconnectTitle = stringResource(R.string.webdav_disconnect),
+            configured = subsonicUrl.isNotBlank(),
+            testFailedRes = R.string.webdav_test_failed,
+            onEdit = onEditSubsonic,
+            onTest = {
+                SubsonicRepository.testConnection(
+                    subsonicUrl,
+                    subsonicUsername,
+                    AppSettings.subsonicPassword.value,
+                )
+            },
+            onDisconnect = { AppSettings.clearSubsonic() },
         )
 
         SettingsGroup(
@@ -655,6 +723,37 @@ private const val SWAP_THRESHOLD = 0.6f
  * put another one in here".
  */
 @Composable
+private fun TidalAutoUpdateRow() {
+    val autoUpdate by com.music.bitchord.data.tidal.TidalInstances.autoUpdate
+        .collectAsStateWithLifecycle()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = ROW_INSET, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.tidal_auto_update),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = stringResource(R.string.tidal_auto_update_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IosSwitch(
+            checked = autoUpdate,
+            onCheckedChange = {
+                com.music.bitchord.data.tidal.TidalInstances.setAutoUpdate(it)
+            },
+        )
+    }
+}
+
+@Composable
 private fun AddSourceRow(onClick: () -> Unit) {
     Row(
         modifier = Modifier
@@ -824,6 +923,7 @@ private fun SourceRow(
                 SourceKind.CUSTOM_MODULE -> SfIcons.Extension
                 SourceKind.MODULE -> SfIcons.Extension
                 SourceKind.JIOSAAVN -> SfIcons.GraphicEq
+                SourceKind.TIDAL -> SfIcons.MusicNote
                 SourceKind.HIRES -> SfIcons.MusicNote
                 SourceKind.YOUTUBE -> SfIcons.PlayCircle
             },
@@ -1138,13 +1238,21 @@ internal fun SourceEditorAlert(
         } else {
             config.displayName
         },
-        description = stringResource(R.string.addon_url_description),
+        description = stringResource(
+            when (config.kind) {
+                SourceKind.TIDAL -> R.string.tidal_url_description
+                else -> R.string.addon_url_description
+            },
+        ),
         urlValue = baseUrl,
         // A result describes the address it was run against, so the moment that
         // address is edited it stops being true and is cleared. Left up, it
         // would report "Connected" over a URL nobody has tried.
         onUrlChange = { baseUrl = it; status = null },
-        urlPlaceholder = "https://my-addon.example.com",
+        urlPlaceholder = when (config.kind) {
+            SourceKind.TIDAL -> "https://lossless.example.com"
+            else -> "https://my-addon.example.com"
+        },
         status = status,
         statusIsGood = statusIsGood,
         testing = busy,

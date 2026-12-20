@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.LibraryPage
+import com.music.bitchord.data.model.PlaylistTag
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.settings.LibrarySort
@@ -109,6 +110,7 @@ fun LibraryScreen(
     onShelfItemLongPress: (ShelfItem) -> Unit,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
+    onImportM3uPlaylist: (() -> Unit)? = null,
     /**
      * A shelf's "Show all" — every shelf's row here stops at five cards (see
      * [LibraryGridShelf]), so this is the only way to reach whatever didn't
@@ -140,8 +142,18 @@ fun LibraryScreen(
     deviceItems: List<ShelfItem>,
     /** The big "Library" heading; the desktop's pages carry none. */
     showTitle: Boolean = true,
+    /**
+     * Opens the playlists' tags for naming, ordering and deleting, from the
+     * tile beside their chips. Null leaves the tile off.
+     */
+    onEditTags: (() -> Unit)? = null,
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
+    val playlistTags by AppUi.host.playlistTags.collectAsStateWithLifecycle()
+    // The tag the playlists are narrowed to, or null for all of them. A tag
+    // deleted while chosen lets go of the playlists with it.
+    var tagFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeTag = playlistTags.tags.firstOrNull { it.id == tagFilter }
     val onDevice = stringResource(Res.string.on_device)
     var segment by rememberSaveable { mutableStateOf(LibrarySegment.Device) }
     val queries = remember { mutableStateMapOf<String, String>() }
@@ -218,7 +230,57 @@ fun LibraryScreen(
 
                 LibrarySegment.Playlists -> {
                     val playlists = shelfNamed(PLAYLISTS)
-                    if (playlists != null || !signedIn) {
+                    if (playlistTags.tags.isNotEmpty()) {
+                        item(key = "tags") {
+                            PlaylistTagBar(
+                                tags = playlistTags.tags,
+                                selected = activeTag?.id,
+                                onSelect = { tagFilter = it },
+                                onEdit = onEditTags,
+                                modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+                            )
+                        }
+                    }
+                    if (activeTag != null) {
+                        // One tag's playlists, under its name. The tiles that
+                        // make and import playlists are left off: what they
+                        // make wouldn't have the tag.
+                        val tagged = playlistTags
+                            .tagged(filtered(playlists ?: HomeShelf(PLAYLISTS, emptyList())), activeTag.id)
+                            .copy(title = activeTag.name)
+                            .pinnedFirst(pinnedPlaylists)
+                        val taggedPodcasts = shelfNamed(PODCASTS)
+                            ?.let { playlistTags.tagged(filtered(it), activeTag.id) }
+                            ?.takeIf { it.items.isNotEmpty() }
+                        if (tagged.items.isNotEmpty()) {
+                            item(key = "tagged:${activeTag.id}") {
+                                LibraryGridShelf(
+                                    shelf = tagged,
+                                    onItemClick = onShelfItemClick,
+                                    onItemLongPress = onShelfItemLongPress,
+                                    onShowAll = { onShowAll(tagged) },
+                                    pinnedPlaylists = pinnedPlaylists,
+                                )
+                            }
+                        }
+                        taggedPodcasts?.let { podcasts ->
+                            item(key = "tagged:$PODCASTS") {
+                                LibraryGridShelf(
+                                    shelf = podcasts,
+                                    onItemClick = onShelfItemClick,
+                                    onItemLongPress = onShelfItemLongPress,
+                                    onShowAll = { onShowAll(podcasts) },
+                                )
+                            }
+                        }
+                        if (tagged.items.isEmpty() && taggedPodcasts == null) {
+                            item(key = "empty:tag") {
+                                LibraryEmptySegment(
+                                    if (query.isBlank()) stringResource(Res.string.library_tag_empty) else null,
+                                )
+                            }
+                        }
+                    } else if (playlists != null || !signedIn) {
                         item(key = "shelf:$PLAYLISTS") {
                             val shelf = filtered(playlists ?: HomeShelf(PLAYLISTS, emptyList()))
                             val pinnedFirst = shelf.pinnedFirst(pinnedPlaylists)
@@ -228,12 +290,13 @@ fun LibraryScreen(
                                 onItemLongPress = onShelfItemLongPress,
                                 onNewPlaylist = onNewPlaylist,
                                 onImportSpotifyPlaylist = onImportSpotifyPlaylist,
+                                onImportM3uPlaylist = onImportM3uPlaylist,
                                 onShowAll = { onShowAll(pinnedFirst) },
                                 pinnedPlaylists = pinnedPlaylists,
                             )
                         }
                     }
-                    shelfNamed(PODCASTS)?.let { podcasts ->
+                    shelfNamed(PODCASTS)?.takeIf { activeTag == null }?.let { podcasts ->
                         item(key = "shelf:$PODCASTS") {
                             LibraryGridShelf(
                                 shelf = filtered(podcasts),
@@ -243,7 +306,7 @@ fun LibraryScreen(
                             )
                         }
                     }
-                    if (playlists == null && signedIn && shelfNamed(PODCASTS) == null) {
+                    if (activeTag == null && playlists == null && signedIn && shelfNamed(PODCASTS) == null) {
                         item(key = "empty:playlists") { LibraryEmptySegment() }
                     }
                 }
@@ -356,15 +419,56 @@ private fun LibrarySegmentBar(
     }
 }
 
-/** What a segment with nothing in it says. */
+/** What a segment with nothing in it says: [text], or the usual line when null. */
 @Composable
-private fun LibraryEmptySegment() {
+private fun LibraryEmptySegment(text: String? = null) {
     Text(
-        text = stringResource(Res.string.library_empty_segment),
+        text = text ?: stringResource(Res.string.library_empty_segment),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 26.dp),
     )
+}
+
+/**
+ * The playlists' tags in the app's one look for "pick one of these": All,
+ * then each tag in the listener's order, and beside them the tile that opens
+ * them for editing. (As in ArchiveTune, github.com/rukamori/ArchiveTune,
+ * GPL-3.0.)
+ */
+@Composable
+private fun PlaylistTagBar(
+    tags: List<PlaylistTag>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    onEdit: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PillSegmentedControl(
+            options = listOf(stringResource(Res.string.library_tags_all)) + tags.map { it.name },
+            selectedIndex = if (selected == null) 0 else tags.indexOfFirst { it.id == selected } + 1,
+            onSelect = { index -> onSelect(tags.getOrNull(index - 1)?.id) },
+            modifier = Modifier.weight(1f),
+        )
+        if (onEdit != null) {
+            Icon(
+                imageVector = BitChordIcons.Tag,
+                contentDescription = stringResource(Res.string.library_tags_edit),
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.10f))
+                    .clickable(onClick = onEdit)
+                    .padding(8.dp),
+            )
+        }
+    }
 }
 
 /** One of the Library's folder rows: the page [item] opens, behind [icon]. */
@@ -447,6 +551,7 @@ private fun PlaylistShelf(
     onItemLongPress: (ShelfItem) -> Unit,
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
+    onImportM3uPlaylist: (() -> Unit)? = null,
     onShowAll: () -> Unit,
     pinnedPlaylists: List<String> = emptyList(),
 ) {
@@ -471,6 +576,15 @@ private fun PlaylistShelf(
                         subtitle = stringResource(Res.string.import_spotify_subtitle),
                         onClick = onImportSpotifyPlaylist,
                         logo = Res.drawable.spotify_logo,
+                    )
+                }
+                // An .m3u from another player, kept on this device.
+                if (onImportM3uPlaylist != null) {
+                    NewShelfCard(
+                        icon = BitChordIcons.ListView,
+                        label = stringResource(Res.string.import_m3u),
+                        subtitle = stringResource(Res.string.import_m3u_subtitle),
+                        onClick = onImportM3uPlaylist,
                     )
                 }
             }

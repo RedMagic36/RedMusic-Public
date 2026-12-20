@@ -754,7 +754,9 @@ fun SearchPlayingBars(modifier: Modifier = Modifier) {
     // below, so a frame of it redraws this canvas and never recomposes or
     // re-lays out the row it sits in.
     val elapsedNanos = remember { mutableLongStateOf(0L) }
-    val running = LocalPlayingBarsMotion.current
+    // Still under Reduce animation too, wherever the page hasn't said so itself.
+    val reduceAnimation = com.music.bitchord.ui.player.PlayerSettings.reduceAnimation.collectAsStateWithLifecycle().value
+    val running = LocalPlayingBarsMotion.current && !reduceAnimation
     LaunchedEffect(running) {
         if (!running) return@LaunchedEffect
         var last = Long.MIN_VALUE

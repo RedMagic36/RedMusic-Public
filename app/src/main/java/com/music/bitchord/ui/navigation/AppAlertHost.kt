@@ -25,6 +25,8 @@ import com.music.bitchord.ui.components.IosModalContainer
 import com.music.bitchord.ui.components.WebDavConflictAlert
 import com.music.bitchord.ui.screens.DiscordDialog
 import com.music.bitchord.ui.screens.DiscordDialogHost
+import com.music.bitchord.ui.screens.DriveBackupAlerts
+import com.music.bitchord.ui.screens.DriveBackupAlertsHost
 import com.music.bitchord.ui.screens.PartyServerEditor
 import com.music.bitchord.ui.screens.SignatureApiEditor
 import com.music.bitchord.ui.screens.SourceEditorAlert
@@ -58,6 +60,9 @@ class AppAlertState {
 
     /** An addon a download just went ahead without, and why; see [SourceRegistry.addonsLeftOutOfDownloads]. */
     var addonLeftOutOfDownload by mutableStateOf<Pair<String, SourceRegistry.DownloadExclusion>?>(null)
+
+    /** Google Drive backup's questions; see [DriveBackupAlertsHost]. */
+    val drive = DriveBackupAlerts()
 }
 
 /**
@@ -75,6 +80,8 @@ fun AppAlertHost(
     hazeState: HazeState,
     scope: CoroutineScope,
     downloadNoticeInOwnWindow: Boolean,
+    /** A Drive restore has begun: back to the backup page, where its bar shows. */
+    onDriveRestoreStarted: () -> Unit = {},
 ) {
     IosModalContainer(
         item = state.discordDialog,
@@ -194,6 +201,12 @@ fun AppAlertHost(
             onDismiss = { state.confirmBitPerfect = null },
         )
     }
+
+    DriveBackupAlertsHost(
+        alerts = state.drive,
+        hazeState = hazeState,
+        onRestoreStarted = onDriveRestoreStarted,
+    )
 
     IosModalContainer(
         visible = state.confirmFixedVolume,

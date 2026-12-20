@@ -39,8 +39,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.music.bitchord.data.settings.MixBlend
@@ -50,7 +56,9 @@ import com.music.bitchord.ui.haptics.rememberHaptics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 
 /**
  * Apple Music's scrubber: a hairline capsule with no thumb knob, which
@@ -95,12 +103,24 @@ fun ThinSlider(
      * unplayed bar so the mix is visible before it arrives.
      */
     transitionWindow: ClosedFloatingPointRange<Float>? = null,
+    /**
+     * Whether waves rise off the played part of the bar — see [SeekWave]. The
+     * caller says when they may: the waveform setting on and the music playing.
+     * The bar settles them itself while a finger holds it, a sheen runs along
+     * it or a blend covers it.
+     */
+    waves: Boolean = false,
     idleHeight: Dp = 8.dp,
     activeHeight: Dp = 14.dp,
     activeColor: Color = LocalPlayerInk.current.copy(alpha = 0.92f),
     inactiveColor: Color = LocalPlayerInk.current.copy(alpha = 0.26f),
     /** Halfway between the two track colours: visible against unplayed, invisible under played. */
     markerColor: Color = LocalPlayerInk.current.copy(alpha = 0.5f),
+    /**
+     * What a screen reader calls the bar: "Playback position", "Volume". Without
+     * one it is announced only as a slider, and how far along it is.
+     */
+    semanticsLabel: String? = null,
 ) {
     var dragging by remember { mutableStateOf(false) }
     val height by animateDpAsState(
@@ -153,6 +173,7 @@ fun ThinSlider(
         animationSpec = tween(durationMillis = MORPH_MS, easing = FastOutSlowInEasing),
         label = "fillFactor",
     )
+    val wave = rememberSeekWave(rising = waves && !dragging && !sheenVisible && mixPulse?.active != true)
 
     Box(
         modifier = modifier
@@ -164,12 +185,76 @@ fun ThinSlider(
             // detector took the pointer and a tap has no drag to report.
             .pointerInput(Unit) {
                 awaitEachGesture {
+                    // Outside the try, so only a gesture that started can
+                    // finish. This loop also spends its idle time parked here,
+                    // and it is cancelled there whenever the bar leaves the
+                    // screen: the player's controls standing down over the
+                    // lyrics or a fullscreen video, the sheet collapsing, a
+                    // rotation. Inside the try, that cancellation ran the
+                    // `finally` below and reported a release nobody made, and
+                    // the seek bar answered it by seeking to its last drop
+                    // point again, a few seconds after the listener had
+                    // already moved on from it.
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    dragging = true
+                    // Whether the bar took this gesture. Only one it took has a
+                    // release to report: one it let go of was somebody else's.
+                    var taken = false
                     try {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        dragging = true
                         val start = (down.position.x / size.width).coerceIn(0f, 1f)
                         var edge = SliderDetents.edge(start)
-                        currentOnValueChange(start)
+
+                        // Moves the handle to [change], and keeps the change from
+                        // everything around the bar.
+                        fun follow(change: PointerInputChange) {
+                            val fraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                            // A firm tap as the drag reaches either end, like
+                            // iOS's volume bar; nothing in between, where a tick
+                            // per step would turn a scrub into a rattle. The
+                            // caller gives the release its own beat.
+                            val nowAt = SliderDetents.edge(fraction, held = edge)
+                            // Tap rather than Tick: reaching an end is a collision,
+                            // and Tick's single light beat went unfelt.
+                            if (nowAt != edge && nowAt != 0) haptics.play(Haptic.Tap)
+                            edge = nowAt
+                            currentOnValueChange(fraction)
+                            change.consume()
+                        }
+
+                        // Nothing is decided at the press. The bar sits on sheets
+                        // that close when they are dragged down and in menus that
+                        // scroll, and each of those can only read a drag it was
+                        // allowed to see: their slop detectors give up the moment
+                        // a change is already spoken for. Claimed from the press,
+                        // as it used to be, a swipe down that happened to start on
+                        // the seek bar never closed the player; it scrubbed, and
+                        // landed the song wherever the finger lifted. So every
+                        // change is left alone until the finger has gone a touch
+                        // slop. Sideways, the bar takes the gesture from the change
+                        // that crossed it; up or down, it lets the gesture go
+                        // untouched and reports nothing. A finger lifted before
+                        // either was a tap, and lands where it pressed.
+                        while (!taken) {
+                            val event = awaitPointerEvent()
+                            val pointer = event.changes.firstOrNull { it.id == down.id }
+                                ?: return@awaitEachGesture
+                            if (pointer.isConsumed) return@awaitEachGesture
+                            if (!pointer.pressed) {
+                                taken = true
+                                currentOnValueChange(start)
+                                pointer.consume()
+                                return@awaitEachGesture
+                            }
+                            val moved = pointer.position - down.position
+                            when (sliderClaims(moved.x, moved.y, viewConfiguration.touchSlop)) {
+                                null -> Unit
+                                false -> return@awaitEachGesture
+                                true -> {
+                                    taken = true
+                                    follow(pointer)
+                                }
+                            }
+                        }
 
                         while (true) {
                             val event = awaitPointerEvent()
@@ -178,25 +263,31 @@ fun ThinSlider(
                                 pointer.consume()
                                 break
                             }
-                            if (pointer.positionChanged()) {
-                                val fraction = (pointer.position.x / size.width).coerceIn(0f, 1f)
-                                // A firm tap as the drag reaches either end, like
-                                // iOS's volume bar; nothing in between, where a tick
-                                // per step would turn a scrub into a rattle. The
-                                // caller gives the release its own beat.
-                                val nowAt = SliderDetents.edge(fraction, held = edge)
-                                // Tap rather than Tick: reaching an end is a collision,
-                                // and Tick's single light beat went unfelt.
-                                if (nowAt != edge && nowAt != 0) haptics.play(Haptic.Tap)
-                                edge = nowAt
-                                currentOnValueChange(fraction)
-                                pointer.consume()
-                            }
+                            if (pointer.positionChanged()) follow(pointer)
                         }
                     } finally {
                         dragging = false
-                        currentOnValueChangeFinished?.invoke()
+                        if (taken) currentOnValueChangeFinished?.invoke()
                     }
+                }
+            }
+            // Read and moved by a screen reader as a slider, the way a finger
+            // moves it: its adjust gestures step the bar by a twentieth and land
+            // like a release; without this the bar was invisible to TalkBack.
+            // What it reads is rounded to a hundredth, so a playing seek bar's value
+            // changes once a percent rather than on every tick of the playhead.
+            // After ArchiveTune's seek bar (github.com/rukamori/ArchiveTune,
+            // GPL-3.0).
+            .clearAndSetSemantics {
+                semanticsLabel?.let { contentDescription = it }
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = (value.coerceIn(0f, 1f) * 100f).roundToInt() / 100f,
+                    range = 0f..1f,
+                )
+                setProgress { target ->
+                    currentOnValueChange(target.coerceIn(0f, 1f))
+                    currentOnValueChangeFinished?.invoke()
+                    true
                 }
             },
         contentAlignment = Alignment.Center,
@@ -261,6 +352,8 @@ fun ThinSlider(
             // zero progress retires with the fill instead of sitting as a
             // dot under the sheen.
             val filled = size.width * fraction * fillFactor
+            // Under the fill, which hides each wave's foot.
+            drawSeekWave(wave, end = filled, color = activeColor)
             if (filled > 0f) {
                 val alpha = if (dragging) activeColor.alpha else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
                 drawRoundRect(
@@ -331,6 +424,18 @@ object SliderDetents {
      */
     fun step(fraction: Float, steps: Int): Int =
         kotlin.math.round(fraction.coerceIn(0f, 1f) * (steps + 1)).toInt()
+}
+
+/**
+ * What a press on a slider has turned into, [dx] and [dy] from where it went
+ * down: null while it is still inside [touchSlop] and could be either, true once
+ * it has set off sideways and is the slider's, false once it has set off up or
+ * down and belongs to whatever scrolls or closes around the slider. Exactly on
+ * the diagonal goes to the slider.
+ */
+internal fun sliderClaims(dx: Float, dy: Float, touchSlop: Float): Boolean? = when {
+    dx * dx + dy * dy <= touchSlop * touchSlop -> null
+    else -> abs(dx) >= abs(dy)
 }
 
 /** Share of the Automix window each feathered end takes, before the limits below. */

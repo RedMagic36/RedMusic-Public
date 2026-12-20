@@ -1,5 +1,8 @@
 package com.music.bitchord.playback
 
+import android.os.Bundle
+import android.os.Handler
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.FlagSet
@@ -8,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import com.music.bitchord.data.listentogether.ListenTogether
+import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.playback.audio.bitperfect.DacVolume
 import com.music.bitchord.playback.cast.CastSink
 import com.music.bitchord.playback.cast.RemoteSpeaker
@@ -34,8 +38,7 @@ import kotlin.math.roundToInt
  * So every skip tells [CrossfadeController] to drop whatever is in flight
  * and then moves the queue plainly.
  *
- * Command availability is deliberately untouched — mutating it through a
- * [ForwardingPlayer] means intercepting listener callbacks too. The one
+ * Transport command availability follows the underlying player. The one
  * consequence is the first track of a queue, where ExoPlayer withholds
  * `COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM` for want of a previous item: back
  * stays inert on those surfaces, exactly as it already was. In the app it
@@ -61,6 +64,15 @@ internal class SessionPlayer(
     /** Cast or the watch, whichever is the speaker — its clock is what this reports. */
     private val cast: RemoteSpeaker,
     private val shouldBlockPlay: () -> Boolean = { false },
+    /** The lock-screen lyrics of ColorOS and OxygenOS, see [ColorOsLyrics]; null elsewhere. */
+    private val lyricInfo: () -> String? = { null },
+    /** Whether a version swap is blending the song into another cut of it; see [VersionAudioSynchronizer]. */
+    private val versionSwapActive: () -> Boolean = { false },
+    /**
+     * Something was refused because the party's host holds the controls: the
+     * surface that asked, a car above all, is told why. See [CarMessages.partyLocked].
+     */
+    private val onLockedRefusal: () -> Unit = {},
     private val getSubtitle: () -> String?,
 ) : ForwardingPlayer(player), CastSink {
 
@@ -73,9 +85,32 @@ internal class SessionPlayer(
     private var reportedPlaybackState = Player.STATE_IDLE
     private var reportedIsPlaying = false
 
+    /** The listener's pause while it fades out, see [PauseFade] and [mayEasePause]. */
+    private val handler = Handler(player.applicationLooper)
+    private val fade = PauseFade(
+        player = player,
+        allowed = ::mayEasePause,
+        now = SystemClock::uptimeMillis,
+        post = { step, delayMs -> handler.postDelayed(step, delayMs) },
+        unpost = handler::removeCallbacks,
+    )
+
     init {
         cast.sink = this
     }
+
+    /**
+     * Whether a pause may be eased out now: only on this phone's own output,
+     * with the volume to itself, and outside a party.
+     */
+    private fun mayEasePause(): Boolean =
+        // A receiver or the watch pauses on its own clock, and no gain reaches
+        // the samples on direct USB or bit-perfect output.
+        !cast.active && !dac && !BitPerfectOutput.status.value.active &&
+            // A party's pause has to land for everyone on the same instant.
+            !ListenTogether.state.value.inParty &&
+            // A blend, a version swap or the sleep timer's own fade has the volume.
+            !crossfade.isTransitioning() && !versionSwapActive() && !SleepFade.running
 
     private companion object {
         val CAST_DEVICE: DeviceInfo = DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
@@ -110,12 +145,17 @@ internal class SessionPlayer(
 
     private fun dacVolume(): Int = ((DacVolume.level.value ?: 0f) * 100).roundToInt()
 
+    // Media3 gives a remote route a fixed volume unless the adjustment
+    // commands are on offer, even though the setters below are implemented.
+    // So a receiver, the watch or a DAC lists them itself.
+    private val hasRemoteVolume: Boolean get() = cast.active || dac
+
     override fun getAvailableCommands(): Player.Commands =
-        if (dac) super.getAvailableCommands().buildUpon().addAll(*DEVICE_VOLUME_COMMANDS).build()
+        if (hasRemoteVolume) super.getAvailableCommands().buildUpon().addAll(*DEVICE_VOLUME_COMMANDS).build()
         else super.getAvailableCommands()
 
     override fun isCommandAvailable(command: Int): Boolean =
-        (dac && command in DEVICE_VOLUME_COMMANDS) || super.isCommandAvailable(command)
+        (hasRemoteVolume && command in DEVICE_VOLUME_COMMANDS) || super.isCommandAvailable(command)
 
     /**
      * The DAC volume came or went ([routeChanged]), or moved. Told by the
@@ -124,10 +164,6 @@ internal class SessionPlayer(
     fun onDacVolumeChanged(routeChanged: Boolean) {
         if (cast.active) return
         if (routeChanged) {
-            val commands = availableCommands
-            listeners.forEach { it.onAvailableCommandsChanged(commands) }
-            val events = Player.Events(FlagSet.Builder().add(Player.EVENT_AVAILABLE_COMMANDS_CHANGED).build())
-            listeners.forEach { it.onEvents(this, events) }
             onRemoteRouteChanged()
         } else {
             onRemoteVolumeChanged()
@@ -147,21 +183,30 @@ internal class SessionPlayer(
     // While a receiver is the speaker the phone's player is paused and its
     // clock is stale, so everything that describes playback is the
     // receiver's. The queue, the metadata and the commands stay the
-    // phone's.
-    override fun getPlayWhenReady() = if (cast.active) cast.playWhenReady else super.getPlayWhenReady()
+    // phone's. A pause still fading out is reported as made.
+    override fun getPlayWhenReady() = when {
+        cast.active -> cast.playWhenReady
+        fade.running -> false
+        else -> super.getPlayWhenReady()
+    }
 
-    override fun isPlaying() = if (cast.active) cast.isPlaying else super.isPlaying()
+    override fun isPlaying() = when {
+        cast.active -> cast.isPlaying
+        fade.running -> false
+        else -> super.isPlaying()
+    }
 
     override fun getPlaybackState() = if (cast.active) cast.playbackState else super.getPlaybackState()
 
     // During a loop mix the song loops and follows the tempo ramp, so its
     // playhead is the mix's own, not the player's: the seek bar, the
-    // lyrics and every controller read it here.
+    // lyrics and every controller read it here. A pause still fading out
+    // holds it where the pause was asked for.
     override fun getCurrentPosition() =
-        if (cast.active) cast.positionMs else crossfade.loopPositionMs() ?: super.getCurrentPosition()
+        if (cast.active) cast.positionMs else crossfade.loopPositionMs() ?: fade.heldAtMs ?: super.getCurrentPosition()
 
     override fun getContentPosition() =
-        if (cast.active) cast.positionMs else crossfade.loopPositionMs() ?: super.getContentPosition()
+        if (cast.active) cast.positionMs else crossfade.loopPositionMs() ?: fade.heldAtMs ?: super.getContentPosition()
 
     private var lastMixPositionMs = C.TIME_UNSET
 
@@ -175,6 +220,29 @@ internal class SessionPlayer(
         val now = currentPosition
         val before = if (wrapped && lastMixPositionMs != C.TIME_UNSET) lastMixPositionMs else (now - 1).coerceAtLeast(0L)
         lastMixPositionMs = now
+        announceJump(from = before, to = now)
+    }
+
+    /**
+     * Puts every controller back on where the playhead really is, after a
+     * move [locked] turned away.
+     *
+     * Turning it away is not enough on its own. A Media3 controller draws a
+     * seek or a skip the moment it asks for one, before the session has
+     * answered, and keeps drawing it until the session says otherwise. A
+     * refused move changes nothing here, so nothing said otherwise until the
+     * session's periodic position update came round three seconds later and
+     * the handle sprang back: the seek that undoes itself after three
+     * seconds, on the app, the notification and Android Auto alike. Announced
+     * at once instead, so it never appears to have worked.
+     */
+    private fun refuse() {
+        val now = currentPosition
+        announceJump(from = now, to = now)
+    }
+
+    /** Tells every controller the playhead is at [to], having come from [from]. */
+    private fun announceJump(from: Long, to: Long) {
         fun info(position: Long) = Player.PositionInfo(
             null,
             currentMediaItemIndex,
@@ -186,8 +254,8 @@ internal class SessionPlayer(
             C.INDEX_UNSET,
             C.INDEX_UNSET,
         )
-        val old = info(before)
-        val new = info(now)
+        val old = info(from)
+        val new = info(to)
         listeners.forEach { it.onPositionDiscontinuity(old, new, Player.DISCONTINUITY_REASON_INTERNAL) }
         val events = Player.Events(FlagSet.Builder().add(Player.EVENT_POSITION_DISCONTINUITY).build())
         listeners.forEach { it.onEvents(this, events) }
@@ -328,9 +396,18 @@ internal class SessionPlayer(
     }
 
     override fun onRemoteRouteChanged() {
+        // The volume commands first: Media3 builds the route's volume
+        // control from them when it hears the device changed.
+        val commands = availableCommands
+        listeners.forEach { it.onAvailableCommandsChanged(commands) }
         val info = getDeviceInfo()
         listeners.forEach { it.onDeviceInfoChanged(info) }
-        val events = Player.Events(FlagSet.Builder().add(Player.EVENT_DEVICE_INFO_CHANGED).build())
+        val events = Player.Events(
+            FlagSet.Builder()
+                .add(Player.EVENT_AVAILABLE_COMMANDS_CHANGED)
+                .add(Player.EVENT_DEVICE_INFO_CHANGED)
+                .build()
+        )
         listeners.forEach { it.onEvents(this, events) }
         onRemoteVolumeChanged()
     }
@@ -367,12 +444,23 @@ internal class SessionPlayer(
      */
     private fun locked(): Boolean = ListenTogether.state.value.controlsLocked
 
+    /** [locked], for an action being refused: the surface that asked hears why. */
+    private fun refused(): Boolean = locked().also { if (it) onLockedRefusal() }
+
+    /** A locked play while the host has paused does nothing here; say so, as the phone does. */
+    private fun explainLockedPlay() {
+        if (locked() && !ListenTogether.state.value.playback.isPlaying) onLockedRefusal()
+    }
+
     override fun play() {
         if (shouldBlockPlay()) return
         // Locked, this plays only here — the party carries on untouched and
         // this device rejoins it wherever it has got to. See
         // [PartySync.onLockedTransport], which owns that catch-up.
-        if (lockedTransport(true)) return
+        if (lockedTransport(true)) {
+            explainLockedPlay()
+            return
+        }
         onUserIntent()
         // Held back only when a party will schedule the start for everyone
         // at once — see [PartySync.shouldDeferPlay], which starts the player
@@ -383,23 +471,38 @@ internal class SessionPlayer(
             cast.play()
             return
         }
+        // Play while a pause is still fading takes the pause back.
+        takeBackPause()
         super.play()
     }
 
-    override fun pause() {
+    /** Eased out, see [PauseFade], whenever [mayEasePause] allows; made at once otherwise. */
+    override fun pause() = pause(eased = true)
+
+    /**
+     * A pause that is never eased out: the sleep timer's, whose "after this
+     * song" lands just as the next one starts, which a fade would let be heard.
+     */
+    fun pauseNow() = pause(eased = false)
+
+    private fun pause(eased: Boolean) {
         if (lockedTransport(false)) return
         onUserIntent()
         if (cast.active) {
             cast.pause()
             return
         }
+        if (eased && easePause()) return
+        fade.land()
         super.pause()
     }
 
     // Not blocked when locked: stopping is this device going quiet, which
     // is the listener's own business, and the lifecycle paths that call it
-    // are not asking to move the party.
+    // are not asking to move the party. A pause still fading lands first, or
+    // the player would stop still meaning to play.
     override fun stop() {
+        fade.land()
         if (locked()) { super.stop(); return }
         onUserIntent()
         super.stop()
@@ -407,22 +510,82 @@ internal class SessionPlayer(
 
     override fun setPlayWhenReady(playWhenReady: Boolean) {
         if (playWhenReady && shouldBlockPlay()) return
-        if (lockedTransport(playWhenReady)) return
+        if (lockedTransport(playWhenReady)) {
+            if (playWhenReady) explainLockedPlay()
+            return
+        }
         onUserIntent()
         if (playWhenReady && deferPlayToParty()) return
         if (cast.active) {
             if (playWhenReady) cast.play() else cast.pause()
             return
         }
+        if (!playWhenReady && easePause()) return
+        if (playWhenReady) takeBackPause()
         super.setPlayWhenReady(playWhenReady)
+    }
+
+    /**
+     * Starts easing the listener's pause out, and tells every controller it
+     * has been made. True too while one is fading already: a second pause is
+     * the same pause. False when it can't be eased, and is made at once.
+     */
+    private fun easePause(): Boolean {
+        if (fade.running) return true
+        if (!fade.start()) return false
+        announcePause()
+        return true
+    }
+
+    /** Play while a pause fades: the song never stopped, and every controller is told it plays on. */
+    private fun takeBackPause() {
+        val held = fade.heldAtMs ?: return
+        fade.cancel()
+        announcePause()
+        announceJump(from = held, to = currentPosition)
+    }
+
+    /**
+     * Lands a pause that is still fading, at once. For the service, before it
+     * reads the player's state to carry over to a new player, or lets it go.
+     */
+    fun landPause() = fade.land()
+
+    /**
+     * Tells every controller the pause was made, or taken back, ahead of the
+     * player underneath, which plays on while the pause fades.
+     */
+    private fun announcePause() {
+        val playWhenReady = getPlayWhenReady()
+        val playing = isPlaying()
+        listeners.forEach {
+            it.onPlayWhenReadyChanged(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        }
+        listeners.forEach { it.onIsPlayingChanged(playing) }
+        val flags = FlagSet.Builder()
+            .add(Player.EVENT_PLAY_WHEN_READY_CHANGED)
+            .add(Player.EVENT_IS_PLAYING_CHANGED)
+            .build()
+        val events = Player.Events(flags)
+        listeners.forEach { it.onEvents(this, events) }
+    }
+
+    /**
+     * Any other move from outside: a seek, a skip, a change to the queue. A
+     * pause still fading lands first, so the move acts on a paused player, as
+     * it always did.
+     */
+    private fun onUserMove() {
+        fade.land()
+        onUserIntent()
     }
 
     // The playhead belongs to the party while locked: it goes where the
     // host puts it, and a local seek would only be dragged back by the next
     // reconcile anyway.
     override fun seekTo(positionMs: Long) {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return refuse()
+        onUserMove()
         if (cast.active) {
             cast.seekTo(positionMs)
             return
@@ -431,8 +594,8 @@ internal class SessionPlayer(
     }
 
     override fun seekBack() {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return refuse()
+        onUserMove()
         if (cast.active) {
             cast.seekTo(cast.positionMs - seekBackIncrement)
             return
@@ -441,8 +604,8 @@ internal class SessionPlayer(
     }
 
     override fun seekForward() {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return refuse()
+        onUserMove()
         if (cast.active) {
             cast.seekTo(cast.positionMs + seekForwardIncrement)
             return
@@ -451,8 +614,8 @@ internal class SessionPlayer(
     }
 
     override fun seekToPrevious() {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return refuse()
+        onUserMove()
         if (cast.active) {
             castPrevious()
             return
@@ -461,8 +624,8 @@ internal class SessionPlayer(
     }
 
     override fun seekToDefaultPosition() {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return refuse()
+        onUserMove()
         if (cast.active) {
             cast.seekTo(0L)
             return
@@ -481,8 +644,8 @@ internal class SessionPlayer(
     }
 
     override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return
+        onUserMove()
         super.setMediaItems(mediaItems, resetPosition)
     }
 
@@ -491,8 +654,8 @@ internal class SessionPlayer(
         startIndex: Int,
         startPositionMs: Long,
     ) {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return
+        onUserMove()
         super.setMediaItems(mediaItems, startIndex, startPositionMs)
     }
 
@@ -504,38 +667,38 @@ internal class SessionPlayer(
     // All refused while locked: the queue is what plays next, so a listener
     // who can reorder it is still choosing the music.
     override fun addMediaItems(index: Int, mediaItems: List<MediaItem>) {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return
+        onUserMove()
         super.addMediaItems(index, mediaItems)
     }
 
     override fun addMediaItems(mediaItems: List<MediaItem>) {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return
+        onUserMove()
         super.addMediaItems(mediaItems)
     }
 
     override fun removeMediaItem(index: Int) {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return
+        onUserMove()
         super.removeMediaItem(index)
     }
 
     override fun removeMediaItems(fromIndex: Int, toIndex: Int) {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return
+        onUserMove()
         super.removeMediaItems(fromIndex, toIndex)
     }
 
     override fun moveMediaItem(currentIndex: Int, newIndex: Int) {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return
+        onUserMove()
         super.moveMediaItem(currentIndex, newIndex)
     }
 
     override fun moveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int) {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return
+        onUserMove()
         super.moveMediaItems(fromIndex, toIndex, newIndex)
     }
 
@@ -544,30 +707,50 @@ internal class SessionPlayer(
         toIndex: Int,
         mediaItems: List<MediaItem>,
     ) {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return
+        onUserMove()
         super.replaceMediaItems(fromIndex, toIndex, mediaItems)
     }
 
     override fun clearMediaItems() {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return
+        onUserMove()
         super.clearMediaItems()
     }
 
     override fun getMediaMetadata(): MediaMetadata {
         val base = wrappedPlayer.mediaMetadata
-        val subtitle = getSubtitle()
-        return if (!subtitle.isNullOrBlank()) {
-            base.buildUpon().setSubtitle(subtitle).build()
-        } else {
-            base
-        }
+        // Nothing queued, nothing to caption: the last track's line stays with it.
+        val subtitle = getSubtitle()?.takeUnless { it.isBlank() }?.takeIf { wrappedPlayer.currentMediaItem != null }
+        val lyrics = lyricInfo()
+        if (subtitle == null && lyrics == null) return base
+        return base.buildUpon().apply {
+            if (subtitle != null) setSubtitle(subtitle)
+            if (lyrics != null) {
+                setExtras(Bundle(base.extras ?: Bundle.EMPTY).apply { putString(ColorOsLyrics.KEY, lyrics) })
+                // MediaMetadata.equals weighs extras by their presence alone,
+                // so the session would never republish a sheet that changed by
+                // itself. The station field, which nothing shows and the
+                // platform session is never sent, carries a fingerprint of it.
+                setStation(ColorOsLyrics.fingerprint(lyrics))
+            }
+        }.build()
+    }
+
+    /**
+     * The metadata changed while the item stayed: the lock-screen lyrics came
+     * in. Told by the service, since this wrapper is replaced at every handoff.
+     */
+    fun announceMediaMetadata() {
+        val metadata = mediaMetadata
+        listeners.forEach { it.onMediaMetadataChanged(metadata) }
+        val events = Player.Events(FlagSet.Builder().add(Player.EVENT_MEDIA_METADATA_CHANGED).build())
+        listeners.forEach { it.onEvents(this, events) }
     }
 
     override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return refuse()
+        onUserMove()
         crossfade.onSkipRequested()
         if (mediaItemIndex !in 0 until wrappedPlayer.mediaItemCount) return
         // The track already on the receiver: a position in it is the
@@ -597,8 +780,8 @@ internal class SessionPlayer(
     }
 
     override fun seekToPreviousMediaItem() {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return refuse()
+        onUserMove()
         crossfade.onSkipRequested()
         if (cast.active) {
             castPrevious()
@@ -608,15 +791,15 @@ internal class SessionPlayer(
     }
 
     override fun seekToNextMediaItem() {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return refuse()
+        onUserMove()
         crossfade.onSkipRequested()
         wrappedPlayer.seekToNextMediaItem()
     }
 
     override fun seekToNext() {
-        if (locked()) return
-        onUserIntent()
+        if (refused()) return refuse()
+        onUserMove()
         crossfade.onSkipRequested()
         wrappedPlayer.seekToNext()
     }

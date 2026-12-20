@@ -365,26 +365,43 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
     private suspend fun body(url: String): String = withContext(Dispatchers.IO) {
         var attempt = 0
         var authRetries = 0
+        var redirects = 0
+        var currentUrl = url
+        var authAllowed = true
         var rejectedToken: String? = null
         while (true) {
             (quietUntilMs - System.currentTimeMillis()).takeIf { it > 0 }?.let { delay(it) }
 
-            val auth = if (authRequired) authHeaders(url, rejectedToken) else emptyMap()
-            val request = Request.Builder().url(url)
+            val auth = if (authRequired && authAllowed) authHeaders(currentUrl, rejectedToken) else emptyMap()
+            val request = Request.Builder().url(currentUrl)
                 .header("Accept", "application/json")
                 .header("User-Agent", USER_AGENT)
                 .apply { auth.forEach { (name, value) -> header(name, value) } }
                 .build()
 
+            var redirect: String? = null
             val wait = client.newCall(request).execute().use { response ->
                 val authChallenge = response.takeIf { it.code == 401 }
                     ?.header("WWW-Authenticate")
                     ?.takeIf { it.trimStart().startsWith("BitChord", ignoreCase = true) }
                 when {
+                    // Followed by hand because OkHttp strips only Authorization;
+                    // the addon's token and proof are custom headers and would
+                    // otherwise be replayed to whatever host a redirect names.
+                    // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                    response.code in 300..399 -> {
+                        redirect = response.header("Location")
+                            ?.let { addonRedirectTarget(currentUrl, it) }
+                            ?: throw AddonException("Addon redirect without a usable Location")
+                        RETRY_NOW
+                    }
                     response.isSuccessful ->
                         return@withContext response.body.string().takeIf { it.isNotBlank() }
                             ?: throw AddonException("Empty response")
                     authChallenge != null -> {
+                        if (!authAllowed) {
+                            throw AddonException("Addon redirected to another host and asked for credentials")
+                        }
                         val code = AUTH_ERROR.find(authChallenge)?.groupValues?.get(1)
                         when {
                             authRetries >= 2 -> throw AddonException(AddonAuth.rejectionMessage(code))
@@ -408,6 +425,13 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                     attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting BitChord")
                     else -> retryAfterMs(response.header("Retry-After"), attempt)
                 }
+            }
+            redirect?.let { next ->
+                redirects++
+                if (redirects > MAX_REDIRECTS) throw AddonException("Addon redirected too many times")
+                authAllowed = authAllowed && addonAuthStillAllowed(currentUrl, next)
+                currentUrl = next
+                continue
             }
             if (wait == RETRY_NOW) continue
             quietUntilMs = System.currentTimeMillis() + wait
@@ -570,6 +594,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
         const val STREAM_TTL_MS = 5 * 60 * 1000L
 
         private const val MAX_RETRIES = 2
+        private const val MAX_REDIRECTS = 3
 
         /** [body]'s "send again now": an auth handshake, not back-pressure. */
         private const val RETRY_NOW = -1L
@@ -594,15 +619,35 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          *
          * Derived from [Http.baseClient] rather than the authenticated [Http.client]:
          * addon calls are external third-party requests and must never inherit
-         * or carry internal storage or WebDAV credentials.
+         * or carry internal storage or WebDAV credentials. Internal so a test can
+         * hold it to that.
          */
-        private val client: OkHttpClient by lazy {
+        internal val client: OkHttpClient by lazy {
             Http.baseClient.newBuilder()
+                // [body] follows redirects itself, so credentials stay on their host.
+                .followRedirects(false)
+                .followSslRedirects(false)
                 .readTimeout(60, TimeUnit.SECONDS)
                 .callTimeout(45, TimeUnit.SECONDS)
                 .build()
         }
     }
+}
+
+/**
+ * Resolves a redirect against the URL that produced it; null when unusable.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun addonRedirectTarget(currentUrl: String, location: String): String? =
+    currentUrl.toHttpUrlOrNull()?.resolve(location)?.toString()
+
+/** Credentials may only follow a redirect that stays on the same scheme, host and port. */
+internal fun addonAuthStillAllowed(currentUrl: String, nextUrl: String): Boolean {
+    val current = currentUrl.toHttpUrlOrNull() ?: return false
+    val next = nextUrl.toHttpUrlOrNull() ?: return false
+    return current.scheme.equals(next.scheme, ignoreCase = true) &&
+        current.host.equals(next.host, ignoreCase = true) &&
+        current.port == next.port
 }
 
 /**

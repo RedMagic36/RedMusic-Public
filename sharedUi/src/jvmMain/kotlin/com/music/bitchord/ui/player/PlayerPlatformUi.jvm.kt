@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
+import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.round
@@ -26,12 +27,32 @@ internal actual fun uptimeMillis(): Long = (System.nanoTime() - startNanos) / 1_
 // Skia blurs at every size; there is no platform floor to check.
 internal actual val renderEffectBlurSupported: Boolean = true
 
+// The desktop's strip keeps its ellipsis.
+internal actual val supportsLyricStripMarquee: Boolean = false
+
 // A desktop display's idle timeout is the user's own business.
 @Composable
 internal actual fun KeepScreenOn(enabled: Boolean) = Unit
 
+// No proximity sensor on a desktop, and its brightness isn't the app's to set.
+@Composable
+internal actual fun rememberScreenCovered(): Boolean = false
+
+@Composable
+internal actual fun DarkenWindow(enabled: Boolean) = Unit
+
 @Composable
 internal actual fun appLanguageTag(): String = Locale.getDefault().toLanguageTag()
+
+// A desktop has no one clock setting to read; the bedside clock keeps to 24
+// hours there, as it always has.
+@Composable
+internal actual fun is24HourClock(): Boolean = true
+
+internal actual fun longDateFormatter(locale: Locale): (Date) -> String {
+    val format = java.text.SimpleDateFormat("EEEE, MMMM d", locale)
+    return { date -> format.format(date) }
+}
 
 @Composable
 actual fun PlayerBackHandler(enabled: Boolean, onBack: () -> Unit) {

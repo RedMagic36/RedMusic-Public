@@ -2,6 +2,7 @@ package com.music.bitchord.playback
 
 import android.content.Context
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.exoplayer.ExoPlayer
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
@@ -17,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 
 /**
  * The lyric line under the notification's title.
@@ -26,10 +28,13 @@ import kotlinx.coroutines.flow.collectLatest
  * while it plays a half-second ticker puts the line being sung into the
  * session's subtitle, or the artist between lines and when there are none.
  * The loop mix reads its playhead ([loopPositionMs]) while one is running,
- * since that, not the player's position, is what is being heard.
+ * since that, not the player's position, is what is being heard. In a car
+ * ([inCar]) the subtitle is always the artist.
  *
  * Also the loop mix's own lookup ([loopMixLyrics]), which plans a song's
- * instrumental stretches from when its lines are sung.
+ * instrumental stretches from when its lines are sung, and the lock-screen
+ * lyrics of OPPO, OnePlus and realme phones ([colorOsLyricInfo]), for those
+ * who switched them on.
  */
 internal class ServiceLyrics(
     private val context: Context,
@@ -37,9 +42,15 @@ internal class ServiceLyrics(
     private val player: () -> ExoPlayer?,
     private val loopPositionMs: () -> Long?,
     private val setSessionExtras: (android.os.Bundle) -> Unit = {},
+    /** The lock-screen lyrics changed: the session should read its metadata again. */
+    private val onColorOsLyricsChanged: () -> Unit = {},
+    /** Whether the phone is in a car; see [CarConnection]. */
+    private val inCar: () -> Boolean = { false },
 ) {
     private var serviceLyricsJob: Job? = null
     private var serviceLyrics: List<LyricLine>? = null
+    /** The song [serviceLyrics] belong to: the previous track's lines never time against the next one. */
+    private var serviceLyricsFor: String? = null
     /** What the session's subtitle last said, so an unchanged line is not re-sent. */
     var lastPublishedSubtitle: String? = null
         private set
@@ -47,7 +58,25 @@ internal class ServiceLyrics(
     private var originLyricsTickerJob: Job? = null
     private var currentOriginOsExtras: android.os.Bundle? = null
 
+    /** Lock-screen lyrics on ColorOS and OxygenOS, and null on every other phone. See [ColorOsLyrics]. */
+    private val colorOs: ColorOsLyrics? = if (ColorOsLyrics.isSupportedDevice()) ColorOsLyrics() else null
+
+    /** The track whose lock-screen lyrics came from the player screen, which outrank this class's own lookup. */
+    private var colorOsFromPlayer: ColorOsLyrics.Token? = null
+
     init {
+        if (colorOs != null) {
+            // What the player screen shows, a source picked there by hand
+            // included, is what the lock screen shows too.
+            scope.launch(Dispatchers.Main) {
+                OriginOsMusicCard.playerLyrics.collect { takePlayerLyrics(it) }
+            }
+            // The lyrics are kept either way, so the switch only has to have
+            // the session read its metadata again, with or without them.
+            scope.launch(Dispatchers.Main) {
+                AppSettings.colorOsLockScreenLyrics.drop(1).collect { onColorOsLyricsChanged() }
+            }
+        }
         if (OriginOsMusicCard.isSupportedDevice()) {
             scope.launch {
                 OriginOsMusicCard.playerLyrics.collectLatest { playerLrc ->
@@ -95,16 +124,23 @@ internal class ServiceLyrics(
         val currentSong = player()?.currentMediaItem?.toSong() ?: run {
             serviceLyrics = null
             stopTicker()
+            colorOs?.clear()
             return
         }
 
         if (!AppSettings.syncedLyrics.value) {
             serviceLyrics = null
             stopTicker()
+            if (colorOs?.clear() == true) onColorOsLyricsChanged()
             return
         }
 
         val trackDurationMs = (player()?.duration ?: 0L).takeIf { it > 0 } ?: 0L
+
+        // A track the player screen already has lyrics for, one played again
+        // say, gets them on the lock screen without waiting for the lookup.
+        val colorOsToken = colorOs?.select(currentSong)
+        takePlayerLyrics(OriginOsMusicCard.playerLyrics.value)
 
         serviceLyricsJob?.cancel()
         serviceLyricsJob = scope.launch(Dispatchers.IO) {
@@ -128,6 +164,12 @@ internal class ServiceLyrics(
             }
             withContext(Dispatchers.Main) {
                 serviceLyrics = lines
+                serviceLyricsFor = currentSong.videoId
+                if (colorOs != null && colorOsToken != null && colorOsFromPlayer != colorOsToken &&
+                    colorOs.accept(colorOsToken, lines?.let { ColorOsLyrics.lrcOf(it) })
+                ) {
+                    onColorOsLyricsChanged()
+                }
                 if (OriginOsMusicCard.isSupportedDevice() && lines != null) {
                     val lrc = OriginOsMusicCard.lrcOf(lines)
                     val mediaId = currentSong.videoId
@@ -137,9 +179,9 @@ internal class ServiceLyrics(
                         setSessionExtras(extras)
                     }
                 }
-                if (player()?.isPlaying == true) {
-                    update()
-                }
+                // Paused too: a track chosen while paused shows its own line
+                // now, not only once Play is pressed.
+                update()
             }
         }
     }
@@ -176,30 +218,64 @@ internal class ServiceLyrics(
     fun update() {
         val exoPlayer = player() ?: return
         val currentSong = exoPlayer.currentMediaItem?.toSong() ?: return
-        val lines = serviceLyrics
+        // Between a track change and its own lookup, the last track's lines
+        // would otherwise be timed against this one.
+        val lines = serviceLyrics?.takeIf { serviceLyricsFor == currentSong.videoId }
         val pos = loopPositionMs() ?: exoPlayer.currentPosition
+        // Not while a car is connected. Each line is a fresh now-playing update, every
+        // couple of seconds, and Android Auto redraws Now Playing and its queue on each
+        // one: a driver scrolling the queue was thrown back to the top. Lyrics streaming
+        // on a car screen is the distraction its guidelines ask apps to avoid anyway.
+        // The lock screen and notification read the same session, so they show the artist
+        // too while a car is connected, and the lyric line again once it's gone.
         val subtitleText = lyricSubtitle(
-            lines = lines.takeIf { AppSettings.syncedLyrics.value },
+            lines = lines.takeIf { AppSettings.syncedLyrics.value && !inCar() },
             positionMs = pos,
             artist = currentSong.artist,
         )
 
-        if (subtitleText != lastPublishedSubtitle) {
+        val wanted = MediaMetadata.Builder()
+            .setTitle(currentSong.playbackSource)
+            .setSubtitle(subtitleText)
+            .build()
+        // Also when the deck holds something else: each ExoPlayer deck keeps its own playlist
+        // metadata, so a crossfade, a version swap or an output rebuild hands the session a
+        // stale queue title even when the subtitle (in a car, the artist) hasn't moved.
+        if (subtitleText != lastPublishedSubtitle || exoPlayer.playlistMetadata != wanted) {
             lastPublishedSubtitle = subtitleText
-            // buildUpon() off the metadata that's already playing, not a fresh
-            // Builder() — a synced lyric line can advance every second or two,
-            // and re-stating setArtworkUri() on every tick made media3 treat
-            // the cover as newly changed that often, racing its own artwork
-            // decode/cache against the legacy MediaSession broadcast and
-            // crashing with "cannot use a recycled source in createBitmap".
-            // Carrying the existing artwork field forward keeps that field
-            // untouched while still firing onMediaMetadataChanged for the
-            // subtitle itself.
-            exoPlayer.playlistMetadata = exoPlayer.mediaMetadata
-                .buildUpon()
-                .setSubtitle(subtitleText)
-                .build()
+            // The playlist metadata is only the trigger here: changing it makes the
+            // session re-read SessionPlayer.getMediaMetadata, which carries the line.
+            // It is also the queue's title in Android Auto, so it holds the queue's
+            // source (Quick picks, the playlist's name), not the track: copying the
+            // track's metadata in made the car's queue header read the song title.
+            // No artwork at all: re-stating one on every tick once made media3 treat
+            // the cover as changed that often and crash ("cannot use a recycled
+            // source in createBitmap"); a field that is never set never changes.
+            exoPlayer.playlistMetadata = wanted
         }
+    }
+
+    /**
+     * What the lock screen of a ColorOS or OxygenOS phone reads out of the
+     * session's metadata, under [ColorOsLyrics.KEY]: null on any other phone,
+     * with lyrics or [AppSettings.colorOsLockScreenLyrics] switched off, and
+     * with nothing playing.
+     */
+    fun colorOsLyricInfo(): String? {
+        val colorOs = colorOs ?: return null
+        if (!AppSettings.syncedLyrics.value || !AppSettings.colorOsLockScreenLyrics.value) return null
+        val song = player()?.currentMediaItem?.toSong() ?: return null
+        return colorOs.payload(song, context.packageName)
+    }
+
+    private fun takePlayerLyrics(shown: OriginOsMusicCard.PlayerLyrics?) {
+        val colorOs = colorOs ?: return
+        if (shown == null || !AppSettings.syncedLyrics.value) return
+        val song = player()?.currentMediaItem?.toSong() ?: return
+        if (shown.trackKey != OriginOsMusicCard.trackKeyOf(song)) return
+        val token = colorOs.select(song) ?: return
+        colorOsFromPlayer = token
+        if (colorOs.accept(token, ColorOsLyrics.lrcOf(shown.lines))) onColorOsLyricsChanged()
     }
 
     /** The service is going. */

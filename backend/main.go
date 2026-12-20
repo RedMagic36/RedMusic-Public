@@ -31,6 +31,10 @@ var (
 	store    = party.NewPartyStore()
 	hubInst  = hub.NewHub()
 	createLimiter = newIPRateLimiter(time.Minute, config.CreateRatePerMinute, config.RateLimitMaxEntries)
+	// Preview, join, get and the socket each tell a caller whether a code
+	// exists, so they share one budget per address: plenty for a person, far
+	// too little to walk the code space.
+	lookupLimiter = newIPRateLimiter(time.Minute, config.LookupRatePerMinute, config.RateLimitMaxEntries)
 	presenceTracker = presence.NewTracker(
 		time.Duration(config.PresenceIntervalSec+config.PresenceGraceSec)*time.Second,
 		config.PresenceMaxEntries,
@@ -163,10 +167,25 @@ func (l *ipRateLimiter) Allow(ip string) bool {
 	return true
 }
 
+// clientIP is the address the rate limits count against.
+//
+// Behind a proxy the TCP peer is the proxy, so the client has to come from a
+// header, and only from the part of it a proxy wrote. X-Forwarded-For arrives
+// holding whatever the caller put in it, and each proxy appends the address it
+// saw, so the client is JAM_TRUSTED_PROXY_HOPS entries from the right, never
+// the leftmost: trusting the leftmost let one machine pose as any number of
+// clients and get past every per-address limit. A header the proxy overwrites
+// is better still. Cloudflare's CF-Connecting-IP, in front of Render, is named
+// by JAM_CLIENT_IP_HEADER and read first.
 func clientIP(r *http.Request) string {
 	if config.TrustProxy {
-		if forwarded := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); forwarded != "" {
-			return forwarded
+		if config.ClientIPHeader != "" {
+			if ip := strings.TrimSpace(r.Header.Get(config.ClientIPHeader)); net.ParseIP(ip) != nil {
+				return ip
+			}
+		}
+		if ip := forwardedClient(r.Header.Values("X-Forwarded-For"), config.TrustedProxyHops); ip != "" {
+			return ip
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -174,6 +193,40 @@ func clientIP(r *http.Request) string {
 		return host
 	}
 	return r.RemoteAddr
+}
+
+// forwardedClient is the entry hops places from the right of an
+// X-Forwarded-For chain, every header line joined in order, or the leftmost
+// entry when the chain is shorter than that.
+func forwardedClient(values []string, hops int) string {
+	var chain []string
+	for _, value := range values {
+		for _, entry := range strings.Split(value, ",") {
+			if entry = strings.TrimSpace(entry); entry != "" {
+				chain = append(chain, entry)
+			}
+		}
+	}
+	if len(chain) == 0 {
+		return ""
+	}
+	if hops < 1 {
+		hops = 1
+	}
+	if hops > len(chain) {
+		return chain[0]
+	}
+	return chain[len(chain)-hops]
+}
+
+// allowLookup spends one of the caller's lookups for this minute, and answers
+// 429 itself when none are left.
+func allowLookup(w http.ResponseWriter, r *http.Request) bool {
+	if lookupLimiter.Allow(clientIP(r)) {
+		return true
+	}
+	jsonError(w, http.StatusTooManyRequests, "lookup_rate_limited", "Too many party codes tried. Please wait a minute and try again.")
+	return false
 }
 
 func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst interface{}) bool {
@@ -344,7 +397,8 @@ func handleLiveBadge(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleCreateParty(w http.ResponseWriter, r *http.Request) {
-	if !createLimiter.Allow(clientIP(r)) {
+	ip := clientIP(r)
+	if !createLimiter.Allow(ip) {
 		jsonError(w, http.StatusTooManyRequests, "create_rate_limited", "You can create up to two parties per minute. Please try again shortly.")
 		return
 	}
@@ -359,7 +413,7 @@ func handleCreateParty(w http.ResponseWriter, r *http.Request) {
 
 	maxMembers := 5
 	if req.MaxMembers != nil { maxMembers = *req.MaxMembers }
-	p, err := store.CreateWithLimits(config.MaxParties, maxMembers)
+	p, err := store.CreateFor(ip, config.MaxParties, config.MaxPartiesPerIP, maxMembers)
 	if err != nil {
 		if pe, ok := err.(*party.PartyError); ok {
 			jsonError(w, pe.Status, pe.Code, pe.Message)
@@ -375,7 +429,9 @@ func handleCreateParty(w http.ResponseWriter, r *http.Request) {
 	}
 
 	p.Lock()
-	m, err := p.Join(req.UserId, req.DeviceId, req.DisplayName, req.AvatarUrl)
+	// A brand-new party has no member for this device yet, so there is nothing
+	// to authenticate against; the token is issued by this call.
+	m, err := p.Join(req.UserId, req.DeviceId, req.DisplayName, req.AvatarUrl, "")
 	if err != nil {
 		p.Unlock()
 		store.Drop(p.Code)
@@ -401,6 +457,9 @@ func handleCreateParty(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleJoinParty(w http.ResponseWriter, r *http.Request) {
+	if !allowLookup(w, r) {
+		return
+	}
 	code := r.PathValue("code")
 	var req protocol.JoinRequest
 	if !decodeJSONBody(w, r, &req) {
@@ -422,7 +481,10 @@ func handleJoinParty(w http.ResponseWriter, r *http.Request) {
 	}
 
 	p.Lock()
-	m, err := p.Join(req.UserId, req.DeviceId, req.DisplayName, req.AvatarUrl)
+	// The credential travels in the Authorization header rather than the body: it
+	// is the token this membership was issued, and a device id alone no longer
+	// reclaims it. (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+	m, err := p.Join(req.UserId, req.DeviceId, req.DisplayName, req.AvatarUrl, parseBearerToken(r))
 	if err != nil {
 		p.Unlock()
 		if pe, ok := err.(*party.PartyError); ok {
@@ -456,9 +518,13 @@ func handleJoinParty(w http.ResponseWriter, r *http.Request) {
 // can join. What it does not disclose is what the party is playing, its queue,
 // member or user ids, or anything that would let a caller act on the party.
 //
-// Not rate-limited beyond the service-wide limits: it takes no locks it does
-// not release, allocates a short slice, and creates nothing.
+// Limited per address together with join, get and the socket (allowLookup).
+// It is cheap to answer, but it tells a caller whether a code exists, and
+// without a limit a script could walk the code space until it found a party.
 func handlePreviewParty(w http.ResponseWriter, r *http.Request) {
+	if !allowLookup(w, r) {
+		return
+	}
 	code := r.PathValue("code")
 	p, err := store.Get(code)
 	if err != nil {
@@ -507,6 +573,9 @@ func handlePreviewParty(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleGetParty(w http.ResponseWriter, r *http.Request) {
+	if !allowLookup(w, r) {
+		return
+	}
 	code := r.PathValue("code")
 	token := parseBearerToken(r)
 	if token == "" {
@@ -581,6 +650,9 @@ func handleLeaveParty(w http.ResponseWriter, r *http.Request) {
 		"type":   protocol.FrameBye,
 		"reason": "left",
 	})
+	// Closed here, as a kick does: a socket left open would keep playing,
+	// pausing, skipping and editing the queue for a member who is gone.
+	hubInst.CloseMember(p.Code, memberId)
 	hubInst.Broadcast(p.Code, membersFrame, memberId)
 
 	jsonResponse(w, http.StatusOK, map[string]bool{"ok": true})
@@ -858,6 +930,10 @@ func handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 // WebSocket Handler
 
 func handleWebSocket(w http.ResponseWriter, r *http.Request) {
+	if !lookupLimiter.Allow(clientIP(r)) {
+		http.Error(w, "too many requests", http.StatusTooManyRequests)
+		return
+	}
 	code := r.PathValue("code")
 	token := parseSocketToken(r)
 	if token == "" {
@@ -939,6 +1015,12 @@ func handleSocketFrame(p *party.Party, member *party.Member, sc *hub.SafeConn, f
 
 	p.Lock()
 	defer p.Unlock()
+	// The socket was authenticated once, at the handshake. A member who has
+	// since left or been removed no longer speaks for the party, and a removed
+	// host would otherwise keep its host powers after a new host was chosen.
+	if p.Members[member.MemberId] != member {
+		return
+	}
 	if !p.SpendFrameBudget(member) {
 		_ = sc.WriteJSON(map[string]interface{}{
 			"type": protocol.FrameError, "error": "rate_limited", "message": "Too many messages at once.",
@@ -1282,38 +1364,89 @@ func startHeartbeatTicker() {
 	if interval < 1*time.Second {
 		interval = 1 * time.Second
 	}
+	runHeartbeatPasses(interval, 0, heartbeatPass)
+}
+
+// runHeartbeatPasses drives [pass] from a ticker. Passes are strictly
+// sequential: one that is waiting on a stalled socket still has to return before
+// the next starts, so slow parties cannot make heartbeat passes pile up. A
+// [limit] above zero runs that many passes and returns, which is how the
+// scheduling is tested without waiting for the production interval.
+func runHeartbeatPasses(interval time.Duration, limit int, pass func()) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-
-	for range ticker.C {
-		now := clock.NowMs()
-		for _, p := range store.All() {
-			if len(hubInst.MembersOnline(p.Code)) > 0 {
-				p.Lock()
-				sf := stateFrame(p)
-				p.Unlock()
-				hubInst.Broadcast(p.Code, sf, "")
+	for {
+		<-ticker.C
+		pass()
+		if limit > 0 {
+			limit--
+			if limit == 0 {
+				return
 			}
 		}
+	}
+}
 
-		changed := store.Sweep(now)
-		for _, p := range changed {
-			p.Lock()
-			mf := membersFrame(p)
-			p.Unlock()
-			hubInst.Broadcast(p.Code, mf, "")
-		}
+// heartbeatFanOut writes one party's heartbeat per goroutine, because a single
+// broadcast waits for every target write and each of those is capped by the
+// socket write deadline: sequentially, one client that stopped reading would hold
+// the heartbeat of every party after it [SEC-13].
+//
+// A panic in one party's write is contained rather than fatal, since it now runs
+// on a goroutine of its own.
+//
+// (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+func heartbeatFanOut(codes []string, beat func(code string)) {
+	var wg sync.WaitGroup
+	for _, code := range codes {
+		wg.Add(1)
+		go func(c string) {
+			defer wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("heartbeat for party %s panicked: %v", c, r)
+				}
+			}()
+			beat(c)
+		}(code)
+	}
+	wg.Wait()
+}
 
-		activeCodes := hubInst.ActiveCodes()
-		liveParties := store.All()
-		liveMap := make(map[string]bool)
-		for _, lp := range liveParties {
-			liveMap[lp.Code] = true
+func heartbeatPass() {
+	now := clock.NowMs()
+	codes := make([]string, 0, 8)
+	frames := make(map[string]interface{}, 8)
+	for _, p := range store.All() {
+		if len(hubInst.MembersOnline(p.Code)) == 0 {
+			continue
 		}
-		for _, code := range activeCodes {
-			if !liveMap[code] {
-				hubInst.DropParty(code)
-			}
+		p.Lock()
+		frames[p.Code] = stateFrame(p)
+		p.Unlock()
+		codes = append(codes, p.Code)
+	}
+	heartbeatFanOut(codes, func(code string) {
+		hubInst.Broadcast(code, frames[code], "")
+	})
+
+	changed := store.Sweep(now)
+	for _, p := range changed {
+		p.Lock()
+		mf := membersFrame(p)
+		p.Unlock()
+		hubInst.Broadcast(p.Code, mf, "")
+	}
+
+	activeCodes := hubInst.ActiveCodes()
+	liveParties := store.All()
+	liveMap := make(map[string]bool)
+	for _, lp := range liveParties {
+		liveMap[lp.Code] = true
+	}
+	for _, code := range activeCodes {
+		if !liveMap[code] {
+			hubInst.DropParty(code)
 		}
 	}
 }

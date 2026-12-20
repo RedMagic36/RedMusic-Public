@@ -1,7 +1,10 @@
 package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.icons.SfIcons
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,10 +52,14 @@ import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.music.bitchord.ui.screens.soundfx.SoundFxContent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -80,6 +87,9 @@ import com.music.bitchord.ui.haptics.rememberHaptics
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The app's own equaliser, in the two shapes people have already been taught to
@@ -102,8 +112,11 @@ import kotlin.math.roundToInt
 fun EqualizerScreen(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    initialTab: Int = 0,
     /** Opens the list of preset curves as a page — see [EqualizerPresetPage]. */
     onOpenPresets: () -> Unit = {},
+    /** Opens the AutoEQ headphone search as a page — see [AutoEqPage]. */
+    onOpenHeadphones: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val sessionId by AppSettings.audioSessionId.collectAsStateWithLifecycle()
@@ -115,10 +128,12 @@ fun EqualizerScreen(
     val balance by AppSettings.equalizerBalance.collectAsStateWithLifecycle()
     val bands by AppSettings.equalizerBands.collectAsStateWithLifecycle()
     val preset by AppSettings.equalizerPreset.collectAsStateWithLifecycle()
+    val headphone by AppSettings.equalizerHeadphone.collectAsStateWithLifecycle()
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
     var importDialogOpen by remember { mutableStateOf(false) }
     val clipboardManager = LocalClipboardManager.current
 
+    var selectedCenterTab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
     val haptics = rememberHaptics()
 
     Column(
@@ -127,185 +142,221 @@ fun EqualizerScreen(
             .verticalScroll(rememberScrollState())
             .padding(contentPadding),
     ) {
-        SettingsPageTitle(stringResource(R.string.equalizer))
-        SettingsGroup(
-            footer = stringResource(R.string.equalizer_footer),
-            topSpacing = 0.dp,
-        ) {
-            SettingsRow(
-                icon = SfIcons.Tune,
-                title = stringResource(R.string.equalizer),
-                trailing = {
-                    IosSwitch(
-                        checked = enabled,
-                        onCheckedChange = {
-                            haptics.play(if (it) Haptic.ToggleOn else Haptic.ToggleOff)
-                            AppSettings.setEqualizerEnabled(it)
-                        },
-                    )
-                },
-                onClick = {
-                    haptics.play(if (!enabled) Haptic.ToggleOn else Haptic.ToggleOff)
-                    AppSettings.setEqualizerEnabled(!enabled)
-                },
-            )
-        }
+        SettingsPageTitle(stringResource(R.string.sound_effects_title))
 
-        // Off, the whole apparatus below reads as unavailable rather than
-        // merely idle. Each control is told so itself rather than having its
-        // touches swallowed by a layer above: the pad and the faders all claim
-        // the gesture with `awaitFirstDown(requireUnconsumed = false)` — they
-        // have to, or the scrolling page would steal every vertical drag — so
-        // an ancestor's consumption never reaches them. Consuming on the
-        // Initial pass to force it took the page's own scrolling down too.
-        val settingsAlpha by animateFloatAsState(
-            targetValue = if (enabled) 1f else 0.38f,
-            animationSpec = tween(220),
-            label = "equalizerEnabled",
+        Spacer(Modifier.height(4.dp))
+        SegmentedControl(
+            options = listOf(stringResource(R.string.equalizer), stringResource(R.string.sound_effects)),
+            selectedIndex = selectedCenterTab,
+            onSelect = {
+                haptics.play(Haptic.Select)
+                selectedCenterTab = it
+            },
+            modifier = Modifier.padding(horizontal = GROUP_INSET),
         )
-        Column(modifier = Modifier.graphicsLayer { alpha = settingsAlpha }) {
-            Spacer(Modifier.height(18.dp))
-            SegmentedControl(
-                options = EqualizerMode.entries.map { it.localizedLabel() },
-                selectedIndex = EqualizerMode.entries.indexOf(mode),
-                onSelect = { AppSettings.setEqualizerMode(EqualizerMode.entries[it]) },
-                enabled = enabled,
-                modifier = Modifier.padding(horizontal = GROUP_INSET),
-            )
+        Spacer(Modifier.height(14.dp))
 
-            when (mode) {
-                EqualizerMode.DYNAMIC -> {
-                    SettingsGroup(
-                        header = stringResource(R.string.equalizer_tone),
-                        footer = stringResource(
-                            if (focused) R.string.equalizer_focused_footer else R.string.equalizer_broad_footer,
-                        ),
-                    ) {
-                        TonePad(
-                            x = toneX,
-                            y = toneY,
-                            onChange = { newX, newY -> AppSettings.setEqualizerTone(newX, newY) },
-                            enabled = enabled,
-                        )
-                        ToneReadout(x = toneX, y = toneY)
-                        RowDivider()
-                        ChoiceRow(
-                            label = stringResource(R.string.equalizer_broad),
-                            selected = !focused,
-                            onClick = { AppSettings.setEqualizerFocused(false) },
-                            enabled = enabled,
-                        )
-                        RowDivider()
-                        ChoiceRow(
-                            label = stringResource(R.string.equalizer_focused),
-                            selected = focused,
-                            onClick = { AppSettings.setEqualizerFocused(true) },
-                            enabled = enabled,
-                        )
-                    }
-                }
-
-                EqualizerMode.MANUAL -> {
-                    SettingsGroup {
-                        SettingsRow(
-                            icon = SfIcons.GraphicEq,
-                            title = stringResource(R.string.equalizer_preset),
-                            value = preset.localizedLabel(),
-                            onClick = onOpenPresets,
-                            enabled = enabled,
-                        )
-                    }
-                    SettingsGroup(
-                        header = stringResource(R.string.equalizer_bands),
-                        footer = stringResource(R.string.equalizer_bands_footer),
-                    ) {
-                        BandSliders(
-                            bands = bands,
-                            onChange = { AppSettings.setEqualizerBands(it) },
-                            enabled = enabled,
-                        )
-                        RowDivider()
-                        SettingsRow(
-                            icon = SfIcons.FileDownload,
-                            title = stringResource(R.string.equalizer_import),
-                            subtitle = stringResource(R.string.equalizer_import_hint),
-                            onClick = { importDialogOpen = true },
-                            enabled = enabled,
-                        )
-                        RowDivider()
-                        SettingsRow(
-                            icon = SfIcons.Share,
-                            title = stringResource(R.string.equalizer_export),
-                            subtitle = stringResource(R.string.equalizer_export_copied),
-                            onClick = {
-                                val exported = ParametricEqText.format(bands)
-                                clipboardManager.setText(AnnotatedString(exported))
-                                Toast.makeText(context, R.string.equalizer_export_copied, Toast.LENGTH_SHORT).show()
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, exported)
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.equalizer_export)))
-                            },
-                            enabled = enabled,
-                        )
-                        RowDivider()
-                        DestructiveRow(
-                            label = stringResource(R.string.equalizer_reset),
-                            enabled = enabled,
-                        ) {
-                            haptics.play(Haptic.Select)
-                            AppSettings.setEqualizerPreset(EqualizerPreset.FLAT)
-                        }
-                    }
-                }
-            }
-
+        if (selectedCenterTab == 1) {
+            SoundFxContent()
+        } else {
             SettingsGroup(
-                header = stringResource(R.string.equalizer_balance),
-                footer = stringResource(R.string.equalizer_balance_footer),
+                footer = stringResource(R.string.equalizer_footer),
+                topSpacing = 0.dp,
             ) {
-                BalanceControl(
-                    balance = balance,
-                    onChange = { AppSettings.setEqualizerBalance(it) },
-                    enabled = enabled,
+                SettingsRow(
+                    icon = SfIcons.Tune,
+                    title = stringResource(R.string.equalizer),
+                    trailing = {
+                        IosSwitch(
+                            checked = enabled,
+                            onCheckedChange = {
+                                haptics.play(if (it) Haptic.ToggleOn else Haptic.ToggleOff)
+                                AppSettings.setEqualizerEnabled(it)
+                            },
+                        )
+                    },
+                    onClick = {
+                        haptics.play(if (!enabled) Haptic.ToggleOn else Haptic.ToggleOff)
+                        AppSettings.setEqualizerEnabled(!enabled)
+                    },
                 )
             }
 
-            // A stream that never gets decoded to linear PCM — a passthrough or
-            // offload bitstream — reaches the output as the bytes it arrived
-            // as, and there is no sample for a filter to touch. Said plainly
-            // here rather than left as a dead control, because the alternative
-            // is a screen that responds to every touch and changes no sound.
-            //
-            // This tested `actualEncoding == ENCODING_PCM_FLOAT` for a long
-            // while, which was true of the old pipeline and has been wrong
-            // since the DSP chain moved upstream into [PrecisionAudioSink].
-            // Float output does not affect the equaliser at all; it only drops
-            // Media3's *own* processors, which is a claim about silence
-            // skipping and belongs on that setting, not this screen.
-            if (!outputStatus.dspAvailable) {
-                SettingsGroup(footer = stringResource(R.string.equalizer_bitstream_footer)) {
-                    SettingsRow(
-                        icon = SfIcons.Warning,
-                        title = stringResource(R.string.equalizer_bitstream_title),
-                        subtitle = stringResource(R.string.equalizer_bitstream_subtitle),
-                    )
-                }
+            // Off, the whole apparatus below reads as unavailable rather than
+            // merely idle. Each control is told so itself rather than having its
+            // touches swallowed by a layer above: the pad and the faders all claim
+            // the gesture with `awaitFirstDown(requireUnconsumed = false)` — they
+            // have to, or the scrolling page would steal every vertical drag — so
+            // an ancestor's consumption never reaches them. Consuming on the
+            // Initial pass to force it took the page's own scrolling down too.
+            val settingsAlpha by animateFloatAsState(
+                targetValue = if (enabled) 1f else 0.38f,
+                animationSpec = tween(220),
+                label = "equalizerEnabled",
+            )
+            Column(modifier = Modifier.graphicsLayer { alpha = settingsAlpha }) {
+                Spacer(Modifier.height(18.dp))
+                SegmentedControl(
+                    options = EqualizerMode.entries.map { it.localizedLabel() },
+                    selectedIndex = EqualizerMode.entries.indexOf(mode),
+                    onSelect = { AppSettings.setEqualizerMode(EqualizerMode.entries[it]) },
+                    enabled = enabled,
+                    modifier = Modifier.padding(horizontal = GROUP_INSET),
+                )
             }
 
-        }
+            // In both modes, so it can be found from the default one: a
+            // headphone's correction is a curve for the manual bands, and
+            // picking one moves the equaliser there itself. Never dimmed or
+            // disabled: picking one also switches the equaliser on (see
+            // [AutoEqPage]), so with the equaliser off it is a way in.
+            SettingsGroup {
+                SettingsRow(
+                    icon = SfIcons.Headphones,
+                    title = stringResource(R.string.equalizer_headphones),
+                    subtitle = headphone?.takeIf { mode == EqualizerMode.MANUAL }
+                        ?: stringResource(R.string.equalizer_headphones_subtitle),
+                    onClick = onOpenHeadphones,
+                )
+            }
 
-        // Outside the dimmed block on purpose: the device's own panel works
-        // whether or not ours is switched on, and greying out a route to
-        // somebody else's equaliser would be claiming ground we do not hold.
-        SettingsGroup(footer = stringResource(R.string.system_equalizer_footer)) {
-            SettingsRow(
-                icon = SfIcons.GraphicEq,
-                title = stringResource(R.string.system_equalizer),
-                subtitle = stringResource(R.string.system_equalizer_subtitle),
-                onClick = { openEqualizer(context, sessionId) },
-            )
+            Column(modifier = Modifier.graphicsLayer { alpha = settingsAlpha }) {
+                when (mode) {
+                    EqualizerMode.DYNAMIC -> {
+                        SettingsGroup(
+                            header = stringResource(R.string.equalizer_tone),
+                            footer = stringResource(
+                                if (focused) R.string.equalizer_focused_footer else R.string.equalizer_broad_footer,
+                            ),
+                        ) {
+                            TonePad(
+                                x = toneX,
+                                y = toneY,
+                                onChange = { newX, newY -> AppSettings.setEqualizerTone(newX, newY) },
+                                enabled = enabled,
+                            )
+                            ToneReadout(x = toneX, y = toneY)
+                            RowDivider()
+                            ChoiceRow(
+                                label = stringResource(R.string.equalizer_broad),
+                                selected = !focused,
+                                onClick = { AppSettings.setEqualizerFocused(false) },
+                                enabled = enabled,
+                            )
+                            RowDivider()
+                            ChoiceRow(
+                                label = stringResource(R.string.equalizer_focused),
+                                selected = focused,
+                                onClick = { AppSettings.setEqualizerFocused(true) },
+                                enabled = enabled,
+                            )
+                        }
+                    }
+
+                    EqualizerMode.MANUAL -> {
+                        SettingsGroup {
+                            SettingsRow(
+                                icon = SfIcons.GraphicEq,
+                                title = stringResource(R.string.equalizer_preset),
+                                value = preset.localizedLabel(),
+                                onClick = onOpenPresets,
+                                enabled = enabled,
+                            )
+                        }
+                        SettingsGroup(
+                            header = stringResource(R.string.equalizer_bands),
+                            footer = stringResource(R.string.equalizer_bands_footer),
+                        ) {
+                            BandSliders(
+                                bands = bands,
+                                onChange = { AppSettings.setEqualizerBands(it) },
+                                enabled = enabled,
+                            )
+                            RowDivider()
+                            SettingsRow(
+                                icon = SfIcons.FileDownload,
+                                title = stringResource(R.string.equalizer_import),
+                                subtitle = stringResource(R.string.equalizer_import_hint),
+                                onClick = { importDialogOpen = true },
+                                enabled = enabled,
+                            )
+                            RowDivider()
+                            SettingsRow(
+                                icon = SfIcons.Share,
+                                title = stringResource(R.string.equalizer_export),
+                                onClick = {
+                                    val exported = ParametricEqText.format(bands)
+                                    clipboardManager.setText(AnnotatedString(exported))
+                                    // From Android 13 the system confirms a copy itself.
+                                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                        Toast.makeText(context, R.string.equalizer_export_copied, Toast.LENGTH_SHORT).show()
+                                    }
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, exported)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.equalizer_export)))
+                                },
+                                enabled = enabled,
+                            )
+                            RowDivider()
+                            DestructiveRow(
+                                label = stringResource(R.string.equalizer_reset),
+                                enabled = enabled,
+                            ) {
+                                haptics.play(Haptic.Select)
+                                AppSettings.setEqualizerPreset(EqualizerPreset.FLAT)
+                            }
+                        }
+                    }
+                }
+
+                SettingsGroup(
+                    header = stringResource(R.string.equalizer_balance),
+                    footer = stringResource(R.string.equalizer_balance_footer),
+                ) {
+                    BalanceControl(
+                        balance = balance,
+                        onChange = { AppSettings.setEqualizerBalance(it) },
+                        enabled = enabled,
+                    )
+                }
+
+                // A stream that never gets decoded to linear PCM — a passthrough or
+                // offload bitstream — reaches the output as the bytes it arrived
+                // as, and there is no sample for a filter to touch. Said plainly
+                // here rather than left as a dead control, because the alternative
+                // is a screen that responds to every touch and changes no sound.
+                //
+                // This tested `actualEncoding == ENCODING_PCM_FLOAT` for a long
+                // while, which was true of the old pipeline and has been wrong
+                // since the DSP chain moved upstream into [PrecisionAudioSink].
+                // Float output does not affect the equaliser at all; it only drops
+                // Media3's *own* processors, which is a claim about silence
+                // skipping and belongs on that setting, not this screen.
+                if (!outputStatus.dspAvailable) {
+                    SettingsGroup(footer = stringResource(R.string.equalizer_bitstream_footer)) {
+                        SettingsRow(
+                            icon = SfIcons.Warning,
+                            title = stringResource(R.string.equalizer_bitstream_title),
+                            subtitle = stringResource(R.string.equalizer_bitstream_subtitle),
+                        )
+                    }
+                }
+
+            }
+
+            // Outside the dimmed block on purpose: the device's own panel works
+            // whether or not ours is switched on, and greying out a route to
+            // somebody else's equaliser would be claiming ground we do not hold.
+            SettingsGroup(footer = stringResource(R.string.system_equalizer_footer)) {
+                SettingsRow(
+                    icon = SfIcons.GraphicEq,
+                    title = stringResource(R.string.system_equalizer),
+                    subtitle = stringResource(R.string.system_equalizer_subtitle),
+                    onClick = { openEqualizer(context, sessionId) },
+                )
+            }
         }
 
         if (importDialogOpen) {
@@ -947,6 +998,12 @@ private const val ZERO_DETENT_DB = 0.6f
 /** Same, for the balance trim's own centre. */
 private const val BALANCE_DETENT = 0.04f
 
+/**
+ * A typed gain: "3.5", or "3,5" from the decimal keyboards that offer a comma
+ * (de, fr, es, it, pl, pt), which is also how the band labels write it there.
+ */
+private fun parseGain(text: String): Float? = text.trim().replace(',', '.').toFloatOrNull()
+
 @Composable
 private fun DirectGainDialog(
     bandIndex: Int,
@@ -973,7 +1030,7 @@ private fun DirectGainDialog(
                     value = text,
                     onValueChange = {
                         text = it
-                        val parsed = it.toFloatOrNull()
+                        val parsed = parseGain(it)
                         isError = parsed == null || parsed < -EqLayout.MANUAL_RANGE_DB || parsed > EqLayout.MANUAL_RANGE_DB
                     },
                     singleLine = true,
@@ -986,7 +1043,7 @@ private fun DirectGainDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val parsed = text.toFloatOrNull()
+                    val parsed = parseGain(text)
                     if (parsed != null && parsed >= -EqLayout.MANUAL_RANGE_DB && parsed <= EqLayout.MANUAL_RANGE_DB) {
                         onApply(snapGain(parsed, EqLayout.MANUAL_RANGE_DB))
                         onDismiss()
@@ -1007,6 +1064,28 @@ private fun DirectGainDialog(
     )
 }
 
+/** The most an imported profile may run to. AutoEQ's own are about a kilobyte. */
+private const val MAX_PROFILE_CHARS = 256 * 1024
+
+/** The text of a picked profile file; null when it can't be read, or isn't text. */
+private fun readProfileText(context: Context, uri: Uri): String? {
+    return try {
+        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+            val out = StringBuilder()
+            val buffer = CharArray(8 * 1024)
+            while (true) {
+                val read = reader.read(buffer)
+                if (read < 0) break
+                out.appendRange(buffer, 0, read)
+                if (out.length > MAX_PROFILE_CHARS) return null
+            }
+            out.toString().takeUnless { '\u0000' in it }
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 @Composable
 private fun ImportEqualizerDialog(
     onDismiss: () -> Unit,
@@ -1017,17 +1096,22 @@ private fun ImportEqualizerDialog(
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
 
+    val scope = rememberCoroutineScope()
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri != null) {
-            try {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    val content = stream.bufferedReader().use { it.readText() }
+            scope.launch {
+                // Off the main thread, and a file that can't be read, or isn't
+                // a profile's worth of text, says so rather than doing nothing.
+                val content = withContext(Dispatchers.IO) { readProfileText(context, uri) }
+                if (content != null) {
                     text = content
                     error = false
+                } else {
+                    error = true
                 }
-            } catch (_: Exception) {}
+            }
         }
     }
 

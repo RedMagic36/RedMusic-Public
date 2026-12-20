@@ -115,6 +115,10 @@ const val ACTION_START_STATION = "com.music.bitchord.action.START_STATION"
 const val ACTION_REVERT_TO_ORIGINAL = "com.music.bitchord.action.REVERT_TO_ORIGINAL"
 const val ACTION_SWAP_TO_VERSION = "com.music.bitchord.action.SWAP_TO_VERSION"
 
+/** The car's Listen together controls: start a party here, or leave the one this phone is in. */
+const val ACTION_PARTY_START = "com.music.bitchord.action.PARTY_START"
+const val ACTION_PARTY_LEAVE = "com.music.bitchord.action.PARTY_LEAVE"
+
 /** Session commands bracketing an explicit radio queue replacement. */
 const val ACTION_BEGIN_RADIO_QUEUE = "com.music.bitchord.action.BEGIN_RADIO_QUEUE"
 const val ACTION_COMMIT_RADIO_QUEUE = "com.music.bitchord.action.COMMIT_RADIO_QUEUE"
@@ -143,6 +147,17 @@ const val ACTION_QUEUE_REPLAY_HISTORY = "com.music.bitchord.action.QUEUE_REPLAY_
 const val EXTRA_QUEUE_MOVE_INDEX = "bitchord.queueMove.index"
 const val EXTRA_QUEUE_MOVE_MEDIA = "bitchord.queueMove.media"
 
+/**
+ * Several queue rows taken out together, from the queue's Select. Takes their
+ * timeline indices and media ids, which must still match. See [QueueRowRemoval].
+ */
+const val ACTION_QUEUE_REMOVE_ROWS = "com.music.bitchord.action.QUEUE_REMOVE_ROWS"
+
+/** Puts back what the last [ACTION_QUEUE_REMOVE_ROWS] took, while the queue is as it left it. */
+const val ACTION_QUEUE_UNDO_REMOVE = "com.music.bitchord.action.QUEUE_UNDO_REMOVE"
+const val EXTRA_QUEUE_ROW_INDICES = "bitchord.queueRows.indices"
+const val EXTRA_QUEUE_ROW_MEDIA = "bitchord.queueRows.media"
+
 /** A full first page for an explicitly requested station. */
 private const val INITIAL_STATION_TRACKS = 24
 
@@ -165,17 +180,38 @@ class PlaybackService : MediaLibraryService() {
     private var mediaSession: MediaLibrarySession? = null
 
     /** The browse tree Android Auto and other media browsers see. */
-    private val library by lazy { LibraryBrowser(this, scope) }
+    private val library: LibraryBrowser by lazy { LibraryBrowser(this, scope, carMessages) }
 
-    /** Favorite, Shuffle, Radio and Revert on the notification and in the car. */
-    private val buttons by lazy {
+    /** Favorite and Shuffle on the notification, and in the car Radio and Listen together too. */
+    private val buttons: SessionButtons by lazy {
         SessionButtons(
             context = this,
             session = { mediaSession },
             currentItem = { player?.currentMediaItem },
             canLike = ::canLike,
             isLiked = ::isLiked,
+            inCar = { carConnection.inCar },
+            party = carParty,
         )
+    }
+
+    /** Whether the phone is in a car; the car's buttons and subtitle follow it. See [CarConnection]. */
+    private val carConnection: CarConnection by lazy {
+        CarConnection(this, scope) {
+            // The car's buttons, and the plain artist line in place of lyrics.
+            refreshCustomLayouts()
+            lyrics.update()
+        }
+    }
+
+    /** What the car tells the driver when something it asked for didn't happen. See [CarMessages]. */
+    private val carMessages: CarMessages by lazy {
+        CarMessages(context = this, scope = scope, session = { mediaSession }, sessionActivity = ::sessionActivity)
+    }
+
+    /** Listen together from the car's Now Playing. See [CarParty]. */
+    private val carParty: CarParty by lazy {
+        CarParty(context = this, scope = scope, messages = carMessages, refreshButtons = ::refreshCustomLayouts)
     }
 
     /**
@@ -241,6 +277,7 @@ class PlaybackService : MediaLibraryService() {
         players = { listOfNotNull(player, spare) },
         transitioning = { crossfade?.isTransitioning() == true },
         rebuildPlayers = { enableFloat -> rebuildPlayersForOutput(enableFloat) },
+        onBluetoothOutputConnected = { resumeOnBluetooth() },
     )
     private var configuredFloatOutput by pipeline::configuredFloatOutput
     private var currentAudioInputFormat by pipeline::currentAudioInputFormat
@@ -297,7 +334,15 @@ class PlaybackService : MediaLibraryService() {
         loudness = loudness,
         markSwapping = { swappingMediaId = it },
         refreshButtons = { refreshCustomLayouts() },
-        handOverDecks = ::handOverDecks,
+        handOverDecks = { outgoing, incoming ->
+            handOverDecks(outgoing, incoming)
+            // The version swap installs a new live player; the crossfade must
+            // not keep listening to the retired one for seeks, errors and the
+            // end of media, or the next blend reads its own queue load on the
+            // standby as the queue being replaced, and gives up.
+            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+            crossfade?.listenTo(incoming)
+        },
         onBecameCurrent = { item ->
             onTrackBecameCurrent(
                 item,
@@ -306,12 +351,19 @@ class PlaybackService : MediaLibraryService() {
                 alreadyAudible = true,
             )
         },
+        // A receiver or the watch owns the audio path while it is the speaker.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        remoteSpeakerActive = { speakers.active },
     )
 
     /** What the listener's plays leave behind, and the sleep timer — see [PlaybackHistoryAndSleepTimer]. */
     private val history = PlaybackHistoryAndSleepTimer(
         scope = scope,
         player = { player },
+        // The sleep timer pauses through the session, so it stops Cast or the
+        // watch too when one of them is the speaker.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        sessionPlayer = { mediaSession?.player },
         volumeBusy = { crossfade?.isTransitioning() == true || versionSync.active },
     )
 
@@ -325,6 +377,8 @@ class PlaybackService : MediaLibraryService() {
         player = { player },
         loopPositionMs = { crossfade?.loopPositionMs() },
         setSessionExtras = { mediaSession?.setSessionExtras(it) },
+        onColorOsLyricsChanged = { (mediaSession?.player as? SessionPlayer)?.announceMediaMetadata() },
+        inCar = { carConnection.inCar },
     )
 
     /** Auto-skips sponsor & non-music segments during playback — see [SponsorBlockCoordinator]. */
@@ -539,6 +593,9 @@ class PlaybackService : MediaLibraryService() {
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
+            // The new track's subtitle and queue title now, not on the next lyric tick:
+            // that ticker only runs while playing, so a change while paused kept the old ones.
+            lyrics.update()
             // A quality swap replaces the playing item, which Media3
             // reports here as a playlist change — indistinguishable, from
             // this callback's point of view, from the queue moving on. It
@@ -950,9 +1007,11 @@ class PlaybackService : MediaLibraryService() {
             // A codec change (LDAC 24-bit ↔ SBC) can flip float output on or off,
             // which needs a sink rebuild, not just a route refresh. Any other real
             // change — codec name, sample rate — still refreshes the route, so the
-            // readout follows it; only the update timestamp is ignored.
+            // readout follows it; only the update timestamp is ignored, and the
+            // list of codecs the headphones offer, which changes nothing that
+            // plays (the pipeline reads that from [LosslessOutput] instead).
             pipeline.bluetoothTracker.telemetry
-                .map { it.copy(lastUpdatedMs = 0L) }
+                .map { it.copy(lastUpdatedMs = 0L, selectableCodecs = emptyList()) }
                 .distinctUntilChanged()
                 .collect { pipeline.requestOutputReconfiguration() }
         }
@@ -1014,6 +1073,7 @@ class PlaybackService : MediaLibraryService() {
         applySettings(exoPlayer)
         applySettings(sparePlayer)
         observeSettings()
+        pipeline.observeJamesDsp()
         history.observeScrobbling()
         discord.observe()
         history.watchSleepTimer()
@@ -1057,6 +1117,22 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
         }
+        // In a car or not, from the platform: see [CarConnection].
+        carConnection.start()
+        // The car's Listen together folder, its QR tile and its listeners follow the party.
+        scope.launch {
+            ListenTogether.state
+                .map { s ->
+                    listOf(s.code, s.maxMembers, s.connection == ListenTogether.Connection.LIVE) +
+                        s.members.map { listOf(it.memberId, it.displayName, it.connected, it.isHost, it.avatarUrl) }
+                }
+                .distinctUntilChanged()
+                .collect {
+                    mediaSession?.notifyChildrenChanged(LibraryBrowser.MEDIA_MORE_ID, Int.MAX_VALUE, null)
+                    mediaSession?.notifyChildrenChanged(LibraryBrowser.MEDIA_PARTY_ID, Int.MAX_VALUE, null)
+                    mediaSession?.notifyChildrenChanged(LibraryBrowser.MEDIA_PARTY_LISTENERS_ID, Int.MAX_VALUE, null)
+                }
+        }
         scope.launch {
             var wasInParty = ListenTogether.state.value.inParty
             ListenTogether.state
@@ -1064,6 +1140,11 @@ class PlaybackService : MediaLibraryService() {
                 .distinctUntilChanged()
                 .collect { inParty ->
                     if (wasInParty && !inParty) bounded.rebuildBoundedContextAfterParty()
+                    // A party ended elsewhere must not leave Leave armed for the next one.
+                    carParty.onPartyChanged()
+                    // The car's Radio and party buttons come and go with the party.
+                    refreshCustomLayouts()
+                    mediaSession?.notifyChildrenChanged(LibraryBrowser.MEDIA_MORE_ID, Int.MAX_VALUE, null)
                     wasInParty = inParty
                 }
         }
@@ -1087,15 +1168,23 @@ class PlaybackService : MediaLibraryService() {
             this,
             newSessionPlayer(exoPlayer, controller),
             SessionCallback(
+                context = this,
                 scope = scope,
                 library = library,
-                buttons = buttons,
+                bounded = bounded,
+                messages = carMessages,
                 player = { player },
+                casting = { CastController.state.value.casting || castPlayback.active },
                 perform = ::performSessionCommand,
             ),
         )
             .setId(SESSION_ID)
             .setSessionActivity(sessionActivity())
+            // Media3 otherwise republishes the platform playback state every 3 s while playing,
+            // and Android Auto redraws its queue list from the top on each one: a driver who
+            // scrolled to see what's next was thrown back up. Controllers extrapolate position
+            // themselves, and seeks, track changes and pauses still send a fresh one.
+            .setPeriodicPositionUpdateEnabled(false)
             .build()
         refreshCustomLayouts()
 
@@ -1116,6 +1205,9 @@ class PlaybackService : MediaLibraryService() {
         lockedTransport = { playing -> partySync?.onLockedTransport(playing) == true },
         cast = speakers,
         shouldBlockPlay = { zeroVolumeObserver.shouldBlockPlayAction() },
+        lyricInfo = { lyrics.colorOsLyricInfo() },
+        versionSwapActive = { versionSync.active },
+        onLockedRefusal = carMessages::partyLocked,
     ) { lyrics.lastPublishedSubtitle }
 
     /**
@@ -1272,6 +1364,8 @@ class PlaybackService : MediaLibraryService() {
      * does not restart the song or lose the current position.
      */
     private fun startStationFromSession() {
+        // A party's queue is PartySync's; a station here would only drift from it.
+        if (ListenTogether.state.value.inParty) return
         val originalPlayer = player ?: return
         val currentItem = originalPlayer.currentMediaItem ?: return
         val seed = currentItem.toSong().takeIf { it.canStartStation() } ?: return
@@ -1361,10 +1455,17 @@ class PlaybackService : MediaLibraryService() {
         sessionListeners.attach(incoming)
         adoptFormatOf(incoming)
 
+        // The incoming deck carries its own playlist metadata, the car's queue title;
+        // set it right before the session first reads that deck.
+        lyrics.update()
         mediaSession?.player = newSessionPlayer(incoming, requireNotNull(crossfade))
     }
 
     private fun toggleShuffleFromSession() {
+        if (ListenTogether.state.value.controlsLocked) {
+            carMessages.partyLocked()
+            return
+        }
         if (bounded.requestShuffleToggle()) return
         // A party's queue is the server's, not the album last played here.
         // A stale canonical order would let turning shuffle off splice that
@@ -1450,6 +1551,10 @@ class PlaybackService : MediaLibraryService() {
             reason = Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
             alreadyAudible = true,
         )
+        // A blended advance never reaches the listener-driven prune: do it
+        // here so consumed USER_QUEUE rows cannot be replayed by repeat-all.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        QueueCoordinator.consumePlayedUserQueue(incoming)
 
         // A crossfade starts the incoming item on the player that was idle, so
         // it never delivers onMediaItemTransition to playbackListener. Keep
@@ -1808,8 +1913,21 @@ class PlaybackService : MediaLibraryService() {
      * play right up to the moment it is released.
      */
     private fun publishWidgetState(playing: Boolean? = null) {
-        val exoPlayer = player ?: return
-        val song = exoPlayer.currentMediaItem?.toSong() ?: return
+        val exoPlayer = player
+        val song = exoPlayer?.currentMediaItem?.toSong()
+        if (exoPlayer == null || song == null) {
+            // Clearing the queue is a real state: do not leave the launcher
+            // and the watch showing the last track's controls forever.
+            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+            // Redrawn and sent to the watch here as well: neither surface
+            // rereads the saved snapshot by itself.
+            MediaWidgetSnapshot.save(this, MediaWidgetSnapshot.EMPTY)
+            MediaWidget.refresh(this)
+            (mediaSession?.player ?: exoPlayer)?.let {
+                WearBridge.publish(this, MediaWidgetSnapshot.EMPTY, it, playing)
+            }
+            return
+        }
         // LikeState only knows ratings this process has seen: a fresh service
         // started from the widget or a restart has none until something seeds
         // it. Unknown is not "not liked", so keep what was last published for
@@ -1955,6 +2073,23 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * Resume on Bluetooth: a headset or car has just connected, and the music
+     * the listener left paused carries on into it. Only a queue that is loaded
+     * and paused here, on this device: not one that finished or failed, not
+     * while casting, and not in a Listen Together party, whose playback the
+     * party decides on.
+     */
+    private fun resumeOnBluetooth() {
+        if (!AppSettings.resumeOnBluetooth.value) return
+        val player = player ?: return
+        if (player.mediaItemCount == 0 || player.isPlaying || player.playWhenReady) return
+        if (player.playbackState != Player.STATE_READY && player.playbackState != Player.STATE_BUFFERING) return
+        if (CastController.state.value.casting || castPlayback.active) return
+        if (ListenTogether.state.value.inParty) return
+        player.play()
+    }
+
+    /**
      * Rebuilds Media3's immutable AudioSink configuration without restarting
      * the app or service. Queue, item, position and play state are transferred
      * to the replacement player; the old AudioTrack is released only after the
@@ -1963,6 +2098,8 @@ class PlaybackService : MediaLibraryService() {
     private fun rebuildPlayersForOutput(enableFloat: Boolean) {
         val oldActive = player ?: return
         val oldSpare = spare ?: return
+        // A pause still fading out is the listener's, and has to be carried over as one.
+        (mediaSession?.player as? SessionPlayer)?.landPause()
         val items = List(oldActive.mediaItemCount) { oldActive.getMediaItemAt(it) }
         val index = oldActive.currentMediaItemIndex.takeIf { it != C.INDEX_UNSET } ?: 0
         val position = oldActive.currentPosition.coerceAtLeast(0L)
@@ -1996,6 +2133,8 @@ class PlaybackService : MediaLibraryService() {
         newActive.shuffleModeEnabled = shuffleMode
         pipeline.applyEqualizer()
         pipeline.applySpatialAudioEnabled()
+        pipeline.applyEightD()
+        pipeline.applyReverb()
         if (items.isNotEmpty()) {
             newActive.setMediaItems(items, index.coerceIn(items.indices), position)
             // By hand, because the listener is attached below this: the
@@ -2009,13 +2148,14 @@ class PlaybackService : MediaLibraryService() {
         val newCrossfade = createCrossfadeController()
         crossfade = newCrossfade
         newCrossfade.start()
+        // The new deck's own playlist metadata, the car's queue title, before the session reads it.
+        lyrics.update()
         mediaSession?.player = newSessionPlayer(newActive, newCrossfade)
         pipeline.applyOutputRoute()
         if (items.isNotEmpty()) newActive.prepare()
-        newActive.playWhenReady = playWhenReady
-
-        oldActive.release()
-        oldSpare.release()
+        // Retire both old focus owners before the new one starts playing.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        retireThenStart(oldActive, oldSpare, newActive, playWhenReady)
         TrackLog.i(
             "AUDIO_OUT",
             "live output switch: ${if (enableFloat) "PCM_FLOAT" else "PCM_16BIT"}",
@@ -2095,6 +2235,14 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.launch {
+            // The mixer output takes its volume as it opens, so it opens again.
+            AppSettings.bitPerfectSoftVolume.drop(1).collect {
+                if (AppSettings.bitPerfectMode.value == BitPerfectMode.USB_ANDROID) {
+                    pipeline.requestOutputReconfiguration(rebuild = true)
+                }
+            }
+        }
+        scope.launch {
             AppSettings.convertForLimitedDac.drop(1).collect {
                 if (AppSettings.bitPerfectMode.value != BitPerfectMode.OFF) {
                     pipeline.requestOutputReconfiguration(rebuild = true)
@@ -2107,9 +2255,58 @@ class PlaybackService : MediaLibraryService() {
             // raw value over it would drop the incoming track back to its own
             // tempo halfway through a blend. The controller re-reads the setting
             // when it restores the rate, so the change still lands.
-            AppSettings.playbackSpeed.collect { speed ->
+            combine(
+                AppSettings.playbackSpeed,
+                AppSettings.playbackPreservePitch,
+                AppSettings.playbackPitchSemitones,
+            ) { speed, preservePitch, semitones ->
+                val pitch = if (preservePitch) {
+                    Math.pow(2.0, semitones.toDouble() / 12.0).toFloat()
+                } else {
+                    speed
+                }
+                speed to pitch
+            }.distinctUntilChanged().collect { (speed, pitch) ->
                 if (crossfade?.isTransitioning() == true) return@collect
-                crossfade?.applyPlaybackSpeed(speed) ?: eachPlayer { it.setPlaybackSpeed(speed) }
+                val params = androidx.media3.common.PlaybackParameters(speed, pitch)
+                eachPlayer { it.playbackParameters = params }
+            }
+        }
+        scope.launch {
+            combine(
+                AppSettings.eightDEnabled,
+                AppSettings.eightDRotationSpeed,
+                AppSettings.eightDDepth,
+                AppSettings.eightDReverbLevel,
+            ) { enabled, speed, depth, reverb ->
+                enabled
+            }.collect {
+                pipeline.applyEightD()
+            }
+        }
+        scope.launch {
+            combine(
+                AppSettings.reverbEnabled,
+                AppSettings.reverbMix,
+                AppSettings.reverbRoomSize,
+                AppSettings.reverbDamping,
+            ) { enabled, mix, roomSize, damping ->
+                enabled
+            }.collect {
+                pipeline.applyReverb()
+            }
+        }
+        scope.launch {
+            combine(
+                AppSettings.reverbWet,
+                AppSettings.reverbDry,
+                AppSettings.reverbWidth,
+                AppSettings.reverbPreDelayMs,
+                AppSettings.reverbLowCutHz,
+            ) { w, d, wi, p, l ->
+                w
+            }.collect {
+                pipeline.applyReverb()
             }
         }
         scope.launch {
@@ -2203,6 +2400,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        carConnection.stop()
         WearBridge.attachStreams(null)
         WearBridge.releaseSpeaker()
         // Let go of the receiver's player but leave its session alone: a
@@ -2230,6 +2428,8 @@ class PlaybackService : MediaLibraryService() {
         discord.release()
         scope.cancel()
         QueueShuffle.isCrossfadeTransitioning = null
+        // Before the player goes: a pause still fading would step on it after.
+        (mediaSession?.player as? SessionPlayer)?.landPause()
         crossfade?.release()
         crossfade = null
         mediaSession?.release()
@@ -2249,6 +2449,9 @@ class PlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
+    /** The queue's Select removals, and their Undo. */
+    private val queueRowRemoval = QueueRowRemoval()
+
     /**
      * Carries out one of the app's own session commands — the notification's
      * and Android Auto's buttons, the widget, the watch and the app itself all
@@ -2258,9 +2461,15 @@ class PlaybackService : MediaLibraryService() {
     when (action) {
             ACTION_START_BOUNDED_CONTEXT -> bounded.startBoundedContext(args)
             ACTION_CLEAR_BOUNDED_CONTEXT -> bounded.clearBoundedContext()
-            ACTION_TOGGLE_AUTOPLAY -> autoplay.toggleFromNotification()
+            ACTION_TOGGLE_AUTOPLAY -> {
+                // A locked guest's toggle would flip their own saved AutoPlay and then be
+                // refused by the server; refuse it here, with the host-only notice, before either.
+                if (ListenTogether.state.value.controlsLocked) carMessages.partyLocked() else autoplay.toggleFromNotification()
+            }
             ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
             ACTION_START_STATION -> startStationFromSession()
+            ACTION_PARTY_START -> carParty.start()
+            ACTION_PARTY_LEAVE -> carParty.leave()
             ACTION_REVERT_TO_ORIGINAL -> versionSync.revertCurrentToOriginal()
             ACTION_SWAP_TO_VERSION -> versionSync.swapCurrentToVersion(args)
             ACTION_BEGIN_RADIO_QUEUE -> beginRadioQueue()
@@ -2271,7 +2480,7 @@ class PlaybackService : MediaLibraryService() {
                 val bundle = args.getBundle(EXTRA_SWAP_MEDIA_ITEM)
                 if (bundle != null) {
                     val targetSong = songFromBundle(bundle)
-                    // The listener's own choice outranks the music-only setting.
+                    // The listener's own choice outranks the video-to-track setting.
                     if (targetSong.isVideo) {
                         MusicOnlyPlayback.keep(targetSong.videoId)
                     } else {
@@ -2291,6 +2500,16 @@ class PlaybackService : MediaLibraryService() {
                 val index = args.getInt(EXTRA_QUEUE_MOVE_INDEX, -1)
                 val mediaId = args.getString(EXTRA_QUEUE_MOVE_MEDIA)
                 replayFromHistory(session, index, mediaId)
+            }
+            ACTION_QUEUE_REMOVE_ROWS -> {
+                if (ListenTogether.state.value.controlsLocked) return false
+                val indices = args.getIntArray(EXTRA_QUEUE_ROW_INDICES) ?: return false
+                val mediaIds = args.getStringArrayList(EXTRA_QUEUE_ROW_MEDIA) ?: return false
+                return queueRowRemoval.remove(session.player, indices.toList(), mediaIds) > 0
+            }
+            ACTION_QUEUE_UNDO_REMOVE -> {
+                if (ListenTogether.state.value.controlsLocked) return false
+                return queueRowRemoval.undo(session.player)
             }
             // A widget or watch drawn before the track changed can still
             // send this for one the player offers no Like on.
@@ -2337,13 +2556,11 @@ class PlaybackService : MediaLibraryService() {
         val items: List<MediaItem> = (0 until count).map { player.getMediaItemAt(it) }
         val from = player.currentMediaItemIndex + 1
         if (from >= items.size) return
-        val rebuilt = (from until items.size)
-            .mapNotNull { items[it].toSong().takeIf { song -> song.localUri != null } }
-            .map { it.toMediaItem() }
-        if (rebuilt.isEmpty()) return
+        val (rebuilt, switched) =
+            switchQueuedFiles(items.subList(from, items.size), ::rebuiltForFile) ?: return
         TrackLog.d(
             "BitChord",
-            "back online; ${rebuilt.size} queued track(s) return to streaming",
+            "back online; $switched queued track(s) return to streaming",
             about = player.currentMediaItem?.mediaId,
         )
         player.replaceMediaItems(from, items.size, rebuilt)
@@ -2356,17 +2573,23 @@ class PlaybackService : MediaLibraryService() {
         val items: List<MediaItem> = (0 until count).map { player.getMediaItemAt(it) }
         val from = player.currentMediaItemIndex + 1
         if (from >= items.size) return
-        val rebuilt = (from until items.size)
-            .mapNotNull { items[it].toSong().takeIf { song -> song.localUri != null } }
-            .map { it.toMediaItem() }
-        if (rebuilt.isEmpty()) return
+        val (rebuilt, switched) =
+            switchQueuedFiles(items.subList(from, items.size), ::rebuiltForFile) ?: return
         TrackLog.d(
             "BitChord",
-            "offline; ${rebuilt.size} queued track(s) with files switch to them",
+            "offline; $switched queued track(s) with files switch to them",
             about = player.currentMediaItem?.mediaId,
         )
         player.replaceMediaItems(from, items.size, rebuilt)
     }
+
+    /**
+     * [item] rebuilt for the network as it is now, when it has a downloaded file
+     * for that to change. Null for a track with no file: it streams online or
+     * off, so there is nothing to rebuild.
+     */
+    private fun rebuiltForFile(item: MediaItem): MediaItem? =
+        item.toSong().takeIf { it.localUri != null }?.toMediaItem()
 
     private companion object {
         /**
@@ -2404,6 +2627,41 @@ class PlaybackService : MediaLibraryService() {
 }
 
 /**
+ * The tracks after the playing one, once the network has come or gone: all of
+ * them, each where the listener put it, with [rebuild]'s answer in place of any
+ * track it has one for. Paired with how many changed, or null when none did and
+ * the queue can be left alone.
+ *
+ * The switch used to keep only the tracks it rebuilt, and those replaced
+ * everything after the playing one. Losing the network for longer than its
+ * grace period took every track without a downloaded file out of the queue,
+ * and getting it back had nothing to restore them from. A track that cannot
+ * play offline stays queued: if it comes up before the network does,
+ * [StreamRecoveryCoordinator] moves past it the way it does any track that
+ * cannot play right now.
+ */
+internal fun <T : Any> switchQueuedFiles(
+    upcoming: List<T>,
+    rebuild: (T) -> T?,
+): Pair<List<T>, Int>? {
+    val rebuilt = upcoming.map(rebuild)
+    val switched = rebuilt.count { it != null }
+    if (switched == 0) return null
+    return upcoming.mapIndexed { i, track -> rebuilt[i] ?: track } to switched
+}
+
+/**
+ * Releases the old focus owners before starting the replacement player, so
+ * the rebuilt one never asks for focus while they still hold it.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun retireThenStart(oldActive: ExoPlayer, oldSpare: ExoPlayer, newActive: ExoPlayer, playWhenReady: Boolean) {
+    oldActive.release()
+    oldSpare.release()
+    newActive.playWhenReady = playWhenReady
+}
+
+/**
  * The stock renderers, plus FFmpeg after the MediaCodec one.
  *
  * FFmpeg comes last so it only gets a track no platform decoder takes: AC-4
@@ -2413,14 +2671,17 @@ class PlaybackService : MediaLibraryService() {
  * MediaCodec renderer, so the DSP chain and the precision path see no
  * difference between the two.
  *
- * ALAC goes to FFmpeg on every device, because MediaCodec is never offered it
- * ([withoutPlatformAlac]). Samsung ships no ALAC codec, which is where FFmpeg
+ * ALAC goes to FFmpeg on every device, because MediaCodec is never offered
+ * it ([withoutUnreliablePlatformDecoders]). AC-4 tries the platform decoder
+ * first, Dolby's where the phone has it, and falls to FFmpeg only where none
+ * claims it. Samsung ships no ALAC codec, which is where FFmpeg
  * was proved; Qualcomm vendor images ship `c2.qti.alac.sw.decoder`, which
  * released itself on its first input buffer (realme RMX3842, Android 16) and
  * misreports position on the tracks it does play. A codec that fails mid-
  * playback is never retried on the next renderer — the track just falls to
  * YouTube — so the only fix is not to start there. Nothing is given up: the
  * vendor codec is software as well, and lossless decoders agree to the bit.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  *
  * Shared by the real players and the upgrade audition, which must be able to
  * decode whatever it is auditioning or it can never prove it — and with the
@@ -2443,7 +2704,7 @@ internal open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRe
         super.buildAudioRenderers(
             context,
             extensionRendererMode,
-            withoutPlatformAlac(mediaCodecSelector),
+            withoutUnreliablePlatformDecoders(mediaCodecSelector),
             enableDecoderFallback,
             audioSink,
             eventHandler,
@@ -2461,8 +2722,15 @@ internal open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRe
  * build's FFmpeg cannot decode it (an ABI it was not built for), where a
  * vendor codec is still better than none. Wraps rather than replaces, so a
  * subclass's own selector (the FLAC one) keeps working underneath.
+ *
+ * AC-4 is deliberately not excluded: it goes to Android's own AC-4 decoder
+ * for Dolby, which is what renders its Atmos. The platform decoders that
+ * claim ALAC misbehave mid-track, and a codec that fails mid-playback is
+ * never retried on the next renderer — that reasoning never covered AC-4's
+ * Dolby decoder.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
  */
-private fun withoutPlatformAlac(selector: MediaCodecSelector) =
+private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
     MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
         if (mimeType == MimeTypes.AUDIO_ALAC && ffmpegDecodesAlac) {
             emptyList()
@@ -2472,7 +2740,7 @@ private fun withoutPlatformAlac(selector: MediaCodecSelector) =
     }
 
 /**
- * Asked once per process, and only when an ALAC track is first looked at: the
+ * Asked once per process, and only when such a track is first looked at: the
  * native library then loads on the playback thread, as it did before, rather
  * than on the main thread while a player is built.
  */

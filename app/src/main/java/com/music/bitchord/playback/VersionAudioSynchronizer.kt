@@ -88,6 +88,11 @@ internal class VersionAudioSynchronizer(
     private val handOverDecks: (outgoing: ExoPlayer, incoming: ExoPlayer) -> Unit,
     /** The swapped-in item is now current, and already audible. */
     private val onBecameCurrent: (MediaItem?) -> Unit,
+    /**
+     * Cast or the watch is the speaker.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    private val remoteSpeakerActive: () -> Boolean = { false },
 ) {
     /** Whether a version swap is preparing or fading. */
     val active: Boolean get() = versionSwapJob?.isActive == true
@@ -125,6 +130,13 @@ internal class VersionAudioSynchronizer(
         // guarded symmetrically in [createCrossfadeController].
         if (transitioning()) {
             TrackLog.d("BitChord", "version swap deferred: Automix is mid-transition", about = currentItem.mediaId)
+            return
+        }
+        // A receiver or watch owns the audio path; swapping the local player
+        // underneath it would restart or desync the remote stream.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        if (shouldDeferVersionSwap(remoteSpeakerActive = remoteSpeakerActive())) {
+            TrackLog.d("BitChord", "version swap deferred: remote speaker is active", about = currentItem.mediaId)
             return
         }
 
@@ -625,3 +637,10 @@ internal object VersionSwapFade {
     /** A playing position moved by a measured offset between the cuts, never before the start. */
     fun shifted(positionMs: Long, offsetMs: Long): Long = (positionMs + offsetMs).coerceAtLeast(0L)
 }
+
+/**
+ * Version swaps are local-only; a remote speaker would be left playing the
+ * old cut.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun shouldDeferVersionSwap(remoteSpeakerActive: Boolean): Boolean = remoteSpeakerActive

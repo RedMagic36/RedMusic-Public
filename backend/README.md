@@ -332,17 +332,22 @@ Every one of these is optional — `config/config.go` carries the same defaults.
 | `JAM_MAX_QUEUE_LENGTH` | `26` | Hard limit on total queue length (`1 + MaxUpcomingQueue`). |
 | `JAM_DISCONNECT_GRACE_MS` | `45000` | How long a lost socket keeps its slot. |
 | `JAM_EMPTY_PARTY_TTL_MS` | `120000` | How long an empty party survives. |
+| `JAM_UNCLAIMED_PARTY_TTL_MS` | `60000` | How long a party nobody has ever connected to survives. |
 | `JAM_PARTY_MAX_AGE_MS` | `43200000` | Hard ceiling on a party's life. |
 | `JAM_CONTROL_RATE_PER_SECOND` | `25` | Per-member control ceiling. |
 | `JAM_FRAME_RATE_PER_SECOND` | `30` | Per-member WebSocket frame ceiling, including ping and sync frames. |
 | `JAM_MAX_PARTIES` | `50` | Maximum concurrent parties. Conservative default for Render Free (250 sockets at five devices each). |
 | `JAM_CREATE_RATE_PER_MINUTE` | `2` | Maximum new parties per client IP per minute. |
+| `JAM_MAX_PARTIES_PER_IP` | `3` | Live parties one client IP may hold at once, so one address can't fill the server by keeping a socket open in each. Raise it if many people share an address, as on mobile carrier NAT. `0` turns it off. |
+| `JAM_LOOKUP_RATE_PER_MINUTE` | `30` | Preview, join, get and socket requests per client IP per minute. Each tells a caller whether a code exists. |
 | `JAM_RATE_LIMIT_MAX_ENTRIES` | `10000` | Maximum tracked client IPs before new creations are rejected, preventing the limiter itself from growing without bound. |
 | `JAM_REQUEST_MAX_BYTES` | `16384` | Maximum REST request size. |
 | `JAM_WEBSOCKET_MAX_BYTES` | `16384` | Maximum incoming WebSocket message size. |
 | `JAM_CONNECTION_IDLE_MS` | `900000` | Close a WebSocket that sends no message for 15 minutes. |
 | `JAM_ALLOWED_ORIGINS` | *(none)* | Comma-separated browser Origin allowlist. Native clients send no Origin and remain supported. |
-| `JAM_TRUST_PROXY` | `false` | Read `X-Forwarded-For` for rate limiting only when a trusted proxy terminates requests. |
+| `JAM_TRUST_PROXY` | `false` | Read the client's address from proxy headers for rate limiting. Only when a trusted proxy terminates requests. |
+| `JAM_TRUSTED_PROXY_HOPS` | `1` | With `JAM_TRUST_PROXY`: how many proxies append to `X-Forwarded-For`. The client is that many entries from the right; the leftmost is whatever the caller sent. |
+| `JAM_CLIENT_IP_HEADER` | *(none)* | With `JAM_TRUST_PROXY`: a header a proxy overwrites with the client's address, read first. `CF-Connecting-IP` behind Cloudflare, as on Render. |
 | `JAM_PUBLIC_ORIGIN` | *(none)* | Public origin emitted verbatim in invite deep links, e.g. `https://party.example.com`. Set it when TLS terminates upstream and `X-Forwarded-Proto` may be rewritten or dropped along the way. |
 | `PORT` | `8000` | Port the server listens on. |
 

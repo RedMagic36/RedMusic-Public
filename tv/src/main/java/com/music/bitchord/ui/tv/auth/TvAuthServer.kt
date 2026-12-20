@@ -20,6 +20,9 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicInteger
 
 data class TvRemoteStatus(
     val isPlaying: Boolean,
@@ -30,6 +33,40 @@ data class TvRemoteStatus(
     val durationMs: Long,
 )
 
+/** Where the phone signs in, and the code the TV shows for it. */
+data class TvPairing(val port: Int, val ip: String, val code: String) {
+    val address: String get() = "http://$ip:$port/"
+
+    /** What the QR code opens: the address with the code already filled in. */
+    val link: String get() = "$address?pair=$code"
+}
+
+/**
+ * The code a sign-in has to carry. The server listens on every interface, so
+ * without it anyone on the same Wi-Fi could post a session and sign this TV
+ * into their own account. Five wrong codes lock it until sign-in is reopened,
+ * which leaves a guesser five tries at a million codes.
+ */
+internal class PairingGate(val code: String, private val maxFailures: Int = MAX_FAILURES) {
+    enum class Result { OK, WRONG, LOCKED }
+
+    private val failures = AtomicInteger(0)
+
+    fun check(submitted: String?): Result {
+        if (failures.get() >= maxFailures) return Result.LOCKED
+        val given = submitted.orEmpty().filter(Char::isDigit)
+        if (MessageDigest.isEqual(given.toByteArray(), code.toByteArray())) return Result.OK
+        return if (failures.incrementAndGet() >= maxFailures) Result.LOCKED else Result.WRONG
+    }
+
+    companion object {
+        const val MAX_FAILURES = 5
+        private val random = SecureRandom()
+
+        fun next(): PairingGate = PairingGate(random.nextInt(1_000_000).toString().padStart(6, '0'))
+    }
+}
+
 object TvAuthServer {
 
     private const val TAG = "TvAuthServer"
@@ -38,6 +75,10 @@ object TvAuthServer {
     /** Guards [serverSocket]: [start] runs on an IO thread, [stop] on whichever thread closes the dialog. */
     private val lock = Any()
     private var serverSocket: ServerSocket? = null
+
+    /** What /submit checks a sign-in against: new on each [start], dropped on [stop]. */
+    @Volatile
+    private var pairing: PairingGate? = null
 
     // Remote callbacks. Nothing in the app assigns these yet, and until
     // something does the remote's page and endpoints answer 404 — see
@@ -89,7 +130,7 @@ object TvAuthServer {
 
     suspend fun start(
         onCookieReceived: ((String) -> Unit)? = null,
-    ): Pair<Int, String>? = withContext(Dispatchers.IO) {
+    ): TvPairing? = withContext(Dispatchers.IO) {
         stop()
 
         val ip = getLocalIpAddress() ?: return@withContext null
@@ -106,7 +147,11 @@ object TvAuthServer {
                 runCatching { socket.close() }
                 return@withContext null
             }
-            synchronized(lock) { serverSocket = socket }
+            val gate = PairingGate.next()
+            synchronized(lock) {
+                serverSocket = socket
+                pairing = gate
+            }
             val port = socket.localPort
 
             // Each accept loop lives and dies with its own socket, not with a
@@ -122,7 +167,7 @@ object TvAuthServer {
                 }
             }, "tv-auth-accept").apply { isDaemon = true }.start()
 
-            Pair(port, ip)
+            TvPairing(port, ip, gate.code)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start TV server", e)
             null
@@ -130,7 +175,10 @@ object TvAuthServer {
     }
 
     fun stop() {
-        val socket = synchronized(lock) { serverSocket.also { serverSocket = null } }
+        val socket = synchronized(lock) {
+            pairing = null
+            serverSocket.also { serverSocket = null }
+        }
         try {
             socket?.close()
         } catch (_: Exception) {}
@@ -263,14 +311,30 @@ object TvAuthServer {
                         sendJsonResponse(writer, """{"success":true}""")
                     }
 
-                    // 5. Auth Cookie Submission
+                    // 5. Auth Cookie Submission, only with the code the TV shows.
                     path == "/submit" && method == "POST" -> {
-                        val cookieValue = parseCookieFromBody(requestBody)
-                        if (!cookieValue.isNullOrBlank()) {
-                            onCookieReceived?.invoke(cookieValue)
-                            sendHtmlResponse(writer, getSuccessHtml())
-                        } else {
-                            sendHtmlResponse(writer, getAuthHtml(error = "No cookie detected. Please follow the instructions."))
+                        val submittedCode = parseFormParam(requestBody, "pair")
+                        when (pairing?.check(submittedCode) ?: PairingGate.Result.LOCKED) {
+                            PairingGate.Result.LOCKED -> sendHtmlResponse(
+                                writer,
+                                getAuthHtml(error = "Too many wrong codes. Close sign-in on the TV and open it again for a new code."),
+                            )
+                            PairingGate.Result.WRONG -> sendHtmlResponse(
+                                writer,
+                                getAuthHtml(error = "That code doesn't match the one on the TV. Check it and try again."),
+                            )
+                            PairingGate.Result.OK -> {
+                                val cookieValue = parseCookieFromBody(requestBody)
+                                if (!cookieValue.isNullOrBlank()) {
+                                    onCookieReceived?.invoke(cookieValue)
+                                    sendHtmlResponse(writer, getSuccessHtml())
+                                } else {
+                                    sendHtmlResponse(
+                                        writer,
+                                        getAuthHtml(error = "No cookie detected. Please follow the instructions.", code = submittedCode),
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -279,9 +343,9 @@ object TvAuthServer {
                         sendHtmlResponse(writer, getRemoteControlHtml())
                     }
 
-                    // 7. Default Landing & Auth Page (/)
+                    // 7. Default Landing & Auth Page (/). The QR link carries the code.
                     else -> {
-                        sendHtmlResponse(writer, getAuthHtml())
+                        sendHtmlResponse(writer, getAuthHtml(code = parseQueryParam(query, "pair")))
                     }
                 }
             } catch (e: Exception) {
@@ -330,7 +394,9 @@ object TvAuthServer {
 
     private fun parseCookieFromBody(body: String): String? {
         if (body.startsWith("cookie=")) {
-            val raw = body.substring("cookie=".length)
+            // Posted raw by a script, '&'s and all: the rest of the body is the
+            // cookie, up to the pairing code if that was sent after it.
+            val raw = body.substring("cookie=".length).substringBefore("&pair=")
             return try {
                 URLDecoder.decode(raw, "UTF-8").trim()
             } catch (_: Exception) {
@@ -518,8 +584,9 @@ updateStatus();
 </html>
 """.trimIndent()
 
-    private fun getAuthHtml(error: String? = null): String {
+    private fun getAuthHtml(error: String? = null, code: String? = null): String {
         val safeError = error?.replace("&", "&amp;")?.replace("<", "&lt;")?.replace(">", "&gt;")?.replace("\"", "&quot;")
+        val safeCode = code.orEmpty().filter(Char::isDigit).take(6)
         return """
 <!DOCTYPE html>
 <html lang="en">
@@ -534,6 +601,7 @@ body { background: #08080B; color: #FFF; font-family: -apple-system, BlinkMacSys
 .btn-google { width: 100%; height: 52px; background: #FFFFFF; color: #000; border: none; border-radius: 16px; font-size: 16px; font-weight: 700; cursor: pointer; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; box-shadow: 0 4px 16px rgba(255,255,255,0.15); }
 .btn-primary { width: 100%; height: 50px; background: #FA2D48; color: #FFF; border: none; border-radius: 14px; font-size: 16px; font-weight: bold; cursor: pointer; text-decoration: none; display: flex; align-items: center; justify-content: center; margin-top: 12px; }
 .btn-secondary { width: 100%; height: 48px; background: rgba(255,255,255,0.14); color: #FFF; border: none; border-radius: 14px; font-size: 15px; font-weight: 600; cursor: pointer; text-decoration: none; display: flex; align-items: center; justify-content: center; margin-top: 12px; }
+input.pair { width: 100%; height: 50px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.2); border-radius: 14px; color: #FFF; padding: 0 12px; font-size: 20px; letter-spacing: 6px; text-align: center; margin-top: 10px; outline: none; }
 textarea { width: 100%; height: 90px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.2); border-radius: 14px; color: #FFF; padding: 12px; font-size: 13px; font-family: monospace; margin-top: 10px; outline: none; }
 .step-box { background: rgba(255,255,255,0.05); border-radius: 14px; padding: 14px; margin-top: 14px; font-size: 13px; line-height: 1.5; color: #DDD; }
 </style>
@@ -545,11 +613,11 @@ textarea { width: 100%; height: 90px; background: rgba(0,0,0,0.5); border: 1px s
   <p style="font-size: 14px; color: #A0A0AB;">Fast & easy login from your mobile phone</p>
 
   <div class="step-box" style="text-align: left; margin-top: 18px;">
-    <strong>Option 1 (Fastest):</strong>
+    <strong>How it works:</strong>
     <ol style="margin-left: 18px; margin-top: 6px;">
       <li>Tap the button below to open YouTube Music in your browser.</li>
       <li>Sign in with your Google Account if not already logged in.</li>
-      <li>Return here and paste your cookie, or use the 1-click script to log in automatically!</li>
+      <li>Return here, check the code matches the one on the TV, and paste your cookie below.</li>
     </ol>
   </div>
 
@@ -564,6 +632,7 @@ textarea { width: 100%; height: 90px; background: rgba(0,0,0,0.5); border: 1px s
   <p style="font-size: 13px; color: #AAA; line-height: 1.4;">Paste your YouTube Music session cookie / headers to immediately log in on TV:</p>
   ${if (safeError != null) "<div style='color:#FF375F;font-size:13px;margin-top:8px;'>$safeError</div>" else ""}
   <form action="/submit" method="POST">
+    <input class="pair" name="pair" value="$safeCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="Code shown on the TV" required>
     <textarea name="cookie" placeholder="Paste SAPISID / Session Cookie here..."></textarea>
     <button type="submit" class="btn-primary">Connect Account to TV</button>
   </form>

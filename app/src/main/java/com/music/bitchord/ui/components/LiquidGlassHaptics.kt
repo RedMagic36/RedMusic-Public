@@ -11,7 +11,9 @@ import com.music.bitchord.ui.haptics.rememberHaptics
 /**
  * A short haptic feedback fired on liquid-glass interactions — nav-bar tabs,
  * toggles, sliders, glass menu rows. Gated by [AppSettings.liquidGlassHaptics]
- * so the listener can turn it off in Settings; when off the returned lambda is a no-op.
+ * so the listener can turn it off in Settings, and by the main Haptic feedback
+ * switch, which silences every buzz in the app; when either is off the returned
+ * lambda is a no-op.
  */
 @Composable
 fun rememberLiquidGlassHaptics(): () -> Unit {

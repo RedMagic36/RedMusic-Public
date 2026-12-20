@@ -3,10 +3,12 @@ package com.music.bitchord.ui.screens
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +44,8 @@ fun libraryLinks(): List<LibraryLink> {
     val webdavConfigured by AppSettings.webdavUrl.collectAsStateWithLifecycle()
     val smbHost by AppSettings.smbHost.collectAsStateWithLifecycle()
     val smbShare by AppSettings.smbShare.collectAsStateWithLifecycle()
+    val jellyfinUrl by AppSettings.jellyfinUrl.collectAsStateWithLifecycle()
+    val subsonicUrl by AppSettings.subsonicUrl.collectAsStateWithLifecycle()
     val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
     val spotifyConnected by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     val tidalConnected by AppSettings.tidalToken.collectAsStateWithLifecycle()
@@ -84,6 +88,16 @@ fun libraryLinks(): List<LibraryLink> {
             stringResource(R.string.smb_subtitle),
             com.music.bitchord.data.smb.SmbConfig.BROWSE_ID,
         ).takeIf { smbHost.isNotBlank() && smbShare.isNotBlank() },
+        link(
+            stringResource(R.string.jellyfin),
+            stringResource(R.string.jellyfin_subtitle),
+            com.music.bitchord.data.jellyfin.JellyfinConfig.BROWSE_ID,
+        ).takeIf { jellyfinUrl.isNotBlank() },
+        link(
+            stringResource(R.string.subsonic),
+            stringResource(R.string.subsonic_subtitle),
+            com.music.bitchord.data.subsonic.SubsonicConfig.BROWSE_ID,
+        ).takeIf { subsonicUrl.isNotBlank() },
         // Only while signed in to Spotify in Settings → Accounts; it opens that
         // account's playlists rather than a browse page.
         link(
@@ -140,6 +154,8 @@ fun deviceFolderIcon(browseId: String): ImageVector? = when (browseId) {
     CACHE_FOLDER_BROWSE_ID -> Icons.Rounded.Storage
     com.music.bitchord.data.webdav.WebDavConfig.BROWSE_ID -> Icons.Rounded.Cloud
     com.music.bitchord.data.smb.SmbConfig.BROWSE_ID -> Icons.Rounded.Lan
+    com.music.bitchord.data.jellyfin.JellyfinConfig.BROWSE_ID -> Icons.Rounded.LibraryMusic
+    com.music.bitchord.data.subsonic.SubsonicConfig.BROWSE_ID -> Icons.Rounded.Album
     else -> null
 }
 

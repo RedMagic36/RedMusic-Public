@@ -15,6 +15,14 @@ import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.HomeFeedCache
+import com.music.bitchord.data.liked.LikedCache
+import com.music.bitchord.data.flow.FlowEngine
+import com.music.bitchord.data.flow.FlowMood
+import com.music.bitchord.data.flow.FlowRules
+import com.music.bitchord.data.flow.FlowStatus
+import com.music.bitchord.data.flow.FlowStore
+import com.music.bitchord.data.innertube.InnertubeParser
+import com.music.bitchord.data.stats.ArtistFacts
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.AppleArtistPhotos
@@ -44,6 +52,7 @@ import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.navigation.AppNavigator
 import com.music.bitchord.data.innertube.Innertube
@@ -56,6 +65,7 @@ import com.music.bitchord.data.model.AccountChannel
 import com.music.bitchord.playback.OriginOsMusicCard
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
+import com.music.bitchord.data.model.HomeChip
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.withoutRepeatsOf
 import com.music.bitchord.data.model.LibraryPage
@@ -67,6 +77,7 @@ import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
+import com.music.bitchord.data.model.KeyedMix
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.SongMenu
 import com.music.bitchord.data.model.SubscriptionState
@@ -96,6 +107,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -146,6 +158,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Titles already on screen, so a later page can't repeat a shelf. */
     private val homeSeenTitles = mutableSetOf<String>()
+
+    /**
+     * YouTube Music's chips across the top of Home (Energize, Workout,
+     * Relax…), from the unfiltered feed. Declared ahead of [init] with the
+     * rest of Home's state, which [loadHome] reaches synchronously.
+     *
+     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+     */
+    private val _homeChips = MutableStateFlow<List<HomeChip>>(emptyList())
+    val homeChips: StateFlow<List<HomeChip>> = _homeChips.asStateFlow()
+
+    /** The chip Home is narrowed to, or null for the whole feed. */
+    private val _selectedHomeChip = MutableStateFlow<HomeChip?>(null)
+    val selectedHomeChip: StateFlow<HomeChip?> = _selectedHomeChip.asStateFlow()
+
+    /**
+     * The selected chip's own feed. It stands beside [home] rather than
+     * replacing it, so leaving the chip puts the whole feed back as it was,
+     * scrolled-in pages and all, without asking again.
+     */
+    private val _homeChipFeed = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
+    val homeChipFeed: StateFlow<UiState<List<HomeShelf>>> = _homeChipFeed.asStateFlow()
+    private var homeChipContinuation: String? = null
+    private val homeChipSeenTitles = mutableSetOf<String>()
+    private val _homeChipLoadingMore = MutableStateFlow(false)
+    val homeChipLoadingMore: StateFlow<Boolean> = _homeChipLoadingMore.asStateFlow()
+    private var homeChipJob: Job? = null
 
     private val _homeLoadingMore = MutableStateFlow(false)
 
@@ -202,6 +241,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _explore = MutableStateFlow<UiState<List<MoodGenreSection>>>(UiState.Loading)
     val explore: StateFlow<UiState<List<MoodGenreSection>>> = _explore.asStateFlow()
+
+    /** The signed-in "Mixed for you" cards: My Mixes, Supermix, the mood mixes. */
+    private val _mixes = MutableStateFlow<UiState<List<KeyedMix>>>(UiState.Loading)
+    val mixes: StateFlow<UiState<List<KeyedMix>>> = _mixes.asStateFlow()
 
     private val _selectedMoodGenre = MutableStateFlow<MoodGenre?>(null)
     val selectedMoodGenre: StateFlow<MoodGenre?> = _selectedMoodGenre.asStateFlow()
@@ -534,6 +577,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 sources = setOf(source),
                 order = listOf(source),
                 prioritizeSyllableSync = false,
+                // Picked by hand: ask it whatever was remembered.
+                rememberMisses = false,
                 onSourceStarted = { provider -> providerStarted(generation, provider) },
                 onSourceResult = { provider, result ->
                     providerFinished(generation, provider, result)
@@ -744,6 +789,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // Liked Music is now out of date either way.
                     libraryStale = true
                     if (status != LikeStatus.LIKE) dropFromLikedLists(videoId)
+                    else prependLikedRow()
                     // Clearing the heart means forgetting the song, not
                     // demoting it — see [forgetFromLibrary].
                     val unliked = previous == LikeStatus.LIKE &&
@@ -784,8 +830,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Takes an un-liked track out of the lists that exist *because* it was
-     * liked — the Library tab's Liked Music section, and the Liked Music page
-     * itself if it happens to be open.
+     * liked — the Library tab's Liked Music section, the Liked Music page
+     * itself if it happens to be open, and the saved copy that page is drawn
+     * from on the next visit ([LikedCache]).
      *
      * Marking the library stale isn't enough on its own: that only acts when
      * the tab is next opened, and un-liking is nearly always done from inside
@@ -793,10 +840,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * reads as the tap not having worked — the menu says "Like" again while
      * the song sits in Liked Music.
      *
-     * Only ever removes. A track liked from somewhere else doesn't get spliced
-     * into a list that YouTube orders for itself; the next fetch places it.
+     * Only ever removes. A like goes the other way through [prependLikedRow],
+     * which reads YouTube's own first page rather than guessing where in a list
+     * YouTube orders for itself the track belongs.
      */
     private fun dropFromLikedLists(videoId: String) {
+        val identity = listenerKey()
+        viewModelScope.launch { LikedCache.drop(identity, videoId) }
         val library = (_library.value as? UiState.Success)?.data
         if (library != null && library.likedSongs.any { it.videoId == videoId }) {
             _library.value = UiState.Success(
@@ -811,6 +861,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 page.copy(songs = UiState.Success(songs.filterNot { it.videoId == videoId }))
             }
         } }
+    }
+
+    /**
+     * A fresh like lands on top without waiting for the next library load:
+     * one read of Liked Music's first page, merged into the saved copy, the
+     * open Liked page and the Library tab's list. Only rows that aren't there
+     * yet are added, in YouTube's own order. A page still loading is left to
+     * its own fetch, which will have the track anyway.
+     *
+     * Adapted from Auris (https://github.com/OreoMuncher45/Auris), as
+     * [LikedCache] is.
+     */
+    private suspend fun prependLikedRow() {
+        val identity = listenerKey()
+        val fresh = YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC)
+            .getOrNull()?.songs.orEmpty()
+        if (fresh.isEmpty() || identity != listenerKey()) return
+        LikedCache.mergeTop(identity, fresh)
+        _detailStack.update { stack -> stack.map { page ->
+            val songs = (page.songs as? UiState.Success)?.data
+            if (page.browseId != YtMusicRepository.LIKED_MUSIC || songs == null) return@map page
+            val known = songs.mapTo(HashSet()) { it.videoId }
+            val top = fresh.filter { known.add(it.videoId) }
+            if (top.isEmpty()) page else page.copy(songs = UiState.Success(top + songs))
+        } }
+        val library = (_library.value as? UiState.Success)?.data ?: return
+        val knownLiked = library.likedSongs.mapTo(HashSet()) { it.videoId }
+        val top = fresh.filter { knownLiked.add(it.videoId) }
+        if (top.isNotEmpty()) {
+            _library.value = UiState.Success(library.copy(likedSongs = top + library.likedSongs))
+        }
     }
 
     /** The heart: liked becomes neutral, anything else becomes liked. */
@@ -1196,24 +1277,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
         viewModelScope.launch {
             if (authStore.isSignedIn) {
-                val initialBatch = videoIds.take(50)
+                val batches = playlistImportBatches(videoIds)
                 YtMusicRepository.createPlaylist(
                     title = name,
                     privacy = privacy,
-                    videoIds = initialBatch,
+                    videoIds = batches.firstOrNull().orEmpty(),
                 ).fold(
                     onSuccess = { playlistId ->
-                        if (videoIds.size > 50) {
-                            videoIds.drop(50).chunked(50).forEach { chunk ->
-                                YtMusicRepository.addToPlaylist(playlistId, chunk)
-                            }
+                        batches.drop(1).forEach { chunk ->
+                            YtMusicRepository.addToPlaylist(playlistId, chunk)
                         }
                         setPlaylistOwned("VL$playlistId", true)
                         libraryStale = true
                         val created = UserPlaylist(
                             playlistId = playlistId,
                             title = name,
-                            subtitle = "${videoIds.size} songs",
+                            subtitle = "${batches.sumOf { it.size }} songs",
                             thumbnailUrl = null,
                         )
                         _playlists.value = listOf(created) +
@@ -1296,6 +1375,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * it just can't offer to take it back out yet.
      */
     fun addSuggestedSong(browseId: String, song: Song) {
+        // The app's own playlist: kept on the device, so no account and no
+        // request — just the same two halves as below.
+        if (com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId) != null) {
+            com.music.bitchord.data.spotify.LocalPlaylistStore.addSong(browseId, song)
+            _detailStack.value = _detailStack.value.map { page ->
+                if (page.browseId != browseId) page
+                else page.copy(suggestedSongs = page.suggestedSongs.filterNot { it.videoId == song.videoId })
+            }
+            appendToOpenPlaylist(browseId, song, null)
+            return
+        }
         if (!requireSignIn()) return
         val playlistId = browseId.removePrefix("VL")
         viewModelScope.launch {
@@ -1606,11 +1696,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .debounce(300)
                 .collect { reloadRemoteDetail(com.music.bitchord.data.smb.SmbConfig.BROWSE_ID) }
         }
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        viewModelScope.launch {
+            combine(
+                AppSettings.jellyfinUrl,
+                AppSettings.jellyfinUsername,
+                AppSettings.jellyfinPassword,
+            ) { url, username, password -> listOf(url, username, password) }
+                .drop(1)
+                .debounce(300)
+                .collect { reloadRemoteDetail(com.music.bitchord.data.jellyfin.JellyfinConfig.BROWSE_ID) }
+        }
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        viewModelScope.launch {
+            combine(
+                AppSettings.subsonicUrl,
+                AppSettings.subsonicUsername,
+                AppSettings.subsonicPassword,
+            ) { url, username, password -> listOf(url, username, password) }
+                .drop(1)
+                .debounce(300)
+                .collect { reloadRemoteDetail(com.music.bitchord.data.subsonic.SubsonicConfig.BROWSE_ID) }
+        }
         viewModelScope.launch {
             // A leftover APK only means "Install Now" for the session that
             // downloaded it — see AppUpdateChecker.clearCache.
             AppUpdateChecker.clearCache(getApplication())
-            AppUpdateChecker.check()
+            // Turned off in Settings → Software Update, the check waits for
+            // that page's Check for Updates instead.
+            if (AppSettings.autoCheckUpdates.value) AppUpdateChecker.check()
         }
     }
 
@@ -1686,7 +1800,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * as one flag: a pull on Library while Home is still refreshing in the
      * background shouldn't leave the wrong tab showing a loader.
      */
-    enum class Feed { HOME, EXPLORE, LIBRARY }
+    enum class Feed { HOME, EXPLORE, LIBRARY, MIXES }
 
     private val _refreshing = MutableStateFlow(emptySet<Feed>())
     val refreshing: StateFlow<Set<Feed>> = _refreshing.asStateFlow()
@@ -1699,14 +1813,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun refresh(feed: Feed) {
         if (feed in _refreshing.value) return
-        if (feed == Feed.LIBRARY && !_signedIn.value) return
+        if ((feed == Feed.LIBRARY || feed == Feed.MIXES) && !_signedIn.value) return
         val identity = listenerKey()
         _refreshing.value = _refreshing.value + feed
         viewModelScope.launch {
             when (feed) {
-                Feed.HOME -> refreshHome(identity)
+                // A chip's feed refreshes on its own; the whole feed waits
+                // underneath, as it was, until the chip is left.
+                Feed.HOME -> _selectedHomeChip.value?.let { fetchHomeChip(it, identity, keepShown = true) }
+                    ?: refreshHome(identity)
                 Feed.EXPLORE -> fetchExplore()
                 Feed.LIBRARY -> fetchLibrary(identity)
+                Feed.MIXES -> fetchMixes(identity)
             }
             _refreshing.value = _refreshing.value - feed
         }
@@ -1723,6 +1841,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Call when the Explore tab becomes visible; loads it the first time. */
     fun onExploreShown() {
         if (!exploreRequested) loadExplore()
+    }
+
+    /** Whose mixes are on screen, so an account switch loads the new listener's. */
+    private var mixesRequestedFor: String? = null
+    private var mixesRequested = false
+
+    fun loadMixes() {
+        mixesRequested = true
+        val identity = listenerKey()
+        mixesRequestedFor = identity
+        _mixes.value = UiState.Loading
+        viewModelScope.launch { fetchMixes(identity) }
+    }
+
+    /**
+     * Call when the mixes page becomes visible, and again whenever the account
+     * may have changed; loads only the first time, or for a different listener.
+     */
+    fun onMixesShown() {
+        if (!_signedIn.value) return
+        if (!mixesRequested || mixesRequestedFor != listenerKey()) loadMixes()
+    }
+
+    private suspend fun fetchMixes(identity: String?) {
+        val result = YtMusicRepository.mixedForYouKeyed()
+        // A switch while this was in flight has already asked for the new
+        // listener's; this answer is for someone who is no longer here.
+        if (identity != listenerKey()) return
+        // A refresh that fails leaves the list it was refreshing on screen.
+        // The read fails as a whole when its English half does, which beats
+        // a list sorted by translated titles but shouldn't cost the old one.
+        if (result.isFailure && _mixes.value is UiState.Success) return
+        _mixes.value = result.fold(
+            onSuccess = { UiState.Success(it) },
+            onFailure = { UiState.Error(it.friendly()) },
+        )
     }
 
     private suspend fun fetchExplore() {
@@ -1808,6 +1962,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _home.value = UiState.Loading
         homeContinuation = null
         homeSeenTitles.clear()
+        // A new listener, or a retry: start from the whole feed again.
+        clearHomeChip()
         _homeRaw.value = emptyList()
         homeCachedRaw = null
         _homeShowingCached.value = false
@@ -1839,6 +1995,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         .onSuccess { feed ->
                             if (!isCurrentHomeLoad(identity, generation)) return@onSuccess
                             homeContinuation = feed.continuation
+                            if (feed.chips.isNotEmpty()) _homeChips.value = feed.chips
                             publishHomeShelves(feed.shelves)
                             coreLanded = true
                             releaseWhenReady()
@@ -2004,7 +2161,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 if (items.isNotEmpty()) {
                     if (isCurrentHomeLoad(identity, generation)) {
-                        publishHomeShelves(listOf(HomeShelf(title = "From the Community", items = items, layout = com.music.bitchord.data.model.ShelfLayout.CARDS)))
+                        publishHomeShelves(listOf(HomeShelf(title = text(R.string.from_the_community), items = items, layout = com.music.bitchord.data.model.ShelfLayout.CARDS)))
                     }
                     break
                 }
@@ -2120,6 +2277,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         YtMusicRepository.home().onSuccess { feed ->
             if (identity != listenerKey()) return@onSuccess
             homeContinuation = feed.continuation
+            if (feed.chips.isNotEmpty()) _homeChips.value = feed.chips
             homeSeenTitles.clear()
             val shelves = feed.shelves.withoutRepeatsOf(emptyList())
                 .filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
@@ -2167,6 +2325,87 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Narrows Home to [chip], or back to the whole feed for null. Picking the
+     * chip already shown asks for its feed again, which is also its retry.
+     *
+     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+     */
+    fun selectHomeChip(chip: HomeChip?) {
+        if (chip == null) {
+            clearHomeChip()
+            return
+        }
+        _selectedHomeChip.value = chip
+        homeChipJob?.cancel()
+        val identity = listenerKey()
+        homeChipJob = viewModelScope.launch { fetchHomeChip(chip, identity, keepShown = false) }
+    }
+
+    private fun clearHomeChip() {
+        homeChipJob?.cancel()
+        homeChipJob = null
+        _selectedHomeChip.value = null
+        _homeChipFeed.value = UiState.Loading
+        homeChipContinuation = null
+        homeChipSeenTitles.clear()
+        _homeChipLoadingMore.value = false
+    }
+
+    /**
+     * Fetches [chip]'s first page. [keepShown] leaves the current page up
+     * while it loads (a pull to refresh) and keeps it if the request fails.
+     */
+    private suspend fun fetchHomeChip(chip: HomeChip, identity: String?, keepShown: Boolean) {
+        if (!keepShown) {
+            _homeChipFeed.value = UiState.Loading
+            homeChipContinuation = null
+            _homeChipLoadingMore.value = false
+        }
+        val result = YtMusicRepository.home(chip.params)
+        if (identity != listenerKey() || _selectedHomeChip.value != chip) return
+        result
+            .onSuccess { feed ->
+                homeChipSeenTitles.clear()
+                val shelves = feed.shelves.withoutRepeatsOf(emptyList())
+                    .filter { homeChipSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
+                homeChipContinuation = feed.continuation.takeIf { shelves.isNotEmpty() }
+                _homeChipFeed.value = if (shelves.isNotEmpty() || !keepShown) {
+                    UiState.Success(shelves)
+                } else {
+                    _homeChipFeed.value
+                }
+            }
+            .onFailure { failure ->
+                if (!keepShown || _homeChipFeed.value !is UiState.Success) {
+                    _homeChipFeed.value = UiState.Error(failure.friendly())
+                }
+            }
+    }
+
+    /** [loadMoreHome] for the selected chip's feed. */
+    fun loadMoreHomeChip() {
+        val chip = _selectedHomeChip.value ?: return
+        val token = homeChipContinuation ?: return
+        if (_homeChipLoadingMore.value) return
+        val identity = listenerKey()
+        _homeChipLoadingMore.value = true
+        homeChipJob = viewModelScope.launch {
+            try {
+                YtMusicRepository.moreHome(token).onSuccess { feed ->
+                    if (identity != listenerKey() || _selectedHomeChip.value != chip) return@onSuccess
+                    val existing = (_homeChipFeed.value as? UiState.Success)?.data.orEmpty()
+                    val added = feed.shelves.withoutRepeatsOf(existing)
+                        .filter { homeChipSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
+                    homeChipContinuation = feed.continuation.takeIf { added.isNotEmpty() }
+                    if (added.isNotEmpty()) _homeChipFeed.value = UiState.Success(existing + added)
+                }
+            } finally {
+                if (_selectedHomeChip.value == chip) _homeChipLoadingMore.value = false
+            }
+        }
+    }
+
     fun loadLibrary() {
         if (!_signedIn.value) return
         val identity = listenerKey()
@@ -2175,13 +2414,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fetchLibrary(identity: String?) {
+        // Hearts before bytes: the saved Liked list seeds LikeState at once, so
+        // a liked track deep in the list reads as liked before the walk below
+        // gets to it, and nothing waits on the network to show a heart.
+        val saved = LikedCache.read(identity)?.mapTo(HashSet()) { it.videoId }.orEmpty()
+        if (identity == listenerKey()) LikeState.seedLiked(saved)
         val next = YtMusicRepository.library().fold(
             onSuccess = { page ->
                 // Liked Music is published with just its first page on the tab;
                 // the rest of the collection is synced into LikeState here, in
                 // this ViewModel's scope, so it is cancelled with the screen and
                 // a liked track past the first page still reads as liked.
-                page.likedContinuation?.let { token -> syncLikedMusic(identity, token) }
+                val token = page.likedContinuation
+                if (token != null) {
+                    syncLikedMusic(identity, token, page.likedSongs, saved)
+                } else if (page.likedSongs.isNotEmpty() && identity == listenerKey()) {
+                    // The whole collection fit on its first page. An empty one
+                    // is left alone: it is also what a failed read looks like.
+                    LikedCache.write(identity, page.likedSongs)
+                    LikeState.forgetLiked(saved - page.likedSongs.mapTo(HashSet()) { it.videoId })
+                }
                 if (page.isEmpty) UiState.Error(text(R.string.library_empty))
                 else UiState.Success(page.copy(likedContinuation = null))
             },
@@ -2195,19 +2447,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * page's ids into [LikeState] so every liked track reads as liked.
      *
      * Scoped to [viewModelScope] — a re-fetch of the library cancels and
-     * replaces it, and it dies with the screen. It only ever seeds ids, never
-     * retaining the full songs for pages already behind the tab.
+     * replaces it, and it dies with the screen.
+     *
+     * A walk that reaches the end has read the whole collection, so it also
+     * replaces the saved copy ([LikedCache]) and takes back any heart that copy
+     * seeded for a track unliked somewhere else since ([saved] is what it
+     * seeded). A walk cut short knows the top of the list but not what left
+     * further down, so the copy stays as it was. The rows are held only for
+     * the length of the walk, and no more of them than the copy keeps.
      *
      * [identity] is the listener this token belongs to, checked before every
      * page: [LikeState] is a single shared map, not scoped per account, so a
      * sync still in flight when the listener switches must stop rather than
      * go on seeding the old account's likes into the new one's session.
      */
-    private fun syncLikedMusic(identity: String?, token: String) {
+    private fun syncLikedMusic(identity: String?, token: String, firstPage: List<Song>, saved: Set<String>) {
         likedSyncJob?.cancel()
         likedSyncJob = viewModelScope.launch {
+            val rows = ArrayList(firstPage.take(LikedCache.MAX_ROWS))
+            val ids = firstPage.mapTo(HashSet()) { it.videoId }
             YtMusicRepository.syncLikedMusic(token) { next ->
-                if (identity != listenerKey()) null else YtMusicRepository.moreSongs(next).getOrNull()
+                if (identity != listenerKey()) {
+                    null
+                } else {
+                    YtMusicRepository.moreSongs(next).getOrNull()?.also { page ->
+                        page.songs.forEach { if (ids.add(it.videoId) && rows.size < LikedCache.MAX_ROWS) rows += it }
+                        if (page.continuation == null) {
+                            LikedCache.write(identity, rows)
+                            LikeState.forgetLiked(saved - ids)
+                        }
+                    }
+                }
             }
         }
     }
@@ -2593,6 +2863,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun startSearchPipeline() = viewModelScope.launch {
         searchRequests
             .collectLatest { request ->
+                // The account's library can't be searched without the account.
+                // Asked before the cache, so results kept from before a sign-out
+                // are not what answers. (The Library filter is ported from
+                // BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                if (request.filter.requiresAuth && !_signedIn.value) {
+                    _results.value = UiState.Error(text(R.string.library_sign_in_description))
+                    return@collectLatest
+                }
+                // Signed in for the library however the search was asked for:
+                // a chip or a suggestion is anonymous everywhere else, which here
+                // would search no one's library.
+                val anonymous = request.anonymous && !request.filter.requiresAuth
                 val key = cacheKey(request.query, request.filter)
                 // Something to look at immediately: the exact answer if this
                 // query has been run before, otherwise the closest earlier
@@ -2603,7 +2885,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // An explicit submit still has to reach the server even when
                 // an anonymous lookup cached the same query: that call is what
                 // records it in the account's history.
-                if (exact != null && request.anonymous) {
+                if (exact != null && anonymous) {
                     searchSession = SearchSession(key, request.requestId, request.filter, exact.continuation)
                     return@collectLatest
                 }
@@ -2617,7 +2899,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // see [SourceResolver.substituteForYouTube] — which upgrades
                 // the ones it holds without any of them having to be a
                 // separate row to pick between.
-                val result = YtMusicRepository.searchPage(request.query, request.filter, request.anonymous)
+                val result = YtMusicRepository.searchPage(request.query, request.filter, anonymous)
                 // A search that has been superseded shouldn't land on screen,
                 // whether it succeeded or failed.
                 if (request.requestId != newestRequestId.get()) return@collectLatest
@@ -2892,6 +3174,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 R.string.smb_empty,
                 com.music.bitchord.data.smb.SmbRepository::getSongs,
             )
+        com.music.bitchord.data.jellyfin.JellyfinConfig.BROWSE_ID ->
+            RemoteLibrary(
+                R.string.jellyfin_empty,
+                com.music.bitchord.data.jellyfin.JellyfinRepository::getSongs,
+            )
+        com.music.bitchord.data.subsonic.SubsonicConfig.BROWSE_ID ->
+            RemoteLibrary(
+                R.string.subsonic_empty,
+                com.music.bitchord.data.subsonic.SubsonicRepository::getSongs,
+            )
         else -> null
     }
 
@@ -2933,14 +3225,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val resolved = browseTypeOf(browseId, type)
-        _detailStack.value += DetailPage(
+        pushDetail(DetailPage(
             browseId = browseId,
             title = title,
             subtitle = subtitle,
             thumbnailUrl = thumbnailUrl,
             songs = UiState.Loading,
             type = resolved,
-        )
+        ))
         viewModelScope.launch {
             var sections = emptyList<HomeShelf>()
             // Callers that open an artist from a track — the player, the
@@ -2961,6 +3253,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var more: String? = null
             /** Tracks YouTube offers to round the playlist out — see [DetailPage.suggestedSongs]. */
             var suggested: List<Song> = emptyList()
+            /** Whether the signed-in account made this playlist, when the page said. */
+            var owned: Boolean? = null
             /** Whether this release is already saved — see [DetailPage.library]. */
             var library: LibraryState? = null
             /** YouTube's own "About" blurb — see [DetailPage.description]. */
@@ -2985,6 +3279,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (onDevice.isNotEmpty()) {
                 _detailStack.update { stack -> stack.map {
                     if (it.browseId == browseId && it.songs is UiState.Loading) it.copy(songs = UiState.Success(onDevice)) else it
+                } }
+            }
+            // Liked Music goes up from its saved copy just as fast: a long list
+            // is a minute of continuations, and the copy costs one file read.
+            // The fresh listing replaces it below, and a failed one leaves it up.
+            val savedLiked = if (browseId == YtMusicRepository.LIKED_MUSIC && onDevice.isEmpty()) {
+                LikedCache.read(listenerKey()).orEmpty()
+            } else {
+                emptyList()
+            }
+            if (savedLiked.isNotEmpty()) {
+                _detailStack.update { stack -> stack.map {
+                    if (it.browseId == browseId && it.songs is UiState.Loading) it.copy(songs = UiState.Success(savedLiked)) else it
                 } }
             }
             if (localPlaylist != null) {
@@ -3035,6 +3342,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             // so its own menu never has to go and ask. Recorded
                             // even when the listing came back empty.
                             page.owned?.let { setPlaylistOwned(browseId, it) }
+                            owned = page.owned
                             // Only for the caller that had nothing: a card's own
                             // title is what the user just tapped, and must not
                             // be swapped for the header's wording underneath them.
@@ -3066,11 +3374,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             // Update by id — the user may have pushed another page meanwhile.
-            // A page showing its downloaded copy takes only a real listing: a
-            // failed or empty fetch leaves the downloaded tracks up.
+            // A page showing its downloaded or saved copy takes only a real
+            // listing: a failed or empty fetch leaves those tracks up.
+            val painted = onDevice.isNotEmpty() || savedLiked.isNotEmpty()
             _detailStack.update { stack -> stack.map {
                 if (it.browseId == browseId &&
-                    (it.songs is UiState.Loading || (onDevice.isNotEmpty() && state is UiState.Success))
+                    (it.songs is UiState.Loading || (painted && state is UiState.Success))
                 ) {
                     it.copy(
                         songs = state,
@@ -3093,7 +3402,82 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Only once the first page is on screen: [fillIn] appends to it,
             // and has nothing to append to before this.
             more?.let { fillIn(browseId, it, thumbnailUrl ?: artwork) }
+
+            // A playlist the user can add to gets suggestions even where
+            // YouTube offered none. YouTube's own arrive after the last page
+            // of a long playlist (see [fillIn]), so a playlist still filling
+            // in is given the chance to bring them first.
+            val editable = state is UiState.Success && suggested.isEmpty() && (
+                localPlaylist != null ||
+                    (resolved == BrowseType.PLAYLIST && (owned ?: _playlistOwned.value[browseId]) == true)
+                )
+            if (editable) {
+                fillInJobs[browseId]?.join()
+                suggestFor(browseId)
+            }
         }
+    }
+
+    /**
+     * Fills in [DetailPage.suggestedSongs] for the open page at [browseId]
+     * from YouTube Music's radio for its own tracks — see
+     * [com.music.bitchord.data.PlaylistSuggestions]. Leaves a page that has
+     * suggestions already, YouTube's own included, as it is.
+     */
+    private fun suggestFor(browseId: String) {
+        val page = _detailStack.value.lastOrNull { it.browseId == browseId } ?: return
+        if (page.suggestedSongs.isNotEmpty()) return
+        val songs = (page.songs as? UiState.Success)?.data ?: return
+        viewModelScope.launch {
+            val picks = com.music.bitchord.data.PlaylistSuggestions.pick(songs) { videoId ->
+                YtMusicRepository.radio(videoId).getOrNull()
+            }
+            if (picks.isEmpty()) return@launch
+            _detailStack.value = _detailStack.value.map {
+                if (it.browseId == browseId && it.suggestedSongs.isEmpty()) it.copy(suggestedSongs = picks) else it
+            }
+        }
+    }
+
+    /**
+     * Puts [page] on top of the stack, through [MutableStateFlow.update] like
+     * every other write to it: the playlist loaders rewrite the stack from
+     * background threads, and a plain `value +=` here could undo one of their
+     * writes (C4 in the earlier audit).
+     */
+    private fun pushDetail(page: DetailPage) {
+        _detailStack.update { it + page }
+    }
+
+    /**
+     * For a Spotify or Tidal page that is already open further down: pushes
+     * another copy of it rather than starting a second loader. The first one
+     * is still filling in every page with this id, and two would overwrite
+     * each other's rows as they went. False when there is no copy to reuse,
+     * or the one there failed and is worth another try.
+     */
+    private fun reopenStreamingPage(browseId: String): Boolean {
+        var reused = false
+        _detailStack.update { stack ->
+            val existing = stack.lastOrNull { it.browseId == browseId }
+                ?.takeIf { it.songs !is UiState.Error }
+            reused = existing != null
+            if (existing != null) stack + existing else stack
+        }
+        return reused
+    }
+
+    /**
+     * [runCatching] that lets cancellation through, for the loaders' network
+     * calls: a cleared model stops the work rather than reading as one more
+     * failure to show or a track to mark as missing.
+     */
+    private inline fun <T> catchingFailure(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     /**
@@ -3105,14 +3489,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * before the last song has been found.
      */
     private fun openSpotifyPage(browseId: String, title: String, subtitle: String, thumbnailUrl: String?) {
-        _detailStack.value += DetailPage(
+        if (reopenStreamingPage(browseId)) return
+        pushDetail(DetailPage(
             browseId = browseId,
             title = title,
             subtitle = subtitle,
             thumbnailUrl = thumbnailUrl,
             songs = UiState.Loading,
             type = BrowseType.PLAYLIST,
-        )
+        ))
         viewModelScope.launch {
             val playlistId = browseId.removePrefix(SPOTIFY_PAGE_PREFIX)
             fun open() = _detailStack.value.any { it.browseId == browseId }
@@ -3124,12 +3509,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // The list only had a thumbnail; the full-size cover replaces it
             // once this page has asked for it.
             launch {
-                val cover = runCatching { SpotifyLibrary.cover(playlistId) }.getOrNull() ?: return@launch
+                val cover = catchingFailure { SpotifyLibrary.cover(playlistId) }.getOrNull() ?: return@launch
                 _detailStack.update { stack -> stack.map {
                     if (it.browseId == browseId) it.copy(thumbnailUrl = cover) else it
                 } }
             }
-            val tracks = runCatching {
+            val tracks = catchingFailure {
                 SpotifyLibrary.tracks(playlistId) { soFar ->
                     setSongs(UiState.Success(soFar.map { it.asPendingSong() }))
                 }
@@ -3147,7 +3532,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     launch {
                         gate.withPermit {
                             if (!open()) return@withPermit
-                            val match = runCatching { SpotifyImporter.matchTrack(track) }.getOrNull()
+                            val match = catchingFailure { SpotifyImporter.matchTrack(track) }.getOrNull()
                             val found = match?.copy(thumbnailUrl = match.thumbnailUrl ?: track.imageUrl)
                                 ?: track.asPendingSong().let {
                                     it.copy(videoId = SPOTIFY_MISSING_PREFIX + track.id)
@@ -3182,14 +3567,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         subtitle: String?,
         thumbnailUrl: String?,
     ) {
-        _detailStack.value += DetailPage(
+        if (reopenStreamingPage(browseId)) return
+        pushDetail(DetailPage(
             browseId = browseId,
             title = title,
             subtitle = subtitle ?: text(R.string.tidal),
             thumbnailUrl = thumbnailUrl,
             songs = UiState.Loading,
             type = BrowseType.PLAYLIST,
-        )
+        ))
         viewModelScope.launch {
             val playlistId = browseId.removePrefix(TIDAL_PAGE_PREFIX)
             val token = AppSettings.tidalToken.value
@@ -3202,12 +3588,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } }
             }
             launch {
-                val cover = runCatching { TidalLibrary.cover(playlistId, token, countryCode) }.getOrNull() ?: return@launch
+                val cover = catchingFailure { TidalLibrary.cover(playlistId, token, countryCode) }.getOrNull() ?: return@launch
                 _detailStack.update { stack -> stack.map {
                     if (it.browseId == browseId) it.copy(thumbnailUrl = cover) else it
                 } }
             }
-            val tracks = runCatching {
+            val tracks = catchingFailure {
                 TidalLibrary.tracks(token, playlistId, userId, countryCode) { soFar ->
                     setSongs(UiState.Success(soFar.map { it.asPendingSong() }))
                 }
@@ -3225,7 +3611,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     launch {
                         gate.withPermit {
                             if (!open()) return@withPermit
-                            val match = runCatching { TidalLibrary.matchTrack(track) }.getOrNull()
+                            val match = catchingFailure { TidalLibrary.matchTrack(track) }.getOrNull()
                             val found = match?.copy(thumbnailUrl = match.thumbnailUrl ?: track.imageUrl)
                                 ?: track.asPendingSong().let {
                                     it.copy(videoId = TIDAL_MISSING_PREFIX + track.id)
@@ -3262,14 +3648,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun openLocalGroup(group: LocalGroup) {
         if (_detailStack.value.lastOrNull()?.browseId == group.browseId) return
-        _detailStack.value += DetailPage(
+        pushDetail(DetailPage(
             browseId = group.browseId,
             title = group.title,
             subtitle = group.subtitle,
             thumbnailUrl = group.thumbnailUrl,
             songs = if (group.songs.isEmpty()) UiState.Error(text(R.string.no_tracks_here)) else UiState.Success(group.songs),
             type = group.type,
-        )
+        ))
     }
 
     /** Renames an open page in place — a device playlist, whose title is the store's. */
@@ -3396,6 +3782,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun fillIn(browseId: String, token: String, artworkFallback: String?) {
         fillInJobs[browseId]?.cancel()
         fillInJobs[browseId] = viewModelScope.launch {
+            val identity = listenerKey()
             // Publish and draw the first response before spending the shared
             // connection on page two. On a long playlist the continuation can
             // otherwise start in the same main-loop turn as the state update,
@@ -3444,6 +3831,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (!progressed) return@launch
                 _detailStack.value = updated
                 next = fetched.continuation
+            }
+            // The whole of Liked Music is on screen now, which also makes it
+            // the freshest copy there is to keep. See [LikedCache].
+            if (browseId == YtMusicRepository.LIKED_MUSIC && identity == listenerKey()) {
+                val complete = _detailStack.value.firstOrNull { it.browseId == browseId }?.songs
+                (complete as? UiState.Success)?.data?.let { LikedCache.write(identity, it) }
             }
         }.also { job ->
             job.invokeOnCompletion {
@@ -3777,6 +4170,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeAccount(accountId: String) {
         val fallback = authStore.removeAccount(accountId)
+        forgetListenerCache(accountId)
         _googleAccounts.value = authStore.sessions
         if (fallback == null) { signOut(); return }
         selectProfile(fallback.accountId, fallback.activeProfileId ?: fallback.profiles.firstOrNull()?.profileId ?: return)
@@ -3830,7 +4224,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun listenerKey(): String? = _activeAccountId.value?.let { accountId ->
-        _activeProfileId.value?.let { profileId -> "$accountId:$profileId" }
+        _activeProfileId.value?.let { profileId -> listenerCacheKey(accountId, profileId) }
+    }
+
+    /**
+     * Drops what is cached for an account that is no longer signed in.
+     *
+     * The cache is in memory only, so this is not about the disk: it is about a
+     * removed login's library, history and playlists staying readable in the
+     * process after the account itself is gone. Removing an account is a
+     * lifecycle boundary; the data behind it leaves with it.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    private fun forgetListenerCache(accountId: String) {
+        listenerCache.keys -= listenerCacheKeysOf(listenerCache.keys, accountId)
     }
 
     private fun clearListenerState(restoreCached: Boolean = false) {
@@ -3881,7 +4288,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             removeAccount(current)
             return
         }
+        // The party identity is this account's, so a full sign-out leaves the
+        // party too rather than carrying the membership into the next session.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        viewModelScope.launch { runCatching { ListenTogether.leaveParty() } }
         authStore.signOut()
+        listenerCache.clear()
         Innertube.cookie = null
         // The mirror image: verdicts reached with a session in hand say nothing
         // about what an anonymous walk will be told, and the clients stood down
@@ -3910,6 +4322,250 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loadHome()
     }
 
+    // ---- Flow -------------------------------------------------------------
+    //
+    // An endless mix built from the listener's own signals (likes, plays,
+    // skips and bans) and YouTube's radio, adapted from Auris (GPL v3). A mix
+    // is built only when the Flow page or its Play asks for one, and kept for
+    // a day between launches — see [FlowStore].
+
+    /**
+     * Whether Flow is open to this listener yet, and how far off it is: likes
+     * and followed artists, counted from what the library already holds.
+     */
+    val flowStatus: StateFlow<FlowStatus> =
+        combine(_library, likeStatuses) { library, likes ->
+            val followed = (library as? UiState.Success)?.data?.shelves
+                ?.firstOrNull { it.title == YtMusicRepository.SUBSCRIPTIONS_SHELF }
+                ?.items?.size ?: 0
+            val liked = likes.count { it.value == LikeStatus.LIKE }
+            FlowStatus(FlowRules.isUnlocked(liked, followed), liked, followed)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, FlowStatus(false, 0, 0))
+
+    private val _flowQueue = MutableStateFlow<UiState<List<Song>>>(UiState.Success(emptyList()))
+
+    /** The Flow mix as its page shows it: empty until one is built. */
+    val flowQueue: StateFlow<UiState<List<Song>>> = _flowQueue.asStateFlow()
+
+    private val _flowLoading = MutableStateFlow(false)
+
+    /** A mix being built, or grown at its end. */
+    val flowLoading: StateFlow<Boolean> = _flowLoading.asStateFlow()
+
+    private val _flowSaved = MutableStateFlow(false)
+
+    /** Whether the mix on the page has been saved as a playlist. */
+    val flowSaved: StateFlow<Boolean> = _flowSaved.asStateFlow()
+
+    /** The Home card's picture: the mix's own first cover, else the newest like's. */
+    val flowCover: StateFlow<String?> =
+        combine(_flowQueue, _library) { queue, library ->
+            (queue as? UiState.Success)?.data?.firstNotNullOfOrNull { it.thumbnailUrl }
+                ?: (library as? UiState.Success)?.data?.likedSongs?.firstNotNullOfOrNull { it.thumbnailUrl }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The listener the mix in memory was built for. Another one starts from their own. */
+    private var flowOwner: String? = null
+
+    /** When the mix in memory was built. Growing it doesn't move this. */
+    private var flowBuiltAt = 0L
+    private var flowBuildJob: Job? = null
+    private var flowGrowJob: Job? = null
+
+    init {
+        restoreFlow(listenerKey())
+        viewModelScope.launch {
+            combine(_activeAccountId, _activeProfileId) { _, _ -> listenerKey() }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { identity -> if (identity != flowOwner) restoreFlow(identity) }
+        }
+    }
+
+    /** [identity]'s kept mix while it is fresh, or an empty one for the page to build. */
+    private fun restoreFlow(identity: String?) {
+        flowBuildJob?.cancel()
+        flowGrowJob?.cancel()
+        _flowLoading.value = false
+        flowOwner = identity
+        val kept = FlowStore.readSnapshot(identity)
+            ?.takeIf { System.currentTimeMillis() - it.builtAt < FlowStore.FLOW_TTL_MS }
+        val banned = FlowStore.bannedIds
+        _flowQueue.value = UiState.Success(kept?.songs.orEmpty().filterNot { it.videoId in banned })
+        _flowSaved.value = kept?.saved == true
+        flowBuiltAt = kept?.builtAt ?: 0L
+    }
+
+    private fun currentFlowMix(): List<Song> = (_flowQueue.value as? UiState.Success)?.data.orEmpty()
+
+    /**
+     * The Flow page came into view. It shows the mix there is: a first visit,
+     * or one after the mix went stale, is the one time it builds by itself.
+     */
+    fun onFlowShown() {
+        val identity = listenerKey()
+        if (identity != flowOwner) restoreFlow(identity)
+        if (!flowStatus.value.unlocked || flowBuildJob?.isActive == true) return
+        val stale = System.currentTimeMillis() - flowBuiltAt >= FlowStore.FLOW_TTL_MS
+        if (currentFlowMix().isEmpty() || stale) newFlowMix()
+    }
+
+    /** Throws the mix away and builds a new one from where likes, plays and the Tuner stand now. */
+    fun newFlowMix() {
+        flowGrowJob?.cancel()
+        flowBuildJob?.cancel()
+        val identity = listenerKey()
+        flowOwner = identity
+        val hadMix = currentFlowMix().isNotEmpty()
+        // A rebuild keeps showing the mix it replaces until the new one is in.
+        if (!hadMix) _flowQueue.value = UiState.Loading
+        _flowLoading.value = true
+        flowBuildJob = viewModelScope.launch {
+            val mix = FlowEngine.buildInitialQueue(
+                seeds = flowSeeds(identity),
+                likeStatuses = likeStatuses.value,
+                bannedIds = FlowStore.bannedIds,
+                skipCounts = FlowStore.skipCounts.value,
+                config = FlowStore.config,
+                genreOf = ArtistFacts::genresFor,
+            )
+            if (identity != listenerKey()) return@launch
+            _flowLoading.value = false
+            if (mix.isEmpty()) {
+                if (hadMix) toast(R.string.couldnt_load_tracks)
+                else _flowQueue.value = UiState.Error(text(R.string.couldnt_load_tracks))
+                return@launch
+            }
+            flowBuiltAt = System.currentTimeMillis()
+            _flowSaved.value = false
+            _flowQueue.value = UiState.Success(mix)
+            FlowStore.saveSnapshot(mix, saved = false, owner = identity, builtAt = flowBuiltAt)
+        }
+    }
+
+    /**
+     * The mix to play: the one on the page, or a new one built first when
+     * there is none yet. Empty only when no mix could be built.
+     */
+    suspend fun ensureFlowTracks(): List<Song> {
+        val identity = listenerKey()
+        if (identity != flowOwner) restoreFlow(identity)
+        flowBuildJob?.takeIf { it.isActive }?.join()
+        currentFlowMix().takeIf { it.isNotEmpty() }?.let { return it }
+        newFlowMix()
+        flowBuildJob?.join()
+        return currentFlowMix()
+    }
+
+    /**
+     * More for a mix whose end is in sight: one growth at a time, and none
+     * past [FlowEngine.MAX_TRACKS], where AutoPlay is what carries on.
+     */
+    fun growFlow() {
+        val current = currentFlowMix()
+        if (current.isEmpty() || current.size >= FlowEngine.MAX_TRACKS) return
+        if (flowGrowJob?.isActive == true || flowBuildJob?.isActive == true) return
+        val identity = listenerKey()
+        if (identity != flowOwner) return
+        _flowLoading.value = true
+        flowGrowJob = viewModelScope.launch {
+            val grown = FlowEngine.topUp(
+                current = current,
+                seeds = flowSeeds(identity),
+                likeStatuses = likeStatuses.value,
+                bannedIds = FlowStore.bannedIds,
+                skipCounts = FlowStore.skipCounts.value,
+                config = FlowStore.config,
+                genreOf = ArtistFacts::genresFor,
+            )
+            if (identity != listenerKey()) return@launch
+            _flowLoading.value = false
+            // Added to the mix as it stands now, which a ban may have changed
+            // while the radio answered.
+            val now = currentFlowMix()
+            val known = now.mapTo(HashSet()) { it.videoId }
+            val banned = FlowStore.bannedIds
+            val added = grown.filter { it.videoId !in banned && known.add(it.videoId) }
+            if (now.isEmpty() || added.isEmpty()) return@launch
+            val next = now + added
+            _flowQueue.value = UiState.Success(next)
+            FlowStore.saveSnapshot(next, _flowSaved.value, identity, flowBuiltAt)
+        }
+    }
+
+    /**
+     * What a mix is made from: likes (the saved copy, which holds all of
+     * them) and library tracks, plays, and the home feed's own tracks for
+     * fresh finds.
+     */
+    private suspend fun flowSeeds(identity: String?): FlowEngine.SeedPool {
+        val library = (_library.value as? UiState.Success)?.data
+        val liked = LikedCache.read(identity) ?: library?.likedSongs.orEmpty()
+        // Shuffled, so the likes the radio is seeded from change from mix to mix.
+        val favorites = (liked + library?.librarySongs.orEmpty()).distinctBy { it.videoId }.shuffled()
+        val history = ((_history.value as? UiState.Success)?.data
+            ?: if (_signedIn.value) YtMusicRepository.history().getOrNull().orEmpty() else emptyList())
+            .distinctBy { it.videoId }
+        val picks = _homeRaw.value.asSequence()
+            .flatMap { it.items.asSequence() }
+            .mapNotNull { item ->
+                item.videoId?.let { videoId ->
+                    Song(
+                        videoId = videoId,
+                        title = item.title,
+                        artist = InnertubeParser.artistFromSubtitle(item.subtitle),
+                        thumbnailUrl = item.thumbnailUrl,
+                        isVideo = item.isVideo,
+                    )
+                }
+            }
+            .distinctBy { it.videoId }
+            .take(FlowEngine.PICK_POOL)
+            .toList()
+        return FlowEngine.SeedPool(favorites = favorites, history = history, quickPicks = picks)
+    }
+
+    /** Keeps [song] out of this mix and every one after it. */
+    fun banFromFlow(song: Song) {
+        FlowStore.ban(song)
+        val current = currentFlowMix()
+        val next = current.filterNot { it.videoId == song.videoId }
+        if (next.size == current.size) return
+        _flowQueue.value = UiState.Success(next)
+        FlowStore.saveSnapshot(next, _flowSaved.value, flowOwner, flowBuiltAt)
+    }
+
+    /** Lets a track back into Flow: mixes from now on may play it again. */
+    fun unbanFromFlow(videoId: String) = FlowStore.unban(videoId)
+
+    /** The Tuner's Apply, or a mood picked with the Tuner shut: kept, then one rebuild. */
+    fun applyFlowConfig(mood: FlowMood, discovery: Float, memory: Float, excludedGenres: Set<String>) {
+        FlowStore.setMood(mood)
+        FlowStore.setDiscovery(discovery)
+        FlowStore.setMemory(memory)
+        FlowStore.setExcludedGenres(excludedGenres)
+        newFlowMix()
+    }
+
+    /** Keeps the mix as a playlist: on YouTube Music when signed in, otherwise on this device. */
+    fun saveFlow(title: String) {
+        val songs = currentFlowMix()
+        if (songs.isEmpty()) return
+        val identity = flowOwner
+        createPlaylistWithVideoIds(
+            title = title,
+            privacy = PlaylistPrivacy.PRIVATE,
+            videoIds = songs.map { it.videoId },
+            songs = songs,
+        ) { _, _, savedLocally ->
+            if (identity == flowOwner && identity == listenerKey()) {
+                _flowSaved.value = true
+                FlowStore.saveSnapshot(currentFlowMix().ifEmpty { songs }, true, identity, flowBuiltAt)
+            }
+            toast(if (savedLocally) R.string.flow_saved_on_device else R.string.flow_saved)
+        }
+    }
+
     private fun toast(resId: Int) {
         viewModelScope.launch(Dispatchers.Main) {
             android.widget.Toast.makeText(getApplication(), resId, android.widget.Toast.LENGTH_SHORT).show()
@@ -3928,6 +4584,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 /**
+ * The in-memory listener cache is partitioned by identity.
+ *
+ * The account id comes first and the profile after it, so an account's entries are
+ * exactly the keys carrying its `"<accountId>:"` prefix, which is what makes it
+ * possible to drop one account's cached library without touching another's.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun listenerCacheKey(accountId: String, profileId: String): String = "$accountId:$profileId"
+
+/** Every cache key still holding [accountId]'s listener data. */
+internal fun listenerCacheKeysOf(keys: Collection<String>, accountId: String): List<String> =
+    keys.filter { key -> key.startsWith("$accountId:") }
+
+/**
  * What one lyrics lookup for the playing track was made under. The order and
  * the syllable preference pick a different answer from the same providers, so
  * a change in either is a new lookup, as switching a source on or off is.
@@ -3938,3 +4608,16 @@ internal fun lyricsLookupKey(
     order: List<LyricsSource>,
     prioritizeSyllableSync: Boolean,
 ): List<Any> = listOf(videoId, sources, order, prioritizeSyllableSync)
+
+/**
+ * The requests a playlist import is sent in: the first seeds the new playlist,
+ * the rest are added to it.
+ *
+ * Each video once. YouTube refuses an add that holds a video already in the
+ * playlist (the whole request, not the one row), and an import matches two
+ * Spotify tracks to the same video often enough. Sent as they came, every
+ * batch of 50 holding such a pair was dropped without a word, which is how a
+ * 270-track import came out at 100.
+ */
+internal fun playlistImportBatches(videoIds: List<String>): List<List<String>> =
+    videoIds.distinct().chunked(50)

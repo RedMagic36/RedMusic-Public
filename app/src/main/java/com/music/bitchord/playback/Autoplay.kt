@@ -1,11 +1,15 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.AiChannelFilter
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.withoutExplicitSongs
+import com.music.bitchord.data.model.withoutAiChannelSongs
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
@@ -106,6 +110,10 @@ suspend fun loadAutoplayTracks(
     // they would only be converted again, when the station's songs are the answer.
     val videos = seedSong.isVideo && seed == seedSong.videoId && !MusicOnlyPlayback.isActive()
     val related = YtMusicRepository.radio(seed, preferVideo = videos).getOrElse { return Result.failure(it) }
+        // Hide Explicit Content: the station plays on without them.
+        .let { if (AppSettings.hideExplicit.value) it.withoutExplicitSongs() else it }
+        // Hide AI-generated music: and without what AI channels put out.
+        .let { songs -> AiChannelFilter.active.value?.let(songs::withoutAiChannelSongs) ?: songs }
     val extra = QueueBuilder.extend(existing, related, limit, preferVideos = videos)
     if (extra.isEmpty()) return Result.success(emptyList())
 

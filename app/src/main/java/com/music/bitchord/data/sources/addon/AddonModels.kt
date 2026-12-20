@@ -276,6 +276,11 @@ private val ATMOS_HINT = Regex("""atmos|dolby|eac3[_-]?joc|ec-?3""", RegexOption
 @Serializable
 data class AddonStream(
     @SerialName("url") val url: String = "",
+    @SerialName("dataUrl") val dataUrl: String? = null,
+    @SerialName("directUrl") val directUrl: String? = null,
+    @SerialName("streamUrl") val streamUrl: String? = null,
+    @SerialName("downloadUrl") val downloadUrl: String? = null,
+    @SerialName("mediaUrl") val mediaUrl: String? = null,
     /** Free text: `mp3`, `flac`, `dash`. Describes the audio, not the transport. */
     @SerialName("format") val format: String = "",
     @SerialName("quality") val quality: String = "",
@@ -288,11 +293,14 @@ data class AddonStream(
     @SerialName("containerFormat") val containerFormat: String? = null,
     /** `none`, `hls` or `dash` — what the URL points at. */
     @SerialName("manifest") val manifest: String? = null,
+    @SerialName("manifestXml") val manifestXml: String? = null,
     /** An older spelling some addons send in place of [manifest]. */
     @SerialName("mediaType") val mediaType: String? = null,
     @SerialName("mimeType") val mimeType: String? = null,
     /** `false`, or the name of a DRM scheme. Anything but false is refused. */
     @SerialName("encrypted") val encrypted: JsonElement? = null,
+    /** hybrid-v1: CDN byte ranges + AES-128 content key; chunks are fetched and decrypted on-device. */
+    @SerialName("hybrid") val hybrid: HybridPlan? = null,
     @SerialName("sampleRate") val sampleRate: Double? = null,
     @SerialName("bitDepth") val bitDepth: Double? = null,
     /** Bits per second, per the spec's neighbours; normalised in [kbps]. */
@@ -317,6 +325,9 @@ data class AddonStream(
      */
     @SerialName("error") val error: String? = null,
 ) {
+    /** Every direct URL field a server may answer with, in preference order. */
+    val directUrls: List<String>
+        get() = listOfNotNull(url, directUrl, streamUrl, downloadUrl, mediaUrl).filter { it.isNotBlank() }
     /** Whichever codec field the addon filled in, lowercased. */
     val statedCodec: String?
         get() = (codec?.ifBlank { null } ?: fileCodec?.ifBlank { null })?.lowercase()

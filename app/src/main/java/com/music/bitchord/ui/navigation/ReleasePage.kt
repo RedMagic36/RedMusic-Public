@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.listentogether.ListenTogether
@@ -21,6 +22,9 @@ import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.UserPlaylist
+import com.music.bitchord.data.model.withoutExplicit
+import com.music.bitchord.data.model.withoutExplicitSongs
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.data.settings.LocalMusicSort
 import com.music.bitchord.data.settings.SongSort
@@ -110,6 +114,13 @@ fun ReleasePage(
     offlinePlaylistGroups: List<LocalGroup>,
 ) {
     val context = LocalContext.current
+    // Hide Explicit Content: what YouTube serves loses its explicit rows here,
+    // so the list, Play and Shuffle all agree. The device's own folders are
+    // the listener's files and stay whole.
+    val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
+    val filterExplicit = hideExplicit && !page.browseId.isDeviceFolder()
+    @Suppress("NAME_SHADOWING")
+    val page = remember(page, filterExplicit) { if (filterExplicit) page.withoutExplicit() else page }
     val folder = if (page.browseId.isDeviceFolder()) {
         val isDownloads = page.browseId == "local:downloads"
         val isCache = page.browseId == CACHE_FOLDER_BROWSE_ID
@@ -216,6 +227,7 @@ fun ReleasePage(
         }
         val latestSongs = latestPage
             ?.let { (it.songs as? UiState.Success)?.data.orEmpty() }
+            ?.let { if (filterExplicit) it.withoutExplicitSongs() else it }
             ?.map(withAlbum)
             ?.takeIf { it.isNotEmpty() }
         val queue = latestSongs ?: songs.map(withAlbum)

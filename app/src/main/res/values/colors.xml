@@ -8,9 +8,13 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 
-    <!-- Plonker Dynamic Launcher Icon Colors (Light Mode) -->
-    <color name="ic_launcher_background">#FFF5F6F8</color>
-    <color name="ic_launcher_accent">#FFE11D48</color>
-    <color name="ic_launcher_fg">#FF14161A</color>
-    <color name="ic_launcher_fg_subtle">#6614161A</color>
+    <!-- Plonker Launcher Icon Colors (Direction D: Pluck - Amber) -->
+    <color name="ic_launcher_background">#FFEFA73A</color>
+    <color name="ic_launcher_fg">#FF1D1512</color>
+    <color name="ic_launcher_string">#FFFFF3DC</color>
+    <color name="ic_launcher_string_subtle">#8FFFF3DC</color>
+
+    <!-- Plonker's rose, from the launcher icon's accent: Android Auto's accent. -->
+    <color name="plonker_red">#FFE11D48</color>
+    <color name="plonker_red_light">#FFFB7185</color>
 </resources>

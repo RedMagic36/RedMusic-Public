@@ -1,5 +1,6 @@
 package com.music.bitchord.data.lyrics
 
+import com.music.bitchord.data.DebugLog
 import com.music.bitchord.data.Http
 import java.io.File
 import java.io.FileInputStream
@@ -64,6 +65,47 @@ object LyricsTranslation {
         data object AlreadyRomanized : RomanizationResult
         data object Unavailable : RomanizationResult
     }
+
+    /**
+     * Who [translate] asks. [GOOGLE] is Google's free web translator and needs
+     * nothing; the rest run on the listener's own API key. [defaultModel] is
+     * what a language model provider is asked for when no model is named.
+     */
+    enum class Provider(val needsKey: Boolean, val defaultModel: String?) {
+        GOOGLE(needsKey = false, defaultModel = null),
+        DEEPL(needsKey = true, defaultModel = null),
+        OPENAI(needsKey = true, defaultModel = "gpt-5-mini"),
+        CLAUDE(needsKey = true, defaultModel = "claude-opus-5-5"),
+        GEMINI(needsKey = true, defaultModel = "gemini-flash-latest"),
+        ;
+
+        /** Whether the listener can name the model it runs. */
+        val hasModel: Boolean get() = defaultModel != null
+    }
+
+    /** A [provider] with what it needs to run. A blank [model] means [Provider.defaultModel]. */
+    data class Translator(val provider: Provider, val apiKey: String = "", val model: String = "") {
+        val resolvedModel: String get() = model.trim().ifBlank { provider.defaultModel.orEmpty() }
+
+        /** Google while the chosen provider has no key: it can't run without one. */
+        internal fun effective(): Translator = if (provider.needsKey && apiKey.isBlank()) GOOGLE else this
+
+        // Logged now and then; the key never is.
+        override fun toString(): String = "Translator($provider, $resolvedModel)"
+
+        companion object {
+            val GOOGLE = Translator(Provider.GOOGLE)
+        }
+    }
+
+    /**
+     * Which translator [translate] uses, read on every call. The app points
+     * this at its settings; romanization is Google's whatever it says.
+     */
+    @Volatile
+    var translator: () -> Translator = { Translator.GOOGLE }
+
+    private const val TAG = "LyricsTranslation"
 
     private const val ENDPOINT = "https://translate.googleapis.com/translate_a/single"
     private const val INPUT_TOOLS_ENDPOINT = "https://inputtools.google.com/request"
@@ -143,6 +185,8 @@ object LyricsTranslation {
         // [sameLanguage], which is asking a different question.
         val target = targetLanguageTag.trim()
         if (target.isBlank() || lines.isEmpty()) return Result.Unavailable
+        val translator = translator().effective()
+        if (translator.provider != Provider.GOOGLE) return translateWith(translator, trackId, lines, target)
 
         val slots = flatten(lines)
         if (slots.isEmpty()) return Result.Unavailable
@@ -220,6 +264,88 @@ object LyricsTranslation {
                 sourceLanguage = source,
                 fromCache = false,
             )
+        }
+    }
+
+    /**
+     * [translate] through one of the translators on the listener's own key.
+     *
+     * Each provider and model gets its own cache entry, so switching to
+     * another one translates afresh rather than serving the last one's work.
+     * A failure is not handed on to Google: someone who picked their own
+     * translator picked who gets to read their lyrics.
+     */
+    private suspend fun translateWith(
+        translator: Translator,
+        trackId: String,
+        lines: List<LyricLine>,
+        target: String,
+    ): Result {
+        val slots = flatten(lines)
+        if (slots.isEmpty()) return Result.Unavailable
+        val cacheKey = cacheKey(
+            trackId,
+            "$target\u0000${translator.provider.name}\u0000${translator.resolvedModel}",
+            slots,
+        )
+        val cached = memory.get(cacheKey) ?: readCache(cacheKey)?.also {
+            memory.put(cacheKey, it)
+        }
+        val entry = if (cached != null && cached.version == CACHE_VERSION && cached.texts.size == slots.size) {
+            cached
+        } else {
+            val answer = try {
+                Translators.translate(translator, slots.map { it.text }, target)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                // A Translators.Failure explains itself; anything else is still
+                // no translation, as a failed Google request is.
+                DebugLog.w(TAG, "$translator didn't translate $trackId: ${failure.message}")
+                return Result.Unavailable
+            }
+            CachedTranslation(
+                sourceLanguage = answer.sourceLanguage,
+                targetLanguage = target,
+                texts = answer.texts,
+            ).also {
+                memory.put(cacheKey, it)
+                writeCache(cacheKey, it)
+            }
+        }
+        return if (sameLanguage(entry.sourceLanguage, target)) {
+            Result.SameLanguage(entry.sourceLanguage)
+        } else {
+            Result.Translated(
+                lines = rebuild(lines, slots, entry.texts),
+                sourceLanguage = entry.sourceLanguage,
+                fromCache = entry === cached,
+            )
+        }
+    }
+
+    /**
+     * Settings' Test button: one line through [translator], answering with why
+     * it failed when it did, such as a refused key, a model that doesn't exist
+     * or a quota that's used up. The line is in Spanish when the lyrics would
+     * be translated into English, so that something really is translated.
+     */
+    suspend fun test(translator: Translator, targetLanguageTag: String): kotlin.Result<Unit> {
+        val target = targetLanguageTag.trim().ifBlank { "en" }
+        val sample = if (canonicalLanguage(target) == "en") {
+            "No puedo dejar de pensar en ti"
+        } else {
+            "I can't stop thinking about you"
+        }
+        return try {
+            Translators.translate(translator, listOf(sample), target)
+            kotlin.Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // A Translators.Failure says what went wrong in words; anything
+            // else is still a failed test rather than a crash of the editor.
+            kotlin.Result.failure(failure)
         }
     }
 

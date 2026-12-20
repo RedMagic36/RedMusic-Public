@@ -25,8 +25,16 @@ import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.EqualizerMode
+import com.music.bitchord.dsp.JamesDspPrefs
+import com.music.bitchord.dsp.JamesDspPresets
+import com.music.bitchord.dsp.JamesDspProfiles
+import com.music.bitchord.dsp.JamesDspSettings
+import com.music.bitchord.playback.EightDAudioProcessor
+import com.music.bitchord.playback.ReverbAudioProcessor
 import com.music.bitchord.playback.audio.DirectAudioProbe
 import com.music.bitchord.playback.audio.DspChain
+import com.music.bitchord.playback.audio.JamesDspNative
+import com.music.bitchord.playback.audio.JamesDspProcessor
 import com.music.bitchord.playback.audio.OutputNegotiator
 import com.music.bitchord.playback.audio.PcmEncoding
 import com.music.bitchord.playback.audio.PrecisionAudioSink
@@ -36,9 +44,12 @@ import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectRoutingSink
 import com.music.bitchord.playback.audio.bluetooth.BluetoothAudioTracker
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -72,13 +83,23 @@ internal class AudioRoutingAndDspPipeline(
     private val transitioning: () -> Boolean,
     /** Rebuild both players for a float setting a running sink cannot change. */
     private val rebuildPlayers: (enableFloat: Boolean) -> Unit,
+    /**
+     * A Bluetooth output has just connected, and the music has moved over to
+     * it: for Resume on Bluetooth, which the service decides on. Not for the
+     * outputs already connected when watching starts.
+     */
+    private val onBluetoothOutputConnected: () -> Unit = {},
 ) {
     /** One player's processors, in the order its sink runs them. */
     class Deck(
         val sing: VocalCutProcessor,
         val spatial: SpatialAudioProcessor,
+        val eightD: EightDAudioProcessor,
+        val reverb: ReverbAudioProcessor,
         val equalizer: EqualizerProcessor,
         val filter: TransitionFilterProcessor,
+        /** Runs between [equalizer] and [filter]; see [DspChain]. */
+        val jamesDsp: JamesDspProcessor = JamesDspProcessor(),
     )
 
     private val audioManager by lazy { context.getSystemService(AudioManager::class.java) }
@@ -94,8 +115,19 @@ internal class AudioRoutingAndDspPipeline(
             // would be a picker that had quietly broken the obvious behaviour.
             AudioRouting.forget()
             requestOutputReconfiguration()
+            // Registering the callback lists every output already there, and
+            // [watchOutputDevices] has noted the Bluetooth ones among them, so
+            // only one that has just connected gets through. Counted rather
+            // than tested with any(), which would stop noting at the first.
+            val connected = addedDevices.count { device ->
+                device.isSink &&
+                    AudioRouting.kindOf(device.type) == AudioRouting.Kind.BLUETOOTH &&
+                    connectedBluetoothOutputs.add(device.id)
+            }
+            if (connected > 0) announceBluetoothOutput()
         }
         override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) {
+            removedDevices.forEach { connectedBluetoothOutputs.remove(it.id) }
             // A chosen output that has been unplugged is no longer a choice.
             // Left set, its id matches nothing — and ids are reused, so it
             // would eventually match whatever device the framework hands that
@@ -116,6 +148,10 @@ internal class AudioRoutingAndDspPipeline(
      */
     var configuredFloatOutput = false
     private var outputReconfigureJob: Job? = null
+
+    /** The Bluetooth outputs connected now, by device id. Only the main thread touches it. */
+    private val connectedBluetoothOutputs = HashSet<Int>()
+    private var bluetoothConnectJob: Job? = null
     /**
      * One audio-processor set per player, because both carry per-sink state — a
      * delay line, filter memory — that two sinks cannot share.
@@ -124,8 +160,8 @@ internal class AudioRoutingAndDspPipeline(
      * [spareFilter] are the *roles*, and they trade places at every handoff
      * along with the players. Everything downstream talks in roles.
      */
-    val a = Deck(VocalCutProcessor(), SpatialAudioProcessor(), EqualizerProcessor(), TransitionFilterProcessor())
-    val b = Deck(VocalCutProcessor(), SpatialAudioProcessor(), EqualizerProcessor(), TransitionFilterProcessor())
+    val a = Deck(VocalCutProcessor(), SpatialAudioProcessor(), EightDAudioProcessor(), ReverbAudioProcessor(), EqualizerProcessor(), TransitionFilterProcessor())
+    val b = Deck(VocalCutProcessor(), SpatialAudioProcessor(), EightDAudioProcessor(), ReverbAudioProcessor(), EqualizerProcessor(), TransitionFilterProcessor())
 
     /** The platform audio session currently advertised to system audio tools. */
     private var advertisedAudioEffectSessionId: Int = C.AUDIO_SESSION_ID_UNSET
@@ -164,13 +200,35 @@ internal class AudioRoutingAndDspPipeline(
 
     /** Starts following devices being plugged in and taken away. */
     fun watchOutputDevices() {
+        // Noted first, so the callback's opening list of everything already
+        // connected isn't taken for headphones that have just arrived.
+        runCatching { audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }.getOrNull()
+            ?.filter { AudioRouting.kindOf(it.type) == AudioRouting.Kind.BLUETOOTH }
+            ?.forEach { connectedBluetoothOutputs += it.id }
         audioManager?.registerAudioDeviceCallback(outputDeviceCallback, null)
+    }
+
+    /**
+     * Tells the service once the music has been moved to the new output, and
+     * a moment after that: a headset is listed a little before its audio path
+     * is up, and the first second played into it would be lost. Not during a
+     * call, which Bluetooth headsets also connect for.
+     */
+    private fun announceBluetoothOutput() {
+        bluetoothConnectJob?.cancel()
+        bluetoothConnectJob = scope.launch {
+            outputReconfigureJob?.join()
+            delay(BLUETOOTH_SETTLE_MS)
+            if (audioManager?.mode == AudioManager.MODE_NORMAL) onBluetoothOutputConnected()
+        }
     }
 
     /** The service is going: close the effect session and stop watching the outputs. */
     fun release() {
+        bluetoothConnectJob?.cancel()
         closeAudioEffectSession()
         bluetoothTracker.stop()
+        JamesDspProfiles.stop()
         audioManager?.unregisterAudioDeviceCallback(outputDeviceCallback)
     }
     /**
@@ -343,7 +401,7 @@ internal class AudioRoutingAndDspPipeline(
             // them for the same reason: it belongs to the listener and
             // the whole session, while the transition filter belongs to
             // one handoff and has to have the last word on it.
-            val dspChain = DspChain(deck.sing, deck.spatial, deck.equalizer, deck.filter, loudness)
+            val dspChain = DspChain(deck.sing, deck.spatial, deck.eightD, deck.reverb, deck.equalizer, deck.jamesDsp, deck.filter, loudness)
             val precision = PrecisionAudioSink(
                 delegate = defaultSink,
                 dspChain = dspChain,
@@ -644,9 +702,124 @@ internal class AudioRoutingAndDspPipeline(
         b.spatial.enabled = enabled
     }
 
+    fun applyEightD() {
+        val enabled = AppSettings.eightDEnabled.value
+        val speed = AppSettings.eightDRotationSpeed.value
+        val depth = AppSettings.eightDDepth.value
+        a.eightD.enabled = enabled
+        a.eightD.rotationSpeedHz = speed
+        a.eightD.depth = depth
+
+        b.eightD.enabled = enabled
+        b.eightD.rotationSpeedHz = speed
+        b.eightD.depth = depth
+
+        // If 8D is on and standalone reverb is off, 8D's room reverb drives the processor
+        if (enabled && !AppSettings.reverbEnabled.value) {
+            val rLevel = AppSettings.eightDReverbLevel.value
+            val rEnabled = rLevel > 0.01f
+            a.reverb.enabled = rEnabled
+            a.reverb.mix = rLevel * 0.45f
+            a.reverb.roomSize = 0.55f
+            a.reverb.damping = 0.4f
+            b.reverb.enabled = rEnabled
+            b.reverb.mix = rLevel * 0.45f
+            b.reverb.roomSize = 0.55f
+            b.reverb.damping = 0.4f
+        } else if (!AppSettings.reverbEnabled.value) {
+            a.reverb.enabled = false
+            b.reverb.enabled = false
+        }
+    }
+
+    /**
+     * Keeps both decks' JamesDSP engines on the listener's settings, and
+     * switches presets as the output changes when device profiles are on.
+     *
+     * One snapshot per change, and both decks get the same one: the idle
+     * player is the one the next transition starts on, and a crossfade whose
+     * halves had different tone controls would sweep the settings in over the
+     * blend. [JamesDspProcessor] publishes it to the audio thread as an
+     * immutable value, so no lock is taken in the process path. The revision
+     * lets a payload reload (convolver, DDC, Liveprog) reach the engine even
+     * when the scalar settings are unchanged.
+     *
+     * A profile's preset is read off disk on the IO dispatcher; the settings
+     * flow then reaches the engine at its next block, so playback is not
+     * restarted or re-created.
+     *
+     * Adapted from Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+     */
+    fun observeJamesDsp() {
+        scope.launch {
+            combine(JamesDspPrefs.settings, JamesDspPrefs.revision) { settings, revision -> settings to revision }
+                .distinctUntilChanged()
+                .collect { (settings, revision) -> applyJamesDsp(settings, revision) }
+        }
+        JamesDspProfiles.start(scope) { name ->
+            scope.launch(Dispatchers.IO) {
+                val preset = JamesDspPresets.file(context, name)
+                if (preset.isFile) JamesDspPresets.load(context, preset)
+            }
+        }
+    }
+
+    private fun applyJamesDsp(settings: JamesDspSettings, revision: Long) {
+        // The native library is loaded here, on the service thread, rather
+        // than on the audio thread, where dlopen could underrun the first block.
+        if (settings.enabled) JamesDspNative.warmUp()
+        a.jamesDsp.update(settings, revision)
+        b.jamesDsp.update(settings, revision)
+    }
+
+    fun applyReverb() {
+        if (!AppSettings.reverbEnabled.value) {
+            if (AppSettings.eightDEnabled.value) {
+                applyEightD()
+            } else {
+                a.reverb.enabled = false
+                b.reverb.enabled = false
+            }
+            return
+        }
+
+        val enabled = AppSettings.reverbEnabled.value
+        val mix = AppSettings.reverbMix.value
+        val roomSize = AppSettings.reverbRoomSize.value
+        val damping = AppSettings.reverbDamping.value
+        val wet = AppSettings.reverbWet.value
+        val dry = AppSettings.reverbDry.value
+        val width = AppSettings.reverbWidth.value
+        val preDelay = AppSettings.reverbPreDelayMs.value
+        val lowCut = AppSettings.reverbLowCutHz.value
+
+        a.reverb.enabled = enabled
+        a.reverb.mix = mix
+        a.reverb.roomSize = roomSize
+        a.reverb.damping = damping
+        a.reverb.wet = wet
+        a.reverb.dry = dry
+        a.reverb.width = width
+        a.reverb.preDelayMs = preDelay
+        a.reverb.lowCutHz = lowCut
+
+        b.reverb.enabled = enabled
+        b.reverb.mix = mix
+        b.reverb.roomSize = roomSize
+        b.reverb.damping = damping
+        b.reverb.wet = wet
+        b.reverb.dry = dry
+        b.reverb.width = width
+        b.reverb.preDelayMs = preDelay
+        b.reverb.lowCutHz = lowCut
+    }
+
     companion object {
         /** Shortest gap "skip silence" is allowed to touch. */
         const val MIN_SILENCE_US = 1_000_000L
+
+        /** How long after a Bluetooth output is listed its audio path is taken to be up. */
+        private const val BLUETOOTH_SETTLE_MS = 1_500L
 
         /** Whether an output device of [type] is a USB DAC, headset or accessory. */
         fun isUsbOutput(type: Int): Boolean =

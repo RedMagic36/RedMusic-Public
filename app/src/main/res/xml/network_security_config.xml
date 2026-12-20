@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
     <!--
-      Permits cleartext HTTP for local LAN endpoints (local WebDAV, SMB, DLNA, Navidrome)
-      while maintaining security standards expected by platform verifiers and security scans.
+      Cleartext HTTP is allowed to every host, not only the LAN. Home servers
+      (WebDAV, a party server) are reached by IP address or a bare or .local name,
+      and Android can scope cleartext only by domain name, never by address range,
+      so a LAN-only rule can't be written here. Upstream had it off. To make up for
+      it, the WebDAV editor warns when an http:// address isn't a local one
+      (data/Cleartext.kt, exposed()).
     -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>

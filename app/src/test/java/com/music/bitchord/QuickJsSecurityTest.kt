@@ -8,6 +8,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import okhttp3.Dns
+import okhttp3.Request
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.Test
 import java.net.InetAddress
 
@@ -70,5 +74,41 @@ class QuickJsSecurityTest {
         assertEquals(token, headers["X-Plonker-Token"])
         assertEquals(proof, headers["X-Plonker-Proof"])
         AddonAuth.testHeaders = null
+    }
+
+    @Test
+    fun `blocks carrier-grade NAT, unique-local IPv6 and multicast addresses`() {
+        assertTrue(QuickJsExecutor.isPrivateOrLocalAddress("100.64.0.1"))
+        assertTrue(QuickJsExecutor.isPrivateOrLocalAddress("100.127.255.254"))
+        assertFalse(QuickJsExecutor.isPrivateOrLocalAddress("100.128.0.1"))
+        assertTrue(QuickJsExecutor.isPrivateOrLocalAddress(InetAddress.getByName("100.100.100.100")))
+        assertTrue(QuickJsExecutor.isPrivateOrLocalAddress(InetAddress.getByName("fd12:3456::1")))
+        assertTrue(QuickJsExecutor.isPrivateOrLocalAddress(InetAddress.getByName("224.0.0.251")))
+        assertFalse(QuickJsExecutor.isPrivateOrLocalAddress(InetAddress.getByName("2606:4700::1111")))
+    }
+
+    @Test
+    fun `a redirect to a local address is refused before the request is sent`() {
+        val loopback = InetAddress.getByName("127.0.0.1")
+        val lan = MockWebServer().apply { start(loopback, 0) }
+        val api = MockWebServer().apply { start(loopback, 0) }
+        try {
+            api.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "http://127.0.0.1:${lan.port}/admin"))
+            // "api.test" plays a public API. Both servers are on loopback, so only
+            // the LAN stand-in's port counts as local here.
+            val client = QuickJsExecutor.moduleHttpClient(
+                dns = Dns { listOf(loopback) },
+                blocked = { it.port == lan.port },
+            )
+            val error = runCatching {
+                client.newCall(Request.Builder().url("http://api.test:${api.port}/search").build()).execute().close()
+            }.exceptionOrNull()
+            assertTrue("expected a refusal, got $error", generateSequence(error) { it.cause }.any { it is SecurityException })
+            assertEquals(1, api.requestCount)
+            assertEquals(0, lan.requestCount)
+        } finally {
+            api.shutdown()
+            lan.shutdown()
+        }
     }
 }

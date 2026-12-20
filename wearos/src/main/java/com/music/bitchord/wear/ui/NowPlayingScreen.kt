@@ -336,6 +336,14 @@ private fun PlayDisc(
     // Read by the gesture blocks, which live across recompositions.
     val latestScrubbing by rememberUpdatedState(scrubbing)
     val latestDuration by rememberUpdatedState(np.durationMs)
+    // These too: each closes over the track it was made for, and blocks that
+    // kept the first ones scrubbed from that track's position, and clamped
+    // to its length, long after another had started.
+    val latestToggle by rememberUpdatedState(onToggle)
+    val latestScrubStart by rememberUpdatedState(onScrubStart)
+    val latestScrubBy by rememberUpdatedState(onScrubBy)
+    val latestScrubRelease by rememberUpdatedState(onScrubRelease)
+    val latestCommit by rememberUpdatedState(onCommit)
     val toggleLabel = stringResource(if (np.playing) R.string.pause else R.string.play)
 
     Box(
@@ -405,7 +413,7 @@ private fun PlayDisc(
                     // The drag detector below owns the hold; this is set only
                     // so a hold is never also taken as a tap when let go.
                     onLongPress = {},
-                    onTap = { if (latestScrubbing) onCommit() else onToggle() },
+                    onTap = { if (latestScrubbing) latestCommit() else latestToggle() },
                 )
             }
             .pointerInput(Unit) {
@@ -416,18 +424,18 @@ private fun PlayDisc(
                     onDragStart = {
                         if (latestDuration > 0) {
                             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            onScrubStart()
+                            latestScrubStart()
                         }
                     },
                     onDrag = { change, drag ->
                         change.consume()
                         if (latestScrubbing) {
                             val span = maxOf(latestDuration / 2, 60_000L)
-                            onScrubBy((drag.x / screenPx * span).toLong())
+                            latestScrubBy((drag.x / screenPx * span).toLong())
                         }
                     },
-                    onDragEnd = { if (latestScrubbing) onScrubRelease() },
-                    onDragCancel = { if (latestScrubbing) onScrubRelease() },
+                    onDragEnd = { if (latestScrubbing) latestScrubRelease() },
+                    onDragCancel = { if (latestScrubbing) latestScrubRelease() },
                 )
             },
         contentAlignment = Alignment.Center,

@@ -6,6 +6,7 @@ import com.music.bitchord.ui.components.trackArtSize
 import androidx.compose.ui.layout.ContentScale
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.player.PlayerBackHandler
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -84,15 +85,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.model.openableArtists
 import com.music.bitchord.data.webdav.WebDavUploads
 import com.music.bitchord.download.DownloadState
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.playback.SleepTimer
 import com.music.bitchord.ui.components.thumbnailBorder
+import com.music.bitchord.ui.screens.settings.localizedLabel
 import com.music.bitchord.ui.theme.ArtworkPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -144,7 +148,12 @@ fun SongActionsMenu(
     onToggleDislike: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onOpenAlbum: (String) -> Unit,
-    onOpenArtist: (String) -> Unit,
+    /**
+     * Every credited artist whose own page can be opened, in byline order (see
+     * [openableArtists]). The host opens a lone artist straight away and offers
+     * a collaboration's credits to pick from.
+     */
+    onOpenArtist: (List<ArtistRef>) -> Unit,
     modifier: Modifier = Modifier,
     onRemoveFromPlaylist: (() -> Unit)? = null,
     /**
@@ -158,6 +167,12 @@ fun SongActionsMenu(
      */
     onRemoveFromHistory: (() -> Unit)? = null,
     showSleepTimer: Boolean = false,
+    /**
+     * Opens on the sleep timer page instead of the rows, for the queue's
+     * clock: a shortcut to the timer, not a second ⋯. Back still leads to the
+     * rows. Only with [showSleepTimer].
+     */
+    startOnSleepTimer: Boolean = false,
     fromPlayer: Boolean = showSleepTimer,
     /**
      * Sends the playing track back to YouTube's own upload, and keeps it there.
@@ -217,7 +232,9 @@ fun SongActionsMenu(
     resolvingLinks: Boolean = false,
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
-    var currentSubmenu by remember { mutableStateOf(SongSubmenu.Main) }
+    var currentSubmenu by remember(startOnSleepTimer) {
+        mutableStateOf(if (startOnSleepTimer && showSleepTimer) SongSubmenu.SleepTimer else SongSubmenu.Main)
+    }
     val chosenSleepTimer by SleepTimer.minutes.collectAsStateWithLifecycle()
     val customMinutes = chosenSleepTimer?.takeIf { it !in SleepTimer.PRESETS }
     val mainScrollState = rememberScrollState()
@@ -284,6 +301,20 @@ fun SongActionsMenu(
                     IosMenuQuickAction(icon = SfIcons.Share, label = stringResource(R.string.share), onClick = it)
                 }
             }
+        }
+
+        // Remove from history: only when the menu is opened on the History
+        // screen and the row carries its feedback token. It is what that
+        // screen's menu is opened for most, so it leads the rows, under the
+        // quick actions.
+        onRemoveFromHistory?.let {
+            if (startsGroup()) IosMenuSeparator()
+            ActionRow(
+                icon = SfIcons.History,
+                label = stringResource(R.string.remove_from_history),
+                accent = palette.accent,
+                onClick = it,
+            )
         }
 
         // Leads the list whenever it's available: which recording is playing
@@ -377,7 +408,7 @@ fun SongActionsMenu(
             accent = palette.accent,
             onClick = onAddToQueue,
         )
-        DownloadRow(song, palette, isOffline, onDownload)
+        DownloadRow(song, palette, isOffline, onDownload) { currentSubmenu = SongSubmenu.Quality }
         onRemoveFromCache?.let {
             ActionRow(
                 icon = SfIcons.Trash,
@@ -387,14 +418,6 @@ fun SongActionsMenu(
             )
         }
         WebDavUploadRow(song, palette, isOffline, onUploadToWebDav)
-        onRemoveFromHistory?.let {
-            ActionRow(
-                icon = SfIcons.History,
-                label = stringResource(R.string.remove_from_history),
-                accent = palette.accent,
-                onClick = it,
-            )
-        }
 
         if (startsGroup()) IosMenuSeparator()
         // Names where each one leads under it, as a menu's "Go to" does.
@@ -409,16 +432,18 @@ fun SongActionsMenu(
                 description = song.albumName,
             ) { onOpenAlbum(id) }
         }
-        when (val id = song.artistId) {
-            null -> if (resolvingLinks) {
+        val credited = song.openableArtists()
+        if (credited.isEmpty()) {
+            if (resolvingLinks) {
                 LoadingActionRow(SfIcons.Artist, stringResource(R.string.open_artist), palette)
             }
-            else -> ActionRow(
+        } else {
+            ActionRow(
                 SfIcons.Artist,
                 stringResource(R.string.open_artist),
                 accent = palette.accent,
                 description = song.artist.takeIf { it.isNotBlank() },
-            ) { onOpenArtist(id) }
+            ) { onOpenArtist(credited) }
         }
         ActionRow(SfIcons.Info, stringResource(R.string.song_info), accent = palette.accent) {
             showingSongInfo = true
@@ -565,6 +590,20 @@ fun SongActionsMenu(
                         )
                     }
                 }
+                SongSubmenu.Quality -> {
+                    MenuScrollColumn(rememberScrollState(), Modifier.fillMaxWidth()) {
+                        DownloadQualityPage(
+                            song = song,
+                            palette = palette,
+                            onBack = { currentSubmenu = SongSubmenu.Main },
+                        ) { quality ->
+                            Downloads.pickQuality(song.videoId, quality)
+                            onDownload()
+                            // Back to the rows, where the download row is now its progress.
+                            currentSubmenu = SongSubmenu.Main
+                        }
+                    }
+                }
             }
         }
     }
@@ -576,6 +615,7 @@ private enum class SongSubmenu(val level: Int) {
     CustomSleepTimer(2),
     Speed(1),
     Sing(1),
+    Quality(1),
 }
 
 /**
@@ -624,11 +664,21 @@ private fun neutralMenuPalette(): ArtworkPalette {
  * arrangement the sleep timer row already uses.
  */
 @Composable
-private fun DownloadRow(song: Song, palette: ArtworkPalette, isOffline: Boolean, onDownload: () -> Unit) {
+private fun DownloadRow(
+    song: Song,
+    palette: ArtworkPalette,
+    isOffline: Boolean,
+    onDownload: () -> Unit,
+    /** Opens the quality page, for "Ask for each song"; see [DownloadQualityPage]. */
+    onPickQuality: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val active by Downloads.active.collectAsStateWithLifecycle()
     val saved by Downloads.saved.collectAsStateWithLifecycle()
+    val askQuality by AppSettings.askDownloadQuality.collectAsStateWithLifecycle()
+    // A retry asks again too: the pick lasted one attempt.
+    val start = if (askQuality) onPickQuality else onDownload
 
     // The record is a claim about a folder the user manages themselves, so it
     // is checked against the disk rather than trusted — re-checked whenever the
@@ -681,7 +731,7 @@ private fun DownloadRow(song: Song, palette: ArtworkPalette, isOffline: Boolean,
             // failure whatever the sleeve happens to be tinted.
             tint = MaterialTheme.colorScheme.error,
             accent = MaterialTheme.colorScheme.error,
-            onClick = onDownload,
+            onClick = start,
         )
 
         null -> if (file != null) {
@@ -697,7 +747,42 @@ private fun DownloadRow(song: Song, palette: ArtworkPalette, isOffline: Boolean,
                 icon = SfIcons.Download,
                 label = stringResource(R.string.download),
                 accent = palette.accent,
-                onClick = onDownload,
+                onClick = start,
+            )
+        }
+    }
+}
+
+/**
+ * The qualities one song can be downloaded at, for "Ask for each song" (see
+ * [AppSettings.askDownloadQuality]): best first, with roughly what each costs,
+ * and the Download quality setting ticked as the suggestion.
+ * (Ported from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+ */
+@Composable
+private fun DownloadQualityPage(
+    song: Song,
+    palette: ArtworkPalette,
+    onBack: () -> Unit,
+    onPick: (DownloadQuality) -> Unit,
+) {
+    val setting by AppSettings.downloadQuality.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxWidth()) {
+        SleepTimerHeader(
+            title = stringResource(R.string.download_quality),
+            subtitle = song.title,
+            onBack = onBack,
+        )
+        HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
+        DownloadQuality.entries.reversed().forEach { quality ->
+            IosMenuRow(
+                label = quality.localizedLabel(),
+                icon = if (quality == setting) SfIcons.Check else null,
+                onClick = { onPick(quality) },
+                description = quality.detail,
+                value = quality.perTrack,
+                iconTint = palette.accent,
+                valueColor = palette.accent,
             )
         }
     }
@@ -970,9 +1055,12 @@ private fun SleepOption(
     )
 }
 
-/** What the sleep timer row shows on the right, or null when none is armed. */
+/**
+ * What the sleep timer row shows on the right, or null when none is armed. The
+ * bedside clock's timer pill shows the same.
+ */
 @Composable
-private fun sleepTimerStatus(): String? {
+internal fun sleepTimerStatus(): String? {
     val afterTrack by SleepTimer.afterTrack.collectAsStateWithLifecycle()
     return sleepTimerCountdown() ?: stringResource(R.string.after_this_song).takeIf { afterTrack }
 }

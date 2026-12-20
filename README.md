@@ -17,7 +17,7 @@ This is a fork of [BitChord](https://github.com/kushagrasinghx/BitChord) by Kush
 | `native/` | C++ audio analysis, mixing and FFmpeg glue |
 | `backend/` | Listen Together party server ([notes](backend/README.md)) |
 | `web/` | Web player and its browser extension ([notes](web/README.md)) |
-| `docs/` | Technical notes |
+| `docs/` | Technical notes, and the website's home, privacy and terms pages ([a1b2d56.github.io/Plonker](https://a1b2d56.github.io/Plonker/)) |
 
 ## Building
 

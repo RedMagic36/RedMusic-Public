@@ -30,11 +30,17 @@
  *   it last saw — so one shared instance is invalidated by whichever surface
  *   drew last and re-creates all three outlines every frame. A factory gives
  *   each surface its own.
+ * - `mergeStandaloneWhenExpanded` folds the standalone tab into the expanded
+ *   tab pill as its last tab, with its title, so the two share one surface;
+ *   collapsed, it is still the separate circle at the end of the row.
  * - The expanded tab group's selection pill is a lifted glass lens in motion
  *   (see [GlassSelectionPill]): a tap inflates it past the bar, carries it to
  *   the tab on a spring, squashes it with its acceleration, and sheds the glass
  *   back into a flat fill on landing. Horizontal drags pick it up the same way,
  *   resist at the ends, tick across tab boundaries, and settle on release.
+ * - The collapsed row's accessory comes and goes in one motion: its slot
+ *   carries its own share of the row's spacing and keeps its width while it
+ *   shrinks, so the two circles close in on one spring (see [inlineRowGaps]).
  */
 
 package com.music.bitchord.ui.components.floatingtabbar
@@ -49,6 +55,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -86,7 +93,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -211,6 +217,8 @@ fun FloatingTabBar(
  * @param inlineAccessory the accessory composable that appears in inline state (e.g., compact media player)
  * @param expandedAccessory the accessory composable that appears in expanded state (e.g., full media player)
  * @param contentKey optional key that when changed retriggers the content lambda
+ * @param mergeStandaloneWhenExpanded draw the standalone tab as the last tab of the
+ * expanded pill instead of a circle beside it. The inline state is unaffected.
  * @param content the content defining the tabs
  */
 @Composable
@@ -226,6 +234,7 @@ fun FloatingTabBar(
     sizes: FloatingTabBarSizes = FloatingTabBarDefaults.sizes(),
     elevations: FloatingTabBarElevations = FloatingTabBarDefaults.elevations(),
     contentKey: Any? = null,
+    mergeStandaloneWhenExpanded: Boolean = false,
     content: FloatingTabBarScope.() -> Unit
 ) {
     val scope = remember(contentKey) { FloatingTabBarScopeImpl().apply { content() } }
@@ -265,6 +274,7 @@ fun FloatingTabBar(
                 ExpandedBar(
                     scope = scope,
                     selectedTabKey = selectedTabKey,
+                    mergeStandalone = mergeStandaloneWhenExpanded,
                     accessory = expandedAccessory,
                     isAccessoryShared = isAccessoryShared,
                     colors = colors,
@@ -419,12 +429,14 @@ interface FloatingTabBarScope {
      * @param icon Composable content for the tab icon
      * @param onClick Callback invoked when the tab is clicked
      * @param indication Optional indication provider for touch feedback, defaults to LocalIndication.current
+     * @param title Shown only when the tab is merged into the expanded pill
      */
     fun standaloneTab(
         key: Any,
         icon: @Composable () -> Unit,
         onClick: () -> Unit,
-        indication: (@Composable () -> Indication)? = { LocalIndication.current }
+        indication: (@Composable () -> Indication)? = { LocalIndication.current },
+        title: @Composable () -> Unit = {},
     )
 }
 
@@ -453,21 +465,37 @@ private fun SharedTransitionScope.InlineBar(
     }
     val targetInlineAccessory = accessory ?: lastValidInlineAccessory
     val isAccessoryVisible = hasInlineAccessory && targetInlineAccessory != null
+    // Starts as the accessory was when this bar was composed: collapsing with a
+    // song playing shows it at once, and a song that starts while the bar is
+    // already collapsed grows it in rather than popping it in.
+    val accessoryVisibility = remember { MutableTransitionState(isAccessoryVisible) }
+    accessoryVisibility.targetState = isAccessoryVisible
+    val gaps = inlineRowGaps(
+        hasInlineTab = hasInlineTab,
+        hasStandaloneTab = standaloneTab != null,
+        spacing = sizes.inlineComponentSpacing,
+    )
 
     // With an accessory the row spans the full width ([tab][accessory][standalone],
     // iOS 26 Apple Music style); without one, the cluster is packed and centered.
-    // The outer Box ensures the compact 2-button cluster stays dead-centered horizontally.
-    // animateContentSize glides the outer buttons together smoothly on dismiss.
+    // The outer Box keeps the row centred, so as the accessory's slot narrows the
+    // two circles close in from both sides at once.
+    //
+    // That slot is the only thing that moves, on one spring. It is weighted
+    // without fill, so it keeps the width it had while it shrinks (rather than
+    // grabbing all the room left and squeezing the circle after it) and the row
+    // is only as wide as what is left of it. The gap it brought with it is
+    // inside it ([inlineRowGaps]), so it closes in the same motion. Spaced by
+    // the row instead, that gap outlived the slot: once the slot had shrunk to
+    // nothing, the row still held a gap for it until the exit finished, then
+    // dropped it, and the circles stopped and stepped in again by 14dp.
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(sizes.inlineComponentSpacing),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .then(if (hasInlineAccessory) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
-                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
                 .padding(sizes.inlineBarPadding)
                 .height(IntrinsicSize.Max)
         ) {
@@ -487,14 +515,15 @@ private fun SharedTransitionScope.InlineBar(
 
             if (targetInlineAccessory != null) {
                 this@Row.AnimatedVisibility(
-                    visible = isAccessoryVisible,
+                    visibleState = accessoryVisibility,
                     enter = fadeIn(tween(180)) + expandHorizontally(
                         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
                     ),
                     exit = fadeOut(tween(140)) + shrinkHorizontally(
                         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
                     ),
-                    modifier = (if (isAccessoryVisible) Modifier.weight(1f) else Modifier)
+                    modifier = Modifier
+                        .weight(1f, fill = false)
                         .fillMaxHeight(),
                 ) {
                     InlineAccessory(
@@ -504,12 +533,15 @@ private fun SharedTransitionScope.InlineBar(
                         colors = colors,
                         elevations = elevations,
                         animatedVisibilityScope = this@AnimatedVisibility,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .padding(start = gaps.accessoryStart, end = gaps.accessoryEnd)
+                            .fillMaxSize()
                     )
                 }
             }
 
             if (standaloneTab != null) {
+                Spacer(Modifier.width(gaps.betweenTabs))
                 InlineStandaloneTab(
                     standaloneTab = standaloneTab,
                     shapes = shapes,
@@ -525,6 +557,33 @@ private fun SharedTransitionScope.InlineBar(
         }
     }
 }
+
+/**
+ * The spacing of the collapsed row, [tab] [accessory] [standalone], split by
+ * who owns it. [accessoryStart] and [accessoryEnd] go inside the accessory's
+ * animated slot, so they open and close with it; [betweenTabs] is the gap the
+ * two circles keep with no accessory. With the accessory there is one gap
+ * between each pair of neighbours, and once it has gone exactly the gap the
+ * circles keep without it is left, so nothing is left over to close in a
+ * second step after the accessory has shrunk away.
+ */
+@Immutable
+internal data class InlineRowGaps(
+    val accessoryStart: Dp,
+    val accessoryEnd: Dp,
+    val betweenTabs: Dp,
+)
+
+internal fun inlineRowGaps(
+    hasInlineTab: Boolean,
+    hasStandaloneTab: Boolean,
+    spacing: Dp,
+): InlineRowGaps = InlineRowGaps(
+    // Beside the tab when there is one, otherwise beside the standalone tab.
+    accessoryStart = if (hasInlineTab) spacing else 0.dp,
+    accessoryEnd = if (!hasInlineTab && hasStandaloneTab) spacing else 0.dp,
+    betweenTabs = if (hasInlineTab && hasStandaloneTab) spacing else 0.dp,
+)
 
 @Composable
 private fun SharedTransitionScope.InlineTab(
@@ -659,6 +718,7 @@ private fun SharedTransitionScope.InlineAccessory(
 private fun SharedTransitionScope.ExpandedBar(
     scope: FloatingTabBarScopeImpl,
     selectedTabKey: Any?,
+    mergeStandalone: Boolean,
     accessory: (@Composable SharedTransitionScope.(Modifier, AnimatedVisibilityScope) -> Unit)?,
     isAccessoryShared: Boolean,
     colors: FloatingTabBarColors,
@@ -668,8 +728,12 @@ private fun SharedTransitionScope.ExpandedBar(
     tabBarContentModifier: @Composable () -> Modifier,
     animatedVisibilityScope: AnimatedVisibilityScope
 ) {
-    val standaloneTab = scope.standaloneTab
-    val hasTabGroup = scope.tabs.isNotEmpty()
+    val standaloneTab = scope.standaloneTab.takeUnless { mergeStandalone }
+    val pillTabs = scope.standaloneTab
+        ?.takeIf { mergeStandalone }
+        ?.let { scope.tabs + it }
+        ?: scope.tabs
+    val hasTabGroup = pillTabs.isNotEmpty()
 
     // The accessory spans the full width above the tab row; the tab pill and the
     // standalone tab are packed together and centered (iOS 26 style).
@@ -722,6 +786,7 @@ private fun SharedTransitionScope.ExpandedBar(
             if (hasTabGroup) {
                 ExpandedTabs(
                     scope = scope,
+                    tabs = pillTabs,
                     selectedTabKey = selectedTabKey,
                     shapes = shapes,
                     sizes = sizes,
@@ -782,6 +847,8 @@ private fun SharedTransitionScope.ExpandedAccessory(
 @Composable
 private fun SharedTransitionScope.ExpandedTabs(
     scope: FloatingTabBarScopeImpl,
+    /** The pill's tabs: [scope]'s own, plus the standalone one when it is merged in. */
+    tabs: List<FloatingTabBarTab>,
     selectedTabKey: Any?,
     shapes: FloatingTabBarShapes,
     sizes: FloatingTabBarSizes,
@@ -792,7 +859,7 @@ private fun SharedTransitionScope.ExpandedTabs(
     tabBarContentModifier: @Composable () -> Modifier
 ) {
     val inlineTab = scope.getInlineTab(selectedTabKey)
-    val selectedTabIndex = scope.tabs.indexOfFirst { it.key == selectedTabKey }
+    val selectedTabIndex = tabs.indexOfFirst { it.key == selectedTabKey }
     val currentSelectedTabIndex by rememberUpdatedState(selectedTabIndex)
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -818,7 +885,7 @@ private fun SharedTransitionScope.ExpandedTabs(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val isRtl = layoutDirection == LayoutDirection.Rtl
-    val tabCount = scope.tabs.size
+    val tabCount = tabs.size
     val tabSpacingPx = with(density) { sizes.tabSpacing.toPx() }
     val tabWidthPx = if (rowSize.width > 0 && tabCount > 0) {
         (rowSize.width - tabSpacingPx * (tabCount - 1)) / tabCount
@@ -835,6 +902,11 @@ private fun SharedTransitionScope.ExpandedTabs(
     // and would otherwise keep the step from its first touch.
     val currentTabStepPx by rememberUpdatedState(tabStepPx)
     val currentIsRtl by rememberUpdatedState(isRtl)
+    // And the tabs themselves: the scope is rebuilt whenever its content key
+    // changes, and the first one's tabs (their count, their click actions)
+    // would otherwise be the ones a drag lands on for good. The pill's own
+    // list, so a standalone tab merged into it is one a drag can land on.
+    val currentTabs by rememberUpdatedState(tabs)
 
     // The pill rests in its tab's cell and lifts to stand [PILL_GROW_HEIGHT]
     // taller than the whole bar, keeping the cell's proportions as it grows.
@@ -960,14 +1032,14 @@ private fun SharedTransitionScope.ExpandedTabs(
                                         selectedIndex = dragStartIndex,
                                         dragPx = totalDrag,
                                         stepPx = step,
-                                        lastIndex = scope.tabs.lastIndex,
+                                        lastIndex = currentTabs.lastIndex,
                                     )
                                     val newIndex = dragPosition
-                                        .coerceIn(0f, scope.tabs.lastIndex.toFloat())
+                                        .coerceIn(0f, currentTabs.lastIndex.toFloat())
                                         .roundToInt()
                                     pill.release(newIndex)
                                     if (newIndex != currentSelectedTabIndex) {
-                                        scope.tabs[newIndex].onClick()
+                                        currentTabs[newIndex].onClick()
                                     }
                                 },
                                 onHorizontalDrag = { _, delta ->
@@ -977,12 +1049,12 @@ private fun SharedTransitionScope.ExpandedTabs(
                                         selectedIndex = dragStartIndex,
                                         dragPx = totalDrag,
                                         stepPx = step,
-                                        lastIndex = scope.tabs.lastIndex,
+                                        lastIndex = currentTabs.lastIndex,
                                     )
                                     pill.dragTo(dragPosition)
 
                                     val approximateTab = dragPosition
-                                        .coerceIn(0f, scope.tabs.lastIndex.toFloat())
+                                        .coerceIn(0f, currentTabs.lastIndex.toFloat())
                                         .roundToInt()
                                     if (approximateTab != lastHapticTab) {
                                         haptics.play(Haptic.Tick)
@@ -992,7 +1064,7 @@ private fun SharedTransitionScope.ExpandedTabs(
                             )
                         }
                 ) {
-                    scope.tabs.forEach { tab ->
+                    tabs.forEach { tab ->
                         val isSelected = tab.key == selectedTabKey
                         val iconScale by animateFloatAsState(
                             targetValue = if (isSelected) 1.08f else 1f,
@@ -1247,11 +1319,12 @@ private class FloatingTabBarScopeImpl : FloatingTabBarScope {
         key: Any,
         icon: @Composable () -> Unit,
         onClick: () -> Unit,
-        indication: (@Composable () -> Indication)?
+        indication: (@Composable () -> Indication)?,
+        title: @Composable () -> Unit,
     ) {
         standaloneTab = FloatingTabBarTab(
             key = key,
-            title = {},
+            title = title,
             icon = icon,
             onClick = onClick,
             indication = indication

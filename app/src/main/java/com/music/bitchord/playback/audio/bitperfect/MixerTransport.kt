@@ -27,8 +27,12 @@ import java.nio.ByteBuffer
  * output at exactly the track's format and stop mixing, resampling and
  * applying volume, then plays one [AudioTrack] pinned to that device.
  *
- * Volume belongs to the DAC in this mode. The track is left at unity and
- * `STREAM_MUSIC` is never touched; phone volume keys may do nothing.
+ * Volume belongs to the DAC in this mode: Android hands its music volume to
+ * the USB driver to set on the DAC. Many phones' drivers can't, and play at
+ * full scale with the volume keys doing nothing, so unless it is switched off
+ * there is a [softVolume] of Plonker's own as well, which scales the samples
+ * only below full volume. The track is left at unity and `STREAM_MUSIC` is
+ * never touched.
  *
  * The route is re-verified every [ROUTE_CHECK_MS] while audio is written:
  * the track must still resolve to this DAC and the preferred mixer
@@ -46,6 +50,7 @@ internal class MixerTransport private constructor(
     override val channelCount: Int,
     override val outputBits: Int,
     override val bufferSizeFrames: Long,
+    override val softVolume: SoftVolume?,
 ) : BitPerfectTransport {
 
     override val driver = BitPerfectDriver.ANDROID_MIXER
@@ -175,8 +180,15 @@ internal class MixerTransport private constructor(
             return atRate.first { bits(it.format.encoding) == outputBits }
         }
 
-        /** Opens the DAC at [bestFormat], or explains why not. */
-        fun open(manager: AudioManager, rate: Int, channels: Int, sourceBits: Int, convert: Boolean): MixerTransport {
+        /** Opens the DAC at [bestFormat], or explains why not. [softVolume] goes with it; see the class. */
+        fun open(
+            manager: AudioManager,
+            rate: Int,
+            channels: Int,
+            sourceBits: Int,
+            convert: Boolean,
+            softVolume: SoftVolume?,
+        ): MixerTransport {
             val usb = usbDevice(manager) ?: throw BitPerfectTransportException("no_usb")
             val selected = bestFormat(manager, usb, rate, channels, sourceBits, convert)
                 ?: throw BitPerfectTransportException("unsupported")
@@ -204,7 +216,8 @@ internal class MixerTransport private constructor(
                 ) {
                     throw BitPerfectTransportException("format")
                 }
-                // Never change STREAM_MUSIC volume: the DAC owns volume in this mode.
+                // Never change STREAM_MUSIC volume: the DAC owns volume in this
+                // mode, and Plonker's own is applied to the samples instead.
                 track.setVolume(1f)
                 return MixerTransport(
                     manager = manager,
@@ -215,6 +228,7 @@ internal class MixerTransport private constructor(
                     channelCount = channels,
                     outputBits = outputBits,
                     bufferSizeFrames = (track.bufferSizeInFrames).toLong(),
+                    softVolume = softVolume,
                 )
             } catch (error: Exception) {
                 runCatching { track?.release() }

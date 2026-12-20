@@ -36,6 +36,8 @@ import com.music.bitchord.ui.components.backdrop.backdrops.rememberSnapshotBackd
 import com.music.bitchord.ui.components.backdrop.backdrops.snapshotBackdropSource
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.components.menuBackdropFrost
+import com.music.bitchord.ui.replay.year.BestPartStart
+import com.music.bitchord.ui.replay.year.BestParts
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,14 +65,20 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
 
     override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
         override val animatedCanvas get() = AppSettings.animatedCanvas
+        override val disableArtistVideo get() = AppSettings.disableArtistVideo
         override val audioQualityCellular get() = AppSettings.audioQualityCellular
         override val audioQualityWifi get() = AppSettings.audioQualityWifi
         override val canvasOverCellular get() = AppSettings.canvasOverCellular
         override val fullBleedArtwork get() = AppSettings.fullBleedArtwork
+        override val showTotalDuration get() = AppSettings.showTotalDuration
+        override val waveformSeekBar get() = AppSettings.waveformSeekBar
+        override val likeAnimation get() = AppSettings.likeAnimation
         override val hideSongStatus get() = AppSettings.hideSongStatus
+        override val hideLyricsPreview get() = AppSettings.hideLyricsPreview
         override val showQueueHistory get() = AppSettings.showQueueHistory
         override val hideVolumeBar get() = AppSettings.hideVolumeBar
         override val hideStatusBar get() = AppSettings.hideStatusBarInPlayer
+        override val keepScreenOn get() = AppSettings.keepScreenOnInPlayer
         override val lastPlayerScreen get() = AppSettings.lastPlayerScreen
         override val playerTheme get() = AppSettings.playerTheme
         override val lyricsBlur get() = AppSettings.lyricsBlur
@@ -81,10 +89,12 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val streamCeilingOverride get() = AppSettings.streamCeilingOverride
         override val preferUsbDac get() = AppSettings.preferUsbDac
         override val prioritizeSpotifyCanvas get() = AppSettings.prioritizeSpotifyCanvas
-        override val reduceAnimation get() = AppSettings.reduceAnimation
+        // The app's switch or the system's: see ReduceMotion.
+        override val reduceAnimation get() = com.music.bitchord.ui.ReduceMotion.enabled
         override val reduceDynamicBlur get() = AppSettings.reduceDynamicBlur
         override val disableBlendEffects get() = AppSettings.disableBlendEffects
         override val showNerdStats get() = AppSettings.showNerdStats
+        override val showBestPart get() = AppSettings.showBestPart
         override val showListenTogetherButton get() = AppSettings.showListenTogetherButton
         override val smartAnalysis get() = AppSettings.smartAnalysis
         override val automixDetail get() = AppSettings.automixDetail
@@ -110,6 +120,11 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     override fun cachedCanvas(song: Song): CanvasArtwork? = CanvasRepository.cached(song)
 
     override suspend fun canvasFor(song: Song): CanvasArtwork? = CanvasRepository.canvasFor(song)
+
+    override suspend fun bestPartMs(song: Song, lines: List<LyricLine>): Long? =
+        BestParts.startFor(app, song, knownLines = lines)
+            .takeIf { it.source != BestPartStart.Source.FALLBACK }
+            ?.startMs
 
     @Composable
     override fun CanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) = AndroidCanvasVideo(spec, modifier)
@@ -272,7 +287,7 @@ private fun AudioOutputStatus.Snapshot.toOutputFormat(bitPerfect: BitPerfectOutp
     val dacLimited = bitPerfect.active && bitPerfect.dacLimited
     return OutputFormatUi(
         summary = if (dacLimited) "$format · DAC max" else format,
-        bitPerfect = bitPerfect.active && bitPerfect.exact,
+        bitPerfect = bitPerfect.active && bitPerfect.exact && !bitPerfect.turnedDown,
         dacLimited = dacLimited,
     )
 }
@@ -305,7 +320,9 @@ private class CastAwareVolume(
             casting -> receiver
             watch.active -> watch.volume
             // Direct USB: the music stream no longer reaches the DAC, so its
-            // own hardware volume is the only one that means anything.
+            // own hardware volume is the only one that means anything. On
+            // Android's bit-perfect mixer it is Plonker's own, for a DAC the
+            // phone can't set.
             dac != null -> dac
             else -> phone
         }

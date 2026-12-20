@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import com.music.bitchord.BuildConfig
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.AudioOutputStatus
 import com.music.bitchord.playback.loopmix.LoopMixPort
 import java.nio.ByteBuffer
@@ -299,6 +300,7 @@ class PrecisionAudioSink(
         presentationTimeUs: Long,
         encodedAccessUnitCount: Int,
     ): Boolean {
+        if (AppSettings.volumeCeiling() != appliedCeiling) applyVolume()
         if (!isPrecisionActive) {
             return delegate.handleBuffer(inputBuffer, presentationTimeUs, encodedAccessUnitCount)
         }
@@ -655,6 +657,29 @@ class PrecisionAudioSink(
         // Accepted or not, the frames are the delegate's now (a partial write drains next call).
         delegate.handleBuffer(outputByteBuffer, blockUs, 0)
         return true
+    }
+
+    /** The player's own volume (fades, crossfades, ducking), before the limit. */
+    private var playerVolume = 1f
+
+    /** The volume limit last applied on top of it; see [applyVolume]. */
+    private var appliedCeiling = 1f
+
+    override fun setVolume(volume: Float) {
+        playerVolume = volume
+        applyVolume()
+    }
+
+    /**
+     * The player's volume times the user's volume limit. Linear, so a fade or
+     * a crossfade keeps its shape and only ends lower. [handleBuffer] calls
+     * this too when the limit has moved, so a change is heard while the track
+     * plays rather than at the player's next volume change, which is the only
+     * time [setVolume] runs (and ExoPlayer skips a call that changes nothing).
+     */
+    private fun applyVolume() {
+        appliedCeiling = AppSettings.volumeCeiling()
+        delegate.setVolume(playerVolume * appliedCeiling)
     }
 
     override fun flush() {

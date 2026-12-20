@@ -2,6 +2,7 @@ package com.music.bitchord.data.sources.addon
 
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.TrackLog
+import com.music.bitchord.data.sources.readBounded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -49,6 +50,9 @@ sealed interface DetectedFormat {
 object SourceFormats {
 
     private const val TAG = "BitChord"
+
+    /** The most a manifest or index may weigh; a real one is a few kilobytes. */
+    private const val MAX_INDEX_BYTES = 4L * 1024 * 1024
 
     private val json = Json {
         isLenient = true
@@ -212,12 +216,19 @@ object SourceFormats {
             .header("Accept", "application/json")
             .header("User-Agent", "BitChord/v${com.music.bitchord.BuildConfig.VERSION_NAME}")
             .build()
-        Http.client.newCall(request).execute().use { response ->
+        // The plain transport: an addon host never gets the saved WebDAV login,
+        // even when it shares the WebDAV server's address. (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        Http.baseClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 if (response.code >= 500) throw AddonUnavailable("HTTP ${response.code}")
                 throw AddonException("HTTP ${response.code}")
             }
-            response.body.string().takeIf { it.isNotBlank() }
+            // Bounded: whatever answers is read whole into memory.
+            // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+            response.body.byteStream()
+                .use { readBounded(it, MAX_INDEX_BYTES) }
+                .toString(Charsets.UTF_8)
+                .takeIf { it.isNotBlank() }
                 ?: throw AddonException("Empty response")
         }
     }.onFailure {

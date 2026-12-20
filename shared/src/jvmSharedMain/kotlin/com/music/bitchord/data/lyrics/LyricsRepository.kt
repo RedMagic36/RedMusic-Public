@@ -8,7 +8,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
@@ -28,6 +30,8 @@ import java.util.concurrent.ConcurrentHashMap
  *  - [SimpMusicLyrics] — keyed on the video id, so it can't fetch the wrong edit.
  *  - [Unison] — contributed rather than licensed; thin, and occasionally the
  *    only place a track exists.
+ *  - [NetEase] — word-timed where it has the song, and strongest where
+ *    [KuGou] is.
  *  - [LrcLib], [Musixmatch], [KuGou] — line-synced only, but between them
  *    almost always up, and [KuGou] carries a lot that the others don't.
  *
@@ -72,6 +76,25 @@ object LyricsRepository {
     data class Result(val source: LyricsSource, val lines: List<LyricLine>)
 
     /**
+     * Where songs no source had lyrics for are kept between runs, see
+     * [LyricsMisses]: the phone's cache directory. Null keeps them for this
+     * run only.
+     */
+    @Volatile
+    var missesDir: File? = null
+
+    /**
+     * Whether the device can reach the internet. Sources answer a failed
+     * request the same as a song they have no lyrics for, so a lookup that
+     * came back empty is remembered as a miss only if this held from its start
+     * to its end. The app points this at its own connection check.
+     */
+    @Volatile
+    var online: () -> Boolean = { true }
+
+    internal val misses = LyricsMisses({ missesDir?.let { File(it, LyricsMisses.FILE_NAME) } })
+
+    /**
      * [sources] is the user's pick from Settings; anything not in it is not
      * contacted at all. An empty set means no lyrics, which is the same answer
      * as switching the feature off. [order] is tried first-to-last; a source
@@ -96,6 +119,13 @@ object LyricsRepository {
         order: List<LyricsSource> = LyricsSource.entries,
         prioritizeSyllableSync: Boolean = false,
         isrc: String? = null,
+        /**
+         * Whether a song every source came back empty for is remembered for a
+         * week and answered from that without asking ([LyricsMisses]). Off for
+         * a source the listener picks by hand, which is asking again on purpose;
+         * lyrics found that way still end the song's miss.
+         */
+        rememberMisses: Boolean = true,
         /** Called from the provider job itself, including for lazily-started providers. */
         onSourceStarted: ((LyricsSource) -> Unit)? = null,
         /**
@@ -109,6 +139,14 @@ object LyricsRepository {
         val sequence = (order + LyricsSource.offered)
             .distinct()
             .filter { it in sources && !it.hidden }
+
+        // Every source asked came back empty for this song within the week.
+        val asked = sequence.toSet()
+        val remembering = rememberMisses && asked.isNotEmpty() && videoId.isNotEmpty()
+        if (remembering && withContext(Dispatchers.IO) { misses.stands(videoId, asked) }) {
+            return@coroutineScope null
+        }
+        val wasOnline = remembering && online()
 
         // Every source but [SimpMusicLyrics] is asked for a name, and
         // YouTube's is not the name anyone catalogued. Cleaned once, here,
@@ -158,30 +196,63 @@ object LyricsRepository {
             }
         }
 
-        try {
-            var lineSynced: Result? = null
-            for ((source, job) in racing) {
-                // If we already found a line-synced or better result, skip Genius completely
-                if (lineSynced != null && source == LyricsSource.GENIUS) continue
-
-                // A source that was cancelled on its own is skipped; this
-                // call being cancelled is not, and stops here.
-                val found = runCatching { job.await() }
-                    .onFailure { currentCoroutineContext().ensureActive() }
-                    .getOrNull() ?: continue
-                if (found.lines.any { it.isWordSynced }) return@coroutineScope found
-                if (!prioritizeSyllableSync && found.lines.any { it.timeMs > 0 }) {
-                    return@coroutineScope found
-                }
-                if (lineSynced == null) lineSynced = found
-            }
-            lineSynced
+        val found = try {
+            pick(racing.map { (source, job) -> source to suspend { job.await() } }, prioritizeSyllableSync)
         } finally {
             // Whoever lost the race is no longer worth waiting on, and
             // coroutineScope will not return while they are still running.
             racing.forEach { it.second.cancel() }
             documents.cancel()
         }
+        // Only a lookup that ran to its end gets here: one cancelled part way
+        // is no verdict on the song. Lyrics found by any lookup, a source
+        // picked by hand included, end a miss kept for the song.
+        when {
+            found != null -> if (videoId.isNotEmpty()) withContext(Dispatchers.IO) { misses.forget(videoId) }
+            remembering && wasOnline && online() -> withContext(Dispatchers.IO) { misses.remember(videoId, asked) }
+        }
+        found
+    }
+
+    /**
+     * The first word-synced result in [racing] order; failing that, the first
+     * line-synced one; failing that, the first plain one. Without
+     * [prioritizeSyllableSync], the first timed result wins outright.
+     *
+     * Plain and line-synced are kept apart, so a plain answer from a source
+     * high in the order (YouTube Music's often is one) can't shadow a
+     * line-synced one further down. A result with nothing sung in it, only
+     * breaks, is no lyrics at all: it neither wins nor stands in as plain.
+     *
+     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3)
+     * and Auris (https://github.com/OreoMuncher45/Auris, GNU GPL v3).
+     */
+    internal suspend fun pick(
+        racing: List<Pair<LyricsSource, suspend () -> Result?>>,
+        prioritizeSyllableSync: Boolean,
+    ): Result? {
+        var lineSynced: Result? = null
+        var plain: Result? = null
+        for ((source, await) in racing) {
+            // If we already found a line-synced or better result, skip Genius completely
+            if ((lineSynced ?: plain) != null && source == LyricsSource.GENIUS) continue
+
+            // A source that was cancelled on its own is skipped; this
+            // call being cancelled is not, and stops here.
+            val found = runCatching { await() }
+                .onFailure { currentCoroutineContext().ensureActive() }
+                .getOrNull()
+                ?.takeIf { result -> result.lines.any { it.text.isNotBlank() } }
+                ?: continue
+            if (found.lines.any { it.isWordSynced }) return found
+            if (found.lines.any { it.isTimed }) {
+                if (!prioritizeSyllableSync) return found
+                if (lineSynced == null) lineSynced = found
+            } else if (plain == null) {
+                plain = found
+            }
+        }
+        return lineSynced ?: plain
     }
 
     private suspend fun fetch(
@@ -216,6 +287,7 @@ object LyricsRepository {
             LyricsSource.PAXSENIX -> PaxSenix.lyrics(title, artist, durationMs, album)
             LyricsSource.PAXSENIX_SPOTIFY -> PaxSenix.spotifyLyrics(title, artist, durationMs)
             LyricsSource.PAXSENIX_MUSIXMATCH -> PaxSenix.musixmatchLyrics(title, artist, durationMs)
+            LyricsSource.NETEASE -> NetEase.lyrics(title, artist, durationMs)
             LyricsSource.KUGOU -> KuGou.lyrics(title, artist, durationMs, album)
             LyricsSource.MEGALOBIZ -> Megalobiz.lyrics(title, artist)
             LyricsSource.GENIUS -> Genius.lyrics(title, artist)

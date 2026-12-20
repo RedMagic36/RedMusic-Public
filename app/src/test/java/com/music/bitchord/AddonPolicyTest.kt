@@ -96,45 +96,28 @@ class AddonPolicyTest {
     }
 
     @Test
-    fun `bluetooth qualifies only on ldac lhdc or aptx lossless`() {
+    fun `bluetooth qualifies on all codecs including ldac aac and sbc`() {
         val a2dp = setOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
-        for (codec in listOf("LDAC", "LHDC V5", "LHDC V3", "aptX Lossless")) {
+        for (codec in listOf("LDAC", "LHDC V5", "LHDC V3", "aptX Lossless", "SBC", "AAC", "aptX", "aptX HD", "aptX Adaptive", "LC3", "Opus")) {
             val state = LosslessOutput.decide(a2dp, codec)
             assertTrue(codec, state.capable)
             assertEquals(LosslessOutput.Kind.BLUETOOTH, state.via)
-        }
-        for (codec in listOf("SBC", "AAC", "aptX", "aptX HD", "aptX Adaptive", "LC3", "Opus")) {
-            val state = LosslessOutput.decide(a2dp, codec)
-            assertFalse(codec, state.capable)
             assertEquals(codec, state.bluetoothCodec)
         }
     }
 
     @Test
-    fun `samsung qualifies only in uhq`() {
-        val a2dp = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
-        for (codec in listOf("SSC UHQ", "Samsung UHQ")) {
-            assertTrue(codec, LosslessOutput.decide(a2dp, codec, 48_000).capable)
-        }
-        // Named for the family only: the rate is what tells UHQ apart.
-        for (codec in listOf("SSC", "Samsung Seamless Codec", "Samsung Scalable")) {
-            assertTrue(codec, LosslessOutput.decide(a2dp, codec, 96_000).capable)
-            assertFalse(codec, LosslessOutput.decide(a2dp, codec, 48_000).capable)
-            assertFalse(codec, LosslessOutput.decide(a2dp, codec, null).capable)
-        }
-        // A high rate alone proves nothing for anyone else's lossy codec.
-        assertFalse(LosslessOutput.decide(a2dp, "aptX Adaptive", 96_000).capable)
-    }
-
-    @Test
-    fun `an unnamed bluetooth codec is reported, not guessed`() {
+    fun `an unnamed bluetooth codec is reported with capable true`() {
         val state = LosslessOutput.decide(setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), null)
-        assertFalse(state.capable)
+        assertTrue(state.capable)
+        assertEquals(LosslessOutput.Kind.BLUETOOTH, state.via)
         assertTrue(state.bluetoothCodecUnknown)
     }
 
     @Test
-    fun `the phone speaker alone does not qualify`() {
-        assertEquals(LosslessOutput.State(), LosslessOutput.decide(setOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER), null))
+    fun `the phone speaker qualifies as capable`() {
+        val state = LosslessOutput.decide(setOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER), null)
+        assertTrue(state.capable)
+        assertEquals(LosslessOutput.Kind.SPEAKER, state.via)
     }
 }

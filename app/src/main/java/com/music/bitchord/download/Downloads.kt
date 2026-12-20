@@ -5,8 +5,16 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.SystemClock
 import com.music.bitchord.data.DebugLog as Log
 import androidx.core.content.ContextCompat
+import androidx.work.BackoffPolicy
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
@@ -17,7 +25,9 @@ import com.music.bitchord.data.sources.SourceStream
 import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.AudioCache
+import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -42,6 +52,8 @@ import kotlinx.serialization.json.Json
 import java.io.OutputStream
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Where a track is between "not on this device" and "on it". */
 sealed interface DownloadState {
@@ -100,8 +112,20 @@ object Downloads {
     private const val TAG = "BitChord"
     private const val KEY_SAVED_METADATA = "downloaded_tracks_metadata"
     private const val KEY_SAVED_COLLECTIONS = "downloaded_collections"
+    private const val KEY_PENDING_JOBS = "pending_download_jobs_v1"
+    private const val RECOVERY_WORK = "download-recovery"
+    private const val RECOVERY_PERIODIC_WORK = "download-recovery-periodic"
+
+    /**
+     * The journal's own file, apart from the settings: it is written on every
+     * queued and every finished track, and sharing a file with the download
+     * index would rewrite that index each time. Kept out of backup with the
+     * other session state.
+     */
+    private const val JOURNAL_PREFS = "bitchord_download_jobs"
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var journalPrefs: SharedPreferences
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = MapSerializer(String.serializer(), String.serializer())
     private val metadataSerializer = MapSerializer(String.serializer(), SavedSongMetadata.serializer())
@@ -132,6 +156,14 @@ object Downloads {
         if (videoIds.isEmpty()) return
         _requested.update { it + (browseId to (it[browseId].orEmpty() + videoIds)) }
     }
+
+    /**
+     * Every track the service was asked for and has not settled, in the order
+     * asked for: the durable half of [pending] and [running], written down so
+     * a queue can outlive its process. Guarded by [lock]; see [persistJournal].
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    private val pendingJobs = LinkedHashMap<String, PendingDownload>()
 
     private val _saved = MutableStateFlow<Map<String, String>>(emptyMap())
 
@@ -179,8 +211,27 @@ object Downloads {
      */
     private val batchClaims = HashSet<String>()
 
+    /**
+     * Where the decision to accept a download is made.
+     *
+     * Deliberately not the caller's thread, which is the UI thread for every
+     * tap. Accepting a track asks the saved record whether the file is still
+     * there, and that question is a `stat()` for a file URI or a MediaStore
+     * round trip for a content URI — per track, in a loop of forty when an
+     * album is downloaded. Doing that between the tap and the frame that
+     * acknowledges it is what made a batch feel like a freeze.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    private val enqueueScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Exposed so a regression test can prove enqueue never moves work back to Main. */
+    internal val enqueueDispatcher: CoroutineDispatcher
+        get() = enqueueScope.coroutineContext[ContinuationInterceptor] as CoroutineDispatcher
+
     fun init(context: Context) {
+        appContext = context.applicationContext
         prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
+        journalPrefs = context.getSharedPreferences(JOURNAL_PREFS, Context.MODE_PRIVATE)
         _saved.value = runCatching {
             json.decodeFromString(serializer, prefs.getString(KEY_SAVED, null) ?: "{}")
         }.getOrDefault(emptyMap())
@@ -190,6 +241,142 @@ object Downloads {
         _collections.value = runCatching {
             json.decodeFromString(collectionSerializer, prefs.getString(KEY_SAVED_COLLECTIONS, null) ?: "{}")
         }.getOrDefault(emptyMap())
+
+        // A queue that outlived its process: back in the order it was asked
+        // for, with recovery scheduled to start the service that drains it.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        val restored = DownloadJobCodec.decode(journalPrefs.getString(KEY_PENDING_JOBS, null))
+        if (restored.isNotEmpty()) {
+            synchronized(lock) {
+                pendingJobs.clear()
+                pending.clear()
+                restored.forEach { job ->
+                    pendingJobs[job.videoId] = job
+                    pending[job.videoId] = job.toSong()
+                }
+            }
+            _active.update { active -> active + restored.associate { it.videoId to DownloadState.Queued } }
+            restored.forEach { DownloadSession.queued(it.toSong(), it.from) }
+            scheduleRecovery(context.applicationContext)
+            Log.d(TAG, "restored ${restored.size} pending download job(s)")
+        }
+    }
+
+    internal fun hasPersistedJobs(): Boolean = synchronized(lock) { pendingJobs.isNotEmpty() }
+
+    /** Set by [DownloadService] for its lifetime. */
+    @Volatile
+    internal var serviceAlive = false
+
+    /** When this process last asked for the service; 0 when that ask failed. */
+    @Volatile
+    private var serviceStartRequestedAtMs = 0L
+
+    /**
+     * Whether this process is already draining the queue, or has just asked to.
+     *
+     * The recovery worker exists for a queue that outlived its process. Every
+     * enqueue also schedules it (so a death right after a tap is recoverable),
+     * and without this it would promote itself with its own notification and
+     * start the service a second time on every ordinary download.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    internal fun serviceDrainingHere(now: Long = SystemClock.elapsedRealtime()): Boolean =
+        shouldSkipRecovery(serviceAlive, serviceStartRequestedAtMs, now)
+
+    /** The service is going away: nothing in this process drains the queue now. */
+    internal fun onServiceGone() {
+        serviceAlive = false
+        serviceStartRequestedAtMs = 0L
+    }
+
+    private var appContext: Context? = null
+
+    /** Held from a journal write's snapshot to its commit, so an older copy never lands last. */
+    private val journalLock = Any()
+
+    /** Whether a [persistJournalSoon] write is already on its way. */
+    private val journalWriteQueued = AtomicBoolean(false)
+
+    /**
+     * Write [pendingJobs] down, and wait for it to reach the disk.
+     *
+     * Disk work, so never on the main thread, and never under [lock]: the
+     * snapshot is taken under it and the write happens after, so the service's
+     * workers are not held up behind the disk.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    private fun persistJournal() {
+        synchronized(journalLock) {
+            if (!::journalPrefs.isInitialized) return
+            val jobs = synchronized(lock) { pendingJobs.values.toList() }
+            journalPrefs.edit()
+                .putString(KEY_PENDING_JOBS, DownloadJobCodec.encode(jobs))
+                .commit()
+            // Nothing left to recover: stop the 15-minute safety net, or it would
+            // wake the app for the rest of the install after the first download.
+            if (jobs.isEmpty()) {
+                appContext?.let { context ->
+                    runCatching { WorkManager.getInstance(context).cancelUniqueWork(RECOVERY_PERIODIC_WORK) }
+                }
+            }
+        }
+    }
+
+    /**
+     * [persistJournal] on [enqueueScope], for a track leaving the journal. A
+     * cancel arrives on the main thread, and a whole queue can be called off
+     * at once; a request made while one is waiting shares its write.
+     */
+    private fun persistJournalSoon() {
+        if (!journalWriteQueued.compareAndSet(false, true)) return
+        enqueueScope.launch {
+            journalWriteQueued.set(false)
+            persistJournal()
+        }
+    }
+
+    /** [videoId] has settled, one way or another: nothing is left to recover. */
+    private fun forgetJob(videoId: String) {
+        queuedQuality.remove(videoId)
+        val removed = synchronized(lock) { pendingJobs.remove(videoId) != null }
+        if (removed) persistJournalSoon()
+    }
+
+    /**
+     * Have WorkManager start the service again if this process dies with work
+     * in the journal: once as soon as it may, then every 15 minutes until the
+     * journal is empty.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    private fun scheduleRecovery(context: Context) {
+        runCatching {
+            val work = WorkManager.getInstance(context)
+            work.enqueueUniqueWork(
+                RECOVERY_WORK,
+                // REPLACE resets a stale backoff left by a previous process.
+                // KEEP would let a background start that Android refused keep
+                // the work delayed after the app is visible and able to start
+                // the download service again.
+                ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<DownloadRecoveryWorker>()
+                    // Recovery starts a foreground service. Expedited work is
+                    // allowed to do that on Android 12+; ordinary background
+                    // work is not. If the expedited quota is exhausted, the
+                    // OS falls back rather than dropping the job.
+                    .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                    .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
+                    .build(),
+            )
+            work.enqueueUniquePeriodicWork(
+                RECOVERY_PERIODIC_WORK,
+                ExistingPeriodicWorkPolicy.KEEP,
+                PeriodicWorkRequestBuilder<DownloadRecoveryWorker>(15, TimeUnit.MINUTES).build(),
+            )
+            // The journal can empty while this runs, and the write that emptied
+            // it may have cancelled the periodic work just before it was added.
+            if (!hasPersistedJobs()) work.cancelUniqueWork(RECOVERY_PERIODIC_WORK)
+        }.onFailure { Log.w(TAG, "could not schedule download recovery: ${it.message}") }
     }
 
     // ---- Asking -------------------------------------------------------------
@@ -213,7 +400,22 @@ object Downloads {
      *   only thing that has to say *why* forty tracks are in the queue.
      */
     fun enqueue(context: Context, song: Song, from: String? = null) {
+        // Returns before anything is decided, so a tap can never wait on the
+        // disk. Everything that decides is below, on [enqueueScope]; the queue
+        // itself is still mutated under [lock], so two fast taps for one track
+        // still resolve to one download.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        val app = context.applicationContext
+        enqueueScope.launch { enqueueNow(app, song, from) }
+    }
+
+    private fun enqueueNow(app: Context, song: Song, from: String?) {
         val id = song.videoId
+        // Taken whatever happens below, so a pick never outlives its tap.
+        val picked = pickedQuality.remove(id)
+        // A track already on disk is never re-queued: re-tapping Download is a
+        // no-op, not a second file with a second format or a second row.
+        if (alreadyDownloaded(_saved.value, id) { DownloadStore.exists(app, it.toUri()) }) return
         // A copy straight out of the song cache spends no data, so the Wi-Fi
         // rule has nothing to say about it.
         if (!AppSettings.downloadsAllowedNow && !servableFromCache(id)) {
@@ -231,19 +433,32 @@ object Downloads {
         synchronized(lock) {
             if (id in pending || id in running) return
             pending[id] = song
+            pendingJobs[id] = PendingDownload.from(song, from)
+            if (picked != null) queuedQuality[id] = picked else queuedQuality.remove(id)
         }
+        // Persist before scheduling. A process death between these two
+        // operations leaves recoverable work, never an invisible queued row.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        persistJournal()
         _active.update { it + (id to DownloadState.Queued) }
         DownloadSession.queued(song, from)
+        // Marked before the recovery work is enqueued, so the worker it starts
+        // sees this process already starting the service (see
+        // [serviceDrainingHere]) instead of racing onCreate with a second,
+        // "Resuming downloads" foreground notification on every tap.
+        serviceStartRequestedAtMs = SystemClock.elapsedRealtime()
+        scheduleRecovery(app)
 
-        val app = context.applicationContext
         runCatching {
             ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
         }.onFailure {
+            serviceStartRequestedAtMs = 0L
             // Refused only when the app has no window and no exemption, which
             // means the queue has nothing to drain it and would sit there
             // looking accepted forever.
             Log.w(TAG, "could not start the download service: ${it.message}")
             synchronized(lock) { pending.remove(id) }
+            // Takes the journal entry with it.
             fail(id, "Downloads can't start right now")
         }
     }
@@ -264,12 +479,16 @@ object Downloads {
         synchronized(lock) {
             for (song in songs) {
                 val id = song.videoId
+                // Taken whatever happens below, so a pick never outlives its tap.
+                val picked = pickedQuality.remove(id)
                 if (id in pending || id in running) continue
                 if (!AppSettings.downloadsAllowedNow && !servableFromCache(id)) {
                     refused += song
                     continue
                 }
                 pending[id] = song
+                pendingJobs[id] = PendingDownload.from(song, from)
+                if (picked != null) queuedQuality[id] = picked else queuedQuality.remove(id)
                 accepted += song
             }
         }
@@ -284,12 +503,26 @@ object Downloads {
             fail(song.videoId, WIFI_ONLY_REFUSAL)
         }
         if (accepted.isEmpty()) return
-        runCatching {
+        // See [serviceDrainingHere].
+        serviceStartRequestedAtMs = SystemClock.elapsedRealtime()
+        val started = runCatching {
             ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
         }.onFailure {
+            serviceStartRequestedAtMs = 0L
             Log.w(TAG, "could not start the download service: ${it.message}")
             synchronized(lock) { accepted.forEach { pending.remove(it.videoId) } }
             accepted.forEach { fail(it.videoId, "Downloads can't start right now") }
+        }.isSuccess
+        // The journal write and the recovery schedule of [enqueueNow], in the
+        // same order, but not on this thread: they are disk and binder work,
+        // and this is the one drawing the screen. Only a process dying in the
+        // next moment, before the service has fetched anything, misses them.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+        if (started) {
+            enqueueScope.launch {
+                persistJournal()
+                scheduleRecovery(app)
+            }
         }
     }
 
@@ -305,6 +538,27 @@ object Downloads {
      * route fails — see [prepare].
      */
     private val fromCache = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Qualities picked in a song's menu while "Ask for each song" is on (see
+     * [AppSettings.askDownloadQuality]), waiting for the enqueue that follows
+     * the tap. Whichever enqueue sees the song next takes its pick, queued or
+     * not, so a pick never outlives the tap it came from.
+     * (Ported from LastWave, github.com/Clash-Projects/LastWave-Native, GPL-3.0.)
+     */
+    private val pickedQuality = java.util.concurrent.ConcurrentHashMap<String, DownloadQuality>()
+
+    /**
+     * The quality each queued song was picked at. A song missing here follows
+     * the Download quality setting, as [prepare] reads it. In memory only: a
+     * download picked up again after the app was closed follows the setting.
+     */
+    private val queuedQuality = java.util.concurrent.ConcurrentHashMap<String, DownloadQuality>()
+
+    /** Downloads [videoId] at [quality] the next time it is queued. Call just before [enqueue] or [enqueueAll]. */
+    fun pickQuality(videoId: String, quality: DownloadQuality) {
+        pickedQuality[videoId] = quality
+    }
 
     /** Marks [videoIds] as wanted from the song cache; see [fromCache]. Call before [enqueue]. */
     fun preferCachedCopy(videoIds: Collection<String>) {
@@ -618,6 +872,10 @@ object Downloads {
      * would take it out of that release as well.
      */
     suspend fun deleteCollection(context: Context, id: String): Boolean {
+        // Deleting the liked songs while they are kept downloaded would have
+        // the next check fetch every one of them again. Taking them off the
+        // device says the listener no longer wants that, so it ends here.
+        if (id == com.music.bitchord.data.YtMusicRepository.LIKED_MUSIC) AppSettings.setDownloadLikedSongs(false)
         var any = false
         tracksOnlyIn(id, _collections.value, _saved.value)
             .forEach { videoId -> if (delete(context, videoId)) any = true }
@@ -988,6 +1246,58 @@ object Downloads {
             }
         }
 
+    /**
+     * The offline package directories the records point at.
+     *
+     * A saved uri for an HLS or DASH download is `…/offline-hls/<name>/playlist.m3u8`,
+     * and its `<name>` is what must survive reclamation. Extracted from the
+     * record rather than from the manifests, because the record is the only
+     * thing that says a package is still wanted.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    internal fun referencedPackageNames(saved: Map<String, String> = _saved.value): Set<String> {
+        val names = HashSet<String>()
+        for (uri in saved.values) {
+            if (!uri.endsWith("/playlist.m3u8")) continue
+            val name = uri.substringBeforeLast('/').substringAfterLast('/')
+            if (name.isNotEmpty()) names += name
+        }
+        return names
+    }
+
+    /**
+     * Delete packages nothing points at; see [DownloadStore.orphanedPackages].
+     *
+     * Touches the filesystem, so it is called from a background thread at
+     * startup rather than from [init], which runs on the main thread.
+     */
+    internal suspend fun reclaimOrphanedPackages(context: Context) = withContext(Dispatchers.IO) {
+        runCatching { DownloadStore.reclaimOrphanedPackages(context, referencedPackageNames()) }
+            .onFailure { Log.w(TAG, "could not reclaim orphaned download packages: ${it.message}") }
+        Unit
+    }
+
+    /**
+     * Artwork sidecars the track and collection records still name.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    internal fun referencedArtworkNames(
+        metadata: Map<String, SavedSongMetadata> = _savedMetadata.value,
+        collections: Map<String, SavedCollection> = _collections.value,
+    ): Set<String> = (metadata.values.mapNotNull { it.thumbnailUrl } +
+        collections.values.mapNotNull { it.thumbnailUrl })
+        .asSequence()
+        .filter { it.startsWith("file:") }
+        .map { it.substringAfterLast('/') }
+        .filter { it.isNotBlank() }
+        .toSet()
+
+    internal suspend fun reclaimOrphanedArtwork(context: Context) = withContext(Dispatchers.IO) {
+        runCatching { MediaTagger.reclaimOrphanedArtwork(context, referencedArtworkNames()) }
+            .onFailure { Log.w(TAG, "could not reclaim orphaned artwork: ${it.message}") }
+        Unit
+    }
+
     private fun String.toUri(): Uri = Uri.parse(this)
 
     // ---- Driven by DownloadService -----------------------------------------
@@ -1033,12 +1343,40 @@ object Downloads {
      * This is the whole drain going away at once — every claim in [running] is
      * void, and leaving one behind would have [enqueue] refuse that track
      * forever as already in flight.
+     *
+     * A track with a durable job is put back in the queue rather than declared
+     * failed: a service can be destroyed by the system while the process stays
+     * alive, and until the platform takes the process too the next start must
+     * be able to drain that work. Its row stays queued and recovery is
+     * scheduled; discarding the journal here would make a normal shutdown
+     * indistinguishable from a completed download. Work without a durable job
+     * has nowhere to be restored from and is reported as interrupted.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
      */
-    internal fun onStopped() {
-        // Only the service's own claims. A playlist sync fetching in its own
-        // job has claims here too, and clearing those read to it as every one
-        // of its tracks having been called off by the listener.
-        synchronized(lock) { running.keys.retainAll(batchClaims) }
+    internal fun onStopped(context: Context) {
+        val (recoverable, abandoned) = synchronized(lock) {
+            // Only the service's own claims. A playlist sync fetching in its own
+            // job has claims here too, and clearing those read to it as every one
+            // of its tracks having been called off by the listener.
+            val ids = LinkedHashSet(pending.keys)
+            running.keys.filterTo(ids) { it !in batchClaims }
+            pending.clear()
+            running.keys.retainAll(batchClaims)
+            // Restore the queue in the journal's order. pendingJobs is a
+            // LinkedHashMap and survives both this call and process death, so
+            // the restarted drain picks up where this one stopped rather than
+            // in whatever order the old workers happened to be holding.
+            val durable = recoverableDownloads(ids, pendingJobs)
+            durable.forEach { job -> pending[job.videoId] = job.toSong() }
+            durable to (ids - durable.map { it.videoId }.toSet())
+        }
+        if (recoverable.isNotEmpty()) {
+            _active.update { active -> active + recoverable.associate { it.videoId to DownloadState.Queued } }
+            recoverable.forEach { job -> DownloadSession.queued(job.toSong(), job.from) }
+            scheduleRecovery(context.applicationContext)
+            Log.d(TAG, "kept ${recoverable.size} interrupted download(s) for recovery")
+        }
+        abandoned.forEach { fail(it, "Download stopped — tap to retry") }
     }
 
     /**
@@ -1083,7 +1421,11 @@ object Downloads {
             DownloadSession.retitle(id, plan.track)
             transfer(context, song, plan)
         } catch (e: CancellationException) {
-            clear(id)
+            // Only a track still marked running is this job's to clear. One the
+            // listener called off was cleared by [cancel] already, and one a
+            // stopping service handed back to the queue (see [onStopped]) has
+            // to keep the journal entry recovery restarts it from.
+            if (synchronized(lock) { id in running }) clear(id)
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "download failed for $id: ${e.message}", e)
@@ -1117,12 +1459,13 @@ object Downloads {
         // matching is a manual playback action and must not silently change a
         // download or its filename.
         val track = song
-        // Read once, here, for the whole of this track. Both routes below
+        // Read once, here, for the whole of this track: the quality picked
+        // for it in its menu, or else the setting. Both routes below
         // and the re-resolve inside [Downloader.fetch] have to agree on
         // which rung they are fetching, and re-reading the setting per call
         // would let a change made mid-download splice two renditions into
         // one file.
-        val quality = AppSettings.downloadQuality.value
+        val quality = queuedQuality[song.videoId] ?: AppSettings.downloadQuality.value
 
         // Asked before the lookup rather than after it, unlike the check on the
         // route's own filename below. A file already sitting in Music under a
@@ -1137,9 +1480,13 @@ object Downloads {
         // Asked on every rung, not just Lossless: High keeps an addon's FLAC
         // when nothing lossy beats YouTube (see [SourceResolver.forDownload]),
         // and a FLAC already on disk is the song whatever the setting.
+        //
+        // Only this song's own earlier file, though: another recording can
+        // sanitise to the same name, and adopting it would file the wrong song.
+        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
         LOSSLESS_EXTENSIONS.firstNotNullOfOrNull { extension ->
             DownloadStore.existing(context, DownloadStore.fileNameFor(track, extension))
-        }?.let { uri ->
+        }?.takeIf { uri -> isOwnedDownload(song.videoId, uri.toString(), _saved.value) }?.let { uri ->
             return@withContext Prepared(song.videoId, track, route = null, alreadyAt = uri)
         }
 
@@ -1183,6 +1530,16 @@ object Downloads {
         /** A file already in Music that is this download, if there is one. */
         val alreadyAt: Uri?,
     )
+
+    /**
+     * How many bytes apart the mid-transfer storage check runs.
+     *
+     * Frequent enough that a doomed album fails after megabytes rather than
+     * gigabytes, rare enough that a `StatFs` per write chunk is not the cost of
+     * the download.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
+    private const val SPACE_RECHECK_BYTES = 8L * 1024 * 1024
 
     /**
      * Fetch the bytes [plan] points at and publish them.
@@ -1232,7 +1589,10 @@ object Downloads {
 
                 val name = DownloadStore.fileNameFor(track, route.extension)
                 val alreadyThere = DownloadStore.existing(context, name)
-                if (alreadyThere != null) {
+                if (alreadyThere != null && isOwnedDownload(id, alreadyThere.toString(), _saved.value)) {
+                    // Only this song's own earlier file may be adopted. Two
+                    // different recordings can sanitise to the same name.
+                    // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
                     Log.d(TAG, "$name is already in Music; adopting it")
                     remember(song, track, alreadyThere)
                     DownloadSession.done(id)
@@ -1275,13 +1635,28 @@ object Downloads {
                     return@coroutineScope
                 }
 
-                val destination = DownloadStore.begin(context, name, route.mimeType)
+                // Reservation and allocation happen together, so two workers
+                // finishing the same artist/title cannot choose one name.
+                // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                val destination = DownloadStore.reserveAndBegin(context, name, route.mimeType)
                 pending = destination
                 destination.openStream().use { sink ->
+                    var checkedAt = 0L
                     route.write(sink) { written, total ->
                         val fraction = written.toFloat() / total
                         _active.update { it + (id to DownloadState.Running(fraction)) }
                         DownloadSession.running(id, fraction)
+                        // The length is known here, so the remainder is exact
+                        // rather than estimated: this is the one place a doomed
+                        // transfer can be stopped with a real number to report.
+                        // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                        if (written - checkedAt >= SPACE_RECHECK_BYTES) {
+                            checkedAt = written
+                            DownloadStore.requireTransferSpace(
+                                context,
+                                (total - written).takeIf { it > 0 },
+                            )
+                        }
                     }
                 }
                 val words = lyrics?.await()
@@ -1452,7 +1827,7 @@ object Downloads {
                         extension = "m3u8",
                         mimeType = "application/vnd.apple.mpegurl",
                         describe = stream.format.summary,
-                        downloadFormat = stream.format.downloadBadge(),
+                        downloadFormat = offlinePackageBadge(dash),
                         offlineHls = Manifest(stream.url, stream.headers, dash = dash),
                         write = { sink, onProgress ->
                             Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
@@ -1631,10 +2006,12 @@ object Downloads {
 
     /** Back to "not downloaded" — used for success, where [saved] takes over, and for cancellation. */
     private fun clear(videoId: String) {
+        forgetJob(videoId)
         _active.update { it - videoId }
     }
 
     private fun fail(videoId: String, reason: String) {
+        forgetJob(videoId)
         _active.update { it + (videoId to DownloadState.Failed(reason)) }
         DownloadSession.failed(videoId, reason)
     }
@@ -1651,7 +2028,7 @@ object Downloads {
      * `Unsupported MIME type audio/webm` at least sends someone looking in the
      * right direction.
      */
-    private fun Exception.friendly(): String = when {
+    private fun Exception.friendly(): String = storageFailureMessage(this) ?: when {
         (this is IllegalStateException || this is IllegalArgumentException) &&
             !message.isNullOrBlank() -> message!!
         else -> "Download failed — check your connection"
@@ -1741,6 +2118,33 @@ object Downloads {
 
     private const val KEY_SAVED = "downloaded_tracks"
 }
+
+/**
+ * The badge of the stored offline package, not of the manifest it was fetched as.
+ *
+ * DASH is rewritten into the same `playlist.m3u8` + fMP4 package as HLS (see
+ * [OfflineDash]), so calling that row "DASH" describes the origin rather than
+ * the bytes on disk and contradicts what the app can actually open.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+@Suppress("UNUSED_PARAMETER")
+internal fun offlinePackageBadge(dash: Boolean): String = "HLS"
+
+/**
+ * True when the id has a saved record whose file still exists.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun alreadyDownloaded(saved: Map<String, String>, id: String, exists: (String) -> Boolean): Boolean =
+    saved[id]?.let(exists) == true
+
+/**
+ * True only when [uri] is the file already recorded for [videoId]. A file with
+ * the same sanitised artist/title but no record for this id belongs to a
+ * different recording until proven otherwise.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun isOwnedDownload(videoId: String, uri: String, saved: Map<String, String>): Boolean =
+    saved[videoId] == uri
 
 @kotlinx.serialization.Serializable
 internal data class SavedSongMetadata(
@@ -1912,3 +2316,48 @@ internal class CoalescingWriter(
         }
     }
 }
+
+/**
+ * Whether [this], or anything it was caused by, is the filesystem saying the
+ * destination is full.
+ *
+ * Worth telling apart from every other download failure: a full device is not a
+ * connection problem, and reporting it as one sends the listener to check their
+ * Wi-Fi while the answer is a storage setting. The message text is the only
+ * signal that survives the layers between `write` and here — `IOException` does
+ * not carry the errno — so the cause chain is walked looking for the forms
+ * Linux and Android actually produce.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun Throwable.isOutOfSpace(): Boolean {
+    var cause: Throwable? = this
+    val seen = HashSet<Throwable>()
+    while (cause != null && seen.add(cause)) {
+        val message = cause.message?.lowercase(Locale.ROOT).orEmpty()
+        if (message.contains("enospc") ||
+            message.contains("no space left") ||
+            message.contains("not enough space")
+        ) {
+            return true
+        }
+        cause = cause.cause
+    }
+    return false
+}
+
+/** What to tell the listener about [failure], or null when it is not a storage fault. */
+internal fun storageFailureMessage(failure: Throwable): String? =
+    if (failure.isOutOfSpace()) "Not enough free storage to finish this download" else null
+
+/** How long after asking for the service a recovery run still treats it as starting. */
+internal const val SERVICE_START_GRACE_MS = 15_000L
+
+/**
+ * Whether a recovery run should stand down: the service is alive in this
+ * process, or this process asked for it within [SERVICE_START_GRACE_MS] (its
+ * onCreate may simply not have run yet). A failed ask clears the timestamp,
+ * so a refused start never suppresses recovery.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun shouldSkipRecovery(serviceAlive: Boolean, requestedAtMs: Long, nowMs: Long): Boolean =
+    serviceAlive || (requestedAtMs > 0L && nowMs - requestedAtMs in 0 until SERVICE_START_GRACE_MS)

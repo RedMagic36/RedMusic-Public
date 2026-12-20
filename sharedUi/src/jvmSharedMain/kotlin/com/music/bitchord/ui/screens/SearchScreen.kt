@@ -307,6 +307,7 @@ fun SearchScreen(
                             onBrowseClick = { item ->
                                 onBrowseClick(item)
                             },
+                            onBrowseLongPress = onBrowseLongPress,
                             currentSong = currentSong,
                             isPlaying = isPlaying,
                         )
@@ -554,7 +555,7 @@ private fun TopResultCard(
             .contextClick(onLongPress),
     ) {
         Text(
-            text = "Top result",
+            text = stringResource(Res.string.search_top_result),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -722,6 +723,7 @@ private fun LazyListScope.searchTypeaheadDropdown(
     onBrowseClick: (BrowseItem) -> Unit,
     currentSong: Song?,
     isPlaying: Boolean,
+    onBrowseLongPress: ((BrowseItem) -> Unit)? = null,
 ) {
     val isCurrentRow = playingRowMatcher(
         typeaheadResults.mapNotNull { (it as? SearchResult.Track)?.song ?: (it as? SearchResult.TopTrack)?.song },
@@ -752,7 +754,7 @@ private fun LazyListScope.searchTypeaheadDropdown(
             is SearchResult.Browse -> BrowseRow(
                 item = result.item,
                 onClick = { onBrowseClick(result.item) },
-                onLongPress = onSongLongPress?.let { { /* browse long-press not applicable */ } },
+                onLongPress = onBrowseLongPress?.let { { it(result.item) } },
             )
             is SearchResult.TopTrack -> TypeaheadSongRow(
                 song = result.song,
@@ -1123,13 +1125,13 @@ private fun SearchRecognitionBanner(
             }
             androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Identify Music with Shazam",
+                    text = stringResource(Res.string.recognition_identify_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Tap to listen and identify songs playing around you",
+                    text = stringResource(Res.string.recognition_identify_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1138,7 +1140,7 @@ private fun SearchRecognitionBanner(
                 androidx.compose.material3.IconButton(onClick = onOpenHistory) {
                     Icon(
                         androidx.compose.material.icons.Icons.Rounded.History,
-                        contentDescription = "Recognition history",
+                        contentDescription = stringResource(Res.string.recognition_history),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

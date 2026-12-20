@@ -21,6 +21,7 @@
     <string name="search">搜索</string>
     <string name="clear_search">清除搜索</string>
     <string name="library">资料库</string>
+    <string name="radio">电台</string>
     <string name="home">首页</string>
     <string name="play">播放</string>
     <string name="explore">探索</string>
@@ -38,6 +39,8 @@
     <string name="signed_in">已登录</string>
     <string name="not_signed_in">未登录</string>
     <string name="retry">重试</string>
+    <string name="web_check_title">%1$s 快速验证</string>
+    <string name="web_check_body">点按方框，%1$s 即可播放</string>
     <string name="shuffle">随机播放</string>
     <string name="more">更多</string>
     <string name="add_to_playlist">添加到播放列表</string>
@@ -57,6 +60,7 @@
         <item quantity="other">%1$d 张专辑</item>
     </plurals>
     <string name="songs">歌曲</string>
+    <string name="episodes">单集</string>
     <string name="artists">艺人</string>
     <string name="albums">专辑</string>
     <string name="no_album_metadata">这些曲目均未标明所属专辑。</string>
@@ -110,6 +114,101 @@
     <string name="try_again">重试</string>
     <string name="open_releases_page">打开发布页面</string>
     <string name="whats_new">新版本说明</string>
+    <string name="update_check_now">检查更新</string>
+    <string name="update_checking">正在检查更新…</string>
+    <string name="update_current_version">当前版本：%1$s</string>
+    <string name="update_up_to_date">Plonker %1$s 已是最新版本</string>
+    <string name="update_check_offline">无法连接到 GitHub。请检查网络连接后重试。</string>
+    <string name="update_check_no_releases">尚未发布任何版本。</string>
+    <string name="update_check_rate_limited">GitHub 目前正在限制更新检查，请稍后再试。</string>
+    <string name="update_check_failed">无法检查更新，请稍后再试。</string>
+    <string name="update_auto_check">自动检查</string>
+    <string name="update_auto_check_subtitle">每次打开 Plonker 时检查新版本</string>
+    <string name="software_update_footer">更新来自 Plonker 在 GitHub 上发布的版本。每个下载在 Android 安装之前，都会用 GitHub 公布的 SHA-256 校验和进行核对。</string>
+    <string name="update_downloading_percent">正在下载… %1$d%%</string>
+    <string name="update_skip_version">跳过此版本</string>
+    <string name="update_installed_version">已安装：%1$s</string>
+    <string name="update_download_size">下载大小：%1$s</string>
+    <string name="update_installing">正在安装…</string>
+    <string name="update_install_conflict">此更新与你当前的 Plonker 使用了不同的签名密钥，因此 Android 无法覆盖安装。</string>
+    <string name="update_install_failed">Android 无法安装此更新。</string>
+    <string name="update_not_enough_space">可用空间不足，无法进行更新。</string>
+    <string name="update_download_failed_http">下载失败（HTTP %1$d）。</string>
+    <string name="update_download_failed_network">下载已中断。请检查网络连接后重试。</string>
+    <string name="update_download_failed_checksum">下载的文件与 GitHub 列出的文件不一致，已将其删除。</string>
+    <string name="update_download_failed_package">此下载不是本应用的更新。</string>
+    <string name="changelog">更新日志</string>
+    <string name="changelog_subtitle">每个版本的变更内容</string>
+    <string name="changelog_failed">无法加载更新日志，请稍后重试。</string>
+    <string name="changelog_installed">已安装</string>
+    <string name="changelog_pre_release">预发布</string>
+    <string name="changelog_no_notes">此版本没有更新说明。</string>
+    <string name="changelog_saved_copy">正在显示 %1$s 保存的副本。</string>
+    <string name="changelog_view_on_github">在 GitHub 上查看</string>
+    <string name="whats_new_title">%1$s 新功能</string>
+    <string name="whats_new_continue">继续</string>
+    <string name="whats_new_see_all">查看全部更新</string>
+    <string name="privacy">隐私</string>
+    <string name="privacy_footer">暂停记录只会停止添加新条目，已保存的内容会保留，直到你清除为止。</string>
+    <string name="pause_listening_history">暂停收听记录</string>
+    <string name="pause_listening_history_subtitle">播放的歌曲不会加入 Replay 或你的 YouTube Music 历史记录，也不会进行 Scrobbling</string>
+    <string name="pause_search_history">暂停搜索记录</string>
+    <string name="pause_search_history_subtitle">搜索内容不会保存到最近搜索</string>
+    <string name="block_screenshots">禁止截屏</string>
+    <string name="block_screenshots_subtitle">在截屏、录屏和最近任务预览中隐藏 Plonker</string>
+    <string name="hide_explicit">隐藏露骨内容</string>
+    <string name="hide_explicit_subtitle">在首页、搜索、专辑和艺人页面、电台及自动播放中排除 YouTube 标记为露骨的内容</string>
+    <string name="hide_ai_music">隐藏 AI 生成的音乐</string>
+    <string name="hide_ai_music_subtitle">在首页、探索、搜索、电台和自动播放中，略去 AiSList（社区维护的 AI 音乐频道列表）所列频道的歌曲、专辑、艺人和播放列表</string>
+    <string name="hide_likely_ai_music">包括可能是 AI 的频道</string>
+    <string name="hide_likely_ai_music_subtitle">同时隐藏列表标为可能但尚未确认的频道</string>
+    <string name="ai_channel_lists">更新 AI 频道列表</string>
+    <string name="ai_channel_lists_status">已确认 %1$s 个，可能 %2$s 个，%3$s检查</string>
+    <string name="ai_channel_lists_updating">正在更新…</string>
+    <string name="ai_channel_lists_failed">无法连接 GitHub。点按以重试</string>
+    <string name="ai_channel_lists_none">尚未下载。点按以下载</string>
+    <string name="about_aislist">关于 AiSList</string>
+    <string name="resume_on_bluetooth">蓝牙连接时继续播放</string>
+    <string name="resume_on_bluetooth_subtitle">耳机、音箱或车载设备通过蓝牙连接时继续播放</string>
+    <string name="keep_screen_on_in_player">播放器中保持屏幕常亮</string>
+    <string name="keep_screen_on_in_player_subtitle">主播放器打开时屏幕不会自动关闭</string>
+    <string name="bedside_screen_saver">Bedside 屏保</string>
+    <string name="bedside_screen_saver_subtitle">手机充电时显示 Bedside 模式。在下一页选择 Plonker</string>
+    <string name="network_proxy">代理</string>
+    <string name="network_proxy_subtitle">通过 HTTP 或 SOCKS5 代理发送 Plonker 的连接</string>
+    <string name="network_proxy_description">除了本设备和局域网的连接，Plonker 自身的连接都会通过此代理。如果无法连接代理，在关闭它之前将无法加载任何内容。</string>
+    <string name="network_proxy_invalid">请输入带端口的地址，例如 socks5://127.0.0.1:1080 或 http://192.168.1.2:8080。</string>
+    <string name="network_proxy_test_failed">无法通过代理连接：%1$s</string>
+    <string name="network_proxy_turn_off">关闭代理</string>
+    <string name="lyrics_translator">翻译服务</string>
+    <string name="lyrics_translator_footer">Google 翻译无需设置。其他服务使用你自己的 API 密钥，密钥保存在本设备上，只会与要翻译的歌词一起发送给对应的服务。产生的费用由你的账号承担。</string>
+    <string name="lyrics_translator_google_detail">免费，无需密钥</string>
+    <string name="lyrics_translator_own_key">需要你自己的 API 密钥</string>
+    <string name="lyrics_translator_key_saved">已保存 API 密钥</string>
+    <string name="translator_api_key">API 密钥</string>
+    <string name="translator_api_key_missing">尚未添加密钥，在添加之前将使用 Google 翻译</string>
+    <string name="translator_api_key_saved">已保存 %1$s 密钥</string>
+    <string name="translator_api_key_title">%1$s API 密钥</string>
+    <string name="translator_key_description_deepl">粘贴你的 DeepL API 账号中的认证密钥。以 :fx 结尾的免费密钥也可以使用。</string>
+    <string name="translator_key_description_openai">粘贴你的 OpenAI 账号中的 API 密钥。模型留空则使用默认模型。</string>
+    <string name="translator_key_description_claude">粘贴你的 Claude Console 账号中的 API 密钥。模型留空则使用默认模型。</string>
+    <string name="translator_key_description_gemini">粘贴 Google AI Studio 中的 API 密钥。模型留空则使用默认模型。</string>
+    <string name="translator_api_key_hint">API 密钥</string>
+    <string name="translator_model_hint">模型（默认：%1$s）</string>
+    <string name="translator_remove_key">移除密钥</string>
+    <string name="translator_test_failed">无法翻译：%1$s</string>
+    <string name="crash_title">Plonker 已停止运行</string>
+    <string name="crash_body">出现了问题，Plonker 不得不关闭。将此报告粘贴到 GitHub issue 中有助于修复问题。</string>
+    <string name="crash_report">崩溃报告</string>
+    <string name="crash_report_missing">无法读取报告。</string>
+    <string name="crash_copy">复制报告</string>
+    <string name="crash_copied">已复制报告</string>
+    <string name="crash_copied_for_issue">已复制报告，请将其粘贴到新的 issue 中。</string>
+    <string name="crash_report_issue">在 GitHub 上报告</string>
+    <string name="crash_restart">重新启动</string>
+    <string name="crash_notice_title">Plonker 意外关闭</string>
+    <string name="crash_notice_body">上次它在后台运行时停止了。报告会显示出错的原因，你可以将其分享到 GitHub。</string>
+    <string name="crash_notice_view">查看报告</string>
     <string name="log_copied">日志已复制 · %1$d 行</string>
     <string name="sign_in_youtube_music">登录 YouTube Music</string>
     <string name="sign_in_discord">登录 Discord</string>
@@ -200,11 +299,13 @@
     <string name="skip_silence_float_subtitle">32 位浮点输出时不可用</string>
     <string name="equalizer">均衡器</string>
     <string name="equalizer_subtitle">设备的系统面板</string>
+    <string name="show_best_part">精彩片段按钮</string>
+    <string name="show_best_part_subtitle">封面上的按钮，可跳转到歌曲中被重复播放最多的部分</string>
     <string name="show_nerd_stats">显示技术统计信息</string>
     <string name="show_nerd_stats_subtitle">在播放器上显示编解码器、比特率和采样率</string>
     <string name="theme">主题</string>
     <string name="reduce_animation">减少动画</string>
-    <string name="reduce_animation_subtitle">让主播放器的渐变保持静止，而不是流动</string>
+    <string name="reduce_animation_subtitle">停止播放器的流动渐变、闪光、光晕和动态封面</string>
     <string name="reduce_dynamic_blur">减少动态模糊</string>
     <string name="reduce_dynamic_blur_subtitle">在整个应用中用纯色填充替代磨砂玻璃效果</string>
     <string name="reduce_dynamic_blur_battery_saver">省电模式开启时自动启用</string>
@@ -214,6 +315,10 @@
     <string name="animated_cover_art">动态封面</string>
     <string name="synced_lyrics">同步歌词</string>
     <string name="synced_lyrics_subtitle">随着演唱在播放器上高亮显示歌词</string>
+    <string name="hide_lyrics_preview">隐藏歌词预览</string>
+    <string name="hide_lyrics_preview_subtitle">隐藏播放器上的歌词行</string>
+    <string name="coloros_lock_screen_lyrics">锁屏歌词</string>
+    <string name="coloros_lock_screen_lyrics_subtitle">在锁屏上以正在演唱的歌词行替换歌曲名</string>
     <string name="lyrics_sources">歌词来源</string>
     <string name="song_cache_limit">歌曲缓存上限</string>
     <string name="clear_song_cache">清除歌曲缓存</string>
@@ -242,9 +347,19 @@
     <string name="full_screen_cover_art_subtitle">让封面延伸至播放器边缘，而不是显示为方形</string>
     <string name="full_screen_detail_cover">全屏专辑/歌单封面</string>
     <string name="full_screen_detail_cover_subtitle">让专辑和歌单封面延伸至页面边缘，而不是显示为方形</string>
+    <string name="show_total_duration">显示总时长</string>
+    <string name="show_total_duration_subtitle">显示歌曲的完整时长，而不是剩余时间</string>
+    <string name="waveform_seek_bar">波形进度条</string>
+    <string name="waveform_seek_bar_subtitle">播放时，进度条已播放的部分会泛起波浪</string>
+    <string name="like_animation">喜欢动画</string>
+    <string name="like_animation_subtitle">喜欢歌曲时爱心会飞向封面，取消喜欢时爱心会碎裂</string>
     <string name="animated_cover_art_subtitle">播放部分发行版自带的循环视频，而不是静态封面</string>
+    <string name="disable_artist_video">关闭艺人循环视频</string>
+    <string name="disable_artist_video_subtitle">在艺人页面和首页精选推荐中显示静态照片，而不是循环视频</string>
     <string name="dont_repeat_songs_subtitle">自动播放不会在本次会话中重复推荐已播放或已推荐过的歌曲</string>
     <string name="download_quality_subtitle">无论何种网络连接，每首曲目均为%1$s</string>
+    <string name="ask_download_quality">每首歌都询问</string>
+    <string name="ask_download_quality_subtitle">下载单首歌曲时选择音质。专辑和播放列表使用上方的设置。</string>
     <string name="filter_non_music_audio">过滤非音乐音频</string>
     <string name="filter_non_music_audio_subtitle">隐藏时长低于 30 秒的片段、WAV 文件、语音备忘录、录音和系统提示音</string>
     <string name="performance">性能</string>
@@ -321,6 +436,13 @@
     <string name="couldnt_load_tracks">无法加载这些曲目</string>
     <string name="wifi_only_download_refusal">下载已限制为仅使用 Wi-Fi。请在设置中关闭此项以使用移动数据。</string>
     <string name="pinned_playlist_limit">最多只能固定 %1$d 个播放列表</string>
+    <string name="playlist_tags">标签</string>
+    <string name="playlist_tags_subtitle">用来整理资料库里的播放列表</string>
+    <string name="playlist_tags_new">新标签</string>
+    <string name="playlist_tags_add">添加标签</string>
+    <string name="playlist_tags_taken">已有这个标签</string>
+    <string name="playlist_tags_empty">还没有标签。在上方输入一个名称。</string>
+    <string name="playlist_tags_delete">删除标签</string>
     <string name="downloaded_playlist">已下载的播放列表</string>
     <string name="library_sign_in_description">登录 Google 账号即可查看你喜欢的歌曲、播放列表和 YouTube Music 历史记录。</string>
     <string name="downloads_progress">下载 · %1$d%%</string>
@@ -381,6 +503,10 @@
     <string name="integrate_spotify_canvas">设置 Spotify Canvas</string>
     <string name="lastfm_login">Last.fm 登录</string>
     <string name="lastfm_login_description">使用你的 Last.fm 账号登录以启用 Scrobbling。</string>
+    <string name="lastfm_waiting_for_approval">在 Last.fm 页面上允许 Plonker，然后回到这里。其余步骤会自动完成。</string>
+    <string name="lastfm_continue_in_browser">前往 Last.fm 继续</string>
+    <string name="lastfm_open_again">再次打开 Last.fm</string>
+    <string name="lastfm_sign_in_expired">此次登录已过期。点按“前往 Last.fm 继续”重试。</string>
     <string name="lastfm_now_playing_subtitle">将你正在收听的内容更新到 Last.fm</string>
     <string name="lead_with_song">优先显示歌曲</string>
     <string name="lead_with_song_subtitle">将歌曲标题显示在粗体行，而不是艺人名</string>
@@ -500,8 +626,14 @@
     <string name="listen_most_around">你通常在%1$s左右收听最多。</string>
     <string name="lyrics_share_title">分享歌词</string>
     <string name="lyrics_share_description">你选中的几行，连同封面排在一张卡片上。</string>
-    <string name="lyrics_share_story">转为快拍尺寸</string>
-    <string name="lyrics_share_story_revert">恢复为卡片</string>
+    <string name="lyrics_share_story">转为快拍</string>
+    <string name="lyrics_share_story_revert">转为卡片</string>
+    <string name="lyrics_share_canvas">动态封面</string>
+    <string name="lyrics_share_video">视频</string>
+    <string name="lyrics_share_image">图片</string>
+    <string name="lyrics_share_saving">正在保存…</string>
+    <string name="lyrics_share_gradient">渐变</string>
+    <string name="lyrics_share_show_logo">显示 Plonker 标志</string>
     <string name="listening_shape">你的收听规律</string>
     <string name="member_since">加入时间</string>
     <string name="member_since_value">加入时间：%1$s</string>
@@ -605,6 +737,12 @@
     <string name="smb_folder_hint">文件夹（可选）</string>
     <string name="smb_disconnect">断开连接</string>
     <string name="smb_test_failed">无法连接：%1$s</string>
+    <string name="jellyfin_subtitle">你 Jellyfin 服务器上的音乐</string>
+    <string name="jellyfin_empty">Jellyfin 服务器上没有找到歌曲。请在“来源”中检查服务器。</string>
+    <string name="jellyfin_description">将 Plonker 连接到 Jellyfin 服务器，播放其中的音乐库。歌曲保留标签和封面，并以原始文件播放，包括无损文件。</string>
+    <string name="subsonic_subtitle">你 Navidrome 或 Subsonic 服务器上的音乐</string>
+    <string name="subsonic_empty">Subsonic 服务器上没有找到歌曲。请在“来源”中检查服务器。</string>
+    <string name="subsonic_description">将 Plonker 连接到 Navidrome，或任何支持 Subsonic API 的服务器，例如 Gonic 或 Airsonic。歌曲以原始文件播放，包括无损文件。</string>
     <string name="playlist">播放列表</string>
     <string name="open">打开</string>
     <string name="open_playlist">打开播放列表</string>
@@ -629,7 +767,7 @@
     <string name="no_lyrics_sources_enabled">无。将不会获取歌词。</string>
     <string name="song_cache_large_subtitle">最多在磁盘上保留 %1$s 的已下载音频，这可能会占用较多可用空间。</string>
     <string name="song_cache_limit_subtitle">将已下载的音频保留在磁盘上，以便即时跳转和重播</string>
-    <string name="replay_genres_enabled_subtitle">向 Last.fm 请求艺人的流派信息，仅会发送艺人名称。</string>
+    <string name="replay_genres_enabled_subtitle">向 MusicBrainz 请求艺人的流派信息，仅会发送艺人名称。</string>
     <string name="replay_genres_disabled_subtitle">关闭此项时，Replay 的流派图表将保持隐藏</string>
     <string name="swipe_plays_next">滑动歌曲后将其设为下一首播放</string>
     <string name="swipe_adds_to_queue">关闭后，滑动会将歌曲添加到播放队列末尾</string>
@@ -727,6 +865,10 @@
     <string name="listen_together_host_only_subtitle">其他人一起收听，并可在自己的设备上暂停</string>
     <string name="listen_together_host_only_notice">只有主持人可以控制音乐</string>
     <string name="listen_together_leave">离开派对</string>
+    <string name="auto_party_leave_confirm">再次点按即可退出</string>
+    <string name="auto_local_permission_title">允许访问手机上的音乐</string>
+    <string name="auto_local_permission_subtitle">在手机上打开 Plonker 以允许访问</string>
+    <string name="auto_party_ended">派对已结束</string>
     <string name="listen_together_leave_subtitle">其他人继续收听</string>
     <string name="listen_together_reconnecting">正在重新连接…</string>
     <string name="listen_together_syncing_clock">正在校准时钟…</string>
@@ -836,6 +978,8 @@
     <string name="export_compatible_downloads">导出兼容的下载</string>
     <string name="sync_downloaded_playlists">保持播放列表更新</string>
     <string name="sync_downloaded_playlists_subtitle">每天检查两次，并下载已下载播放列表中新添加的歌曲</string>
+    <string name="download_liked_songs">下载喜欢的歌曲</string>
+    <string name="download_liked_songs_subtitle">下载你喜欢的音乐，以及今后你喜欢的每首歌曲</string>
     <string name="playlist_sync_ask_title">%1$s 有新歌曲：%2$d</string>
     <string name="playlist_sync_ask_text">点按即可下载</string>
     <string name="playlist_sync_done_title">已添加到 %1$s：%2$d</string>
@@ -1017,39 +1161,31 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
+    <string name="auto_liked">喜欢的歌曲</string>
 
-    <string name="auto_recents">Recent</string>
+    <string name="auto_login_title">在手机上登录 YouTube</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_login_subtitle">在手机上打开 Plonker 以登录</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_empty_recents_title">没有最近播放的歌曲</string>
 
     <string name="auto_login_subtitle">Open RedMusic on your phone to sign in</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_playlists_title">没有可用的播放列表</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_playlists_subtitle">请检查网络连接后重试</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
+    <string name="auto_empty_liked_title">没有喜欢的歌曲</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_liked_subtitle">你喜欢的歌曲将显示在这里</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_offline_title">没有离线歌曲</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_offline_subtitle">在手机上下载歌曲，即可在这里收听</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_unavailable_title">内容不可用</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
-
-    <string name="auto_empty_offline_title">No offline songs</string>
-
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
-
-    <string name="auto_unavailable_title">Content unavailable</string>
-
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">请重新打开文件夹后重试</string>
 
     <string name="settings_search_hint">Search settings</string>
 
@@ -1064,8 +1200,8 @@
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the song instead of its video. Installed addons are tried first, then YouTube Music\'s audio version, and the next song in the queue is prepared ahead of time</string>
     <string name="smart_version_alignment">智能音频对齐</string>
     <string name="smart_version_alignment_subtitle">分析音频波形，精确匹配对应的播放时刻</string>
 
@@ -1255,6 +1391,9 @@
     <string name="source_needs_update">此插件已过时。目前仍可使用，但请让开发者按照最新的 RedMusic 插件文档进行更新。</string>
     <string name="source_outdated">插件已过时</string>
     <string name="source_needs_lossless_bt_codec">需要无损输出 · 蓝牙当前为 %1$s；请使用支持无损的设备</string>
+    <string name="bt_codec_upgrade_title">切换到 %1$s</string>
+    <string name="bt_codec_upgrade_detail">你的耳机支持 %1$s，但手机正在使用 %2$s。点按打开开发者选项，然后将蓝牙音频编解码器设为 %1$s。</string>
+    <string name="bt_codec_upgrade_detail_enable">你的耳机支持 %1$s，但手机正在使用 %2$s。点按打开“关于手机”，连续点按版本号 7 次开启开发者选项，然后将蓝牙音频编解码器设为 %1$s。</string>
     <string name="source_needs_lossless_bt_unknown">需要无损输出 · 无法识别正在使用的蓝牙编解码器</string>
     <string name="source_downloads_on">允许下载</string>
     <string name="source_downloads_off">仅限在线播放</string>
@@ -1425,6 +1564,8 @@
     <string name="dac_volume_subtitle">在 DAC 本身上设置；音乐数据不会被缩放</string>
     <string name="usb_allow_fixed_volume">允许无音量控制的 DAC</string>
     <string name="usb_allow_fixed_volume_subtitle">否则此类 DAC 将通过普通输出播放</string>
+    <string name="bit_perfect_soft_volume">在 Plonker 中调节音量</string>
+    <string name="bit_perfect_soft_volume_subtitle">适用于以最大音量播放 USB DAC 的手机。低于最大音量时，Plonker 会缩放音乐数据，因此不再是比特完美。如果手机音量已能控制 DAC，请关闭此项。</string>
     <string name="usb_allow_fixed_volume_confirm_title">以满刻度播放？</string>
     <string name="usb_allow_fixed_volume_confirm_message">RedMusic 无法设置此类 DAC 的音量，因此它会以满刻度播放，只有 DAC 自身的旋钮（如果有）才能控制响度。使用灵敏的耳机时，声音可能大到危险。</string>
     <string name="convert_for_limited_dac">为低规格 DAC 转换</string>
@@ -1434,6 +1575,7 @@
     <string name="bit_perfect_status_active">%1$s · %2$s kHz · %3$d 位</string>
     <string name="bit_perfect_status_dac_limited">%1$s · %2$s kHz · %3$d 位 · DAC 上限，由此曲目的格式转换而来</string>
     <string name="bit_perfect_status_inexact">%1$s · 不精确：此音源不是无损 PCM</string>
+    <string name="bit_perfect_status_turned_down">%1$s · %2$s kHz · %3$d 位 · 已在 Plonker 中调低音量，最大音量时为比特完美</string>
     <string name="bit_perfect_status_waiting">正在等待受支持输出上的无损曲目</string>
     <string name="bit_perfect_status_unavailable">此曲目不可用（%1$s）</string>
     <string name="playback_speed">播放速度</string>
@@ -1468,4 +1610,168 @@
     <string name="equalizer_import_error">无法解析均衡器滤波器文本</string>
     <string name="equalizer_direct_input_title">设置 %s 增益</string>
     <string name="equalizer_direct_input_hint">输入增益 (-12.0 至 +12.0 dB)</string>
+    <string name="equalizer_headphones">耳机</string>
+    <string name="equalizer_headphones_subtitle">使用 AutoEQ 针对你的型号校正</string>
+    <string name="autoeq_search_hint">搜索耳机型号</string>
+    <string name="autoeq_footer">由 AutoEQ 为约 8,800 款耳机测得的曲线，已拟合到七个频段。首次打开此页面时会下载列表。</string>
+    <string name="autoeq_loading">正在加载耳机列表…</string>
+    <string name="autoeq_load_failed">无法加载耳机列表</string>
+    <string name="autoeq_no_results">没有匹配的耳机</string>
+    <string name="autoeq_applied">已应用 %1$s</string>
+    <string name="autoeq_apply_failed">无法加载该耳机的曲线</string>
+    <string name="webdav_cleartext_warning">这是连接到你网络之外服务器的未加密 http://，你的密码和音乐将以明文传输。如果服务器支持，请使用 https://。</string>
+    <string name="export_m3u">导出为 M3U</string>
+    <string name="m3u_export_failed">无法写入播放列表文件</string>
+    <string name="m3u_import_done">已导入 %1$s · %2$d 首歌曲</string>
+    <string name="m3u_import_failed">该文件中没有找到歌曲</string>
+    <string name="m3u_import_default_title">导入的播放列表</string>
+    <string name="flow_subtitle">你的无尽合辑</string>
+    <string name="flow_card_subtitle">来自你喜欢的歌曲，再加上新发现</string>
+    <string name="flow_meta_growing">%1$d 首 · 持续播放</string>
+    <string name="flow_meta_saved">%1$d 首 · 已存为播放列表</string>
+    <string name="flow_new_mix">换一批</string>
+    <string name="flow_ban">不在 Flow 中播放</string>
+    <string name="flow_tuner">调节器</string>
+    <string name="flow_save">存为播放列表</string>
+    <string name="flow_personal">熟悉</string>
+    <string name="flow_adventurous">探索</string>
+    <string name="flow_discovery_subtitle">合辑中新歌所占的比例</string>
+    <string name="flow_alltime">全部时间</string>
+    <string name="flow_recent">近期</string>
+    <string name="flow_memory_subtitle">偏重长久以来的最爱，还是最近常听的歌曲</string>
+    <string name="flow_genres">曲风</string>
+    <string name="flow_apply">应用</string>
+    <string name="flow_locked_title">收藏达到 %1$d 个即可开启 Flow</string>
+    <string name="flow_locked_subtitle">再喜欢 %1$d 首歌曲，或关注更多艺人，即可开启。</string>
+    <string name="flow_banned">已从 Flow 排除</string>
+    <string name="flow_save_default_name">我的 Flow</string>
+    <string name="flow_saved">Flow 已保存到你的播放列表</string>
+    <string name="flow_saved_on_device">Flow 已作为播放列表保存到此设备</string>
+    <string name="tidal_url_description">粘贴兼容 hifi-api 的 Tidal Hi-Fi API 实例网址。Plonker 会优先尝试该网址，再回退到健康的社区实例。</string>
+    <string name="tidal_auto_update">自动更新实例列表</string>
+    <string name="tidal_auto_update_subtitle">每天刷新社区实例池；关闭后仅使用你的主网址</string>
+    <plurals name="queue_removed_count">
+        <item quantity="other">已移除 %1$d 首歌曲</item>
+    </plurals>
+    <!-- Replay year story -->
+    <string name="replay_year_open">打开你的 %1$s 年度回顾</string>
+    <string name="replay_year_building">正在生成你的年度回顾…</string>
+    <string name="replay_year_opener_start">你在 Plonker 的</string>
+    <string name="replay_year_opener_end">年</string>
+    <string name="replay_year_opener_detail">一起回顾你听过的音乐吧。</string>
+    <string name="replay_year_minutes_start">今年你一共听了</string>
+    <plurals name="replay_year_minutes_word">
+        <item quantity="other">分钟</item>
+    </plurals>
+    <string name="replay_year_minutes_days_start">相当于</string>
+    <string name="replay_year_minutes_days_value">%1$s 天</string>
+    <string name="replay_year_minutes_hours_value">%1$s 小时</string>
+    <string name="replay_year_minutes_days_end">的音乐。</string>
+    <string name="replay_year_busiest_start">你听歌最多的一天是</string>
+    <string name="replay_year_busiest_minutes">一天内听了 %1$s 分钟音乐</string>
+    <string name="replay_year_busiest_song">主要是 %1$s</string>
+    <string name="replay_year_clock_start">你最活跃的时间大约是</string>
+    <string name="replay_year_night_owl">夜猫子</string>
+    <string name="replay_year_night_owl_detail">你的大部分收听都在晚上 10 点之后。</string>
+    <string name="replay_year_early_bird">早起鸟</string>
+    <string name="replay_year_early_bird_detail">你的一天在上午 10 点前就以音乐开始。</string>
+    <string name="replay_year_golden_hour">黄金时刻</string>
+    <string name="replay_year_golden_hour_detail">每到傍晚，音乐就响起。</string>
+    <string name="replay_year_daytime">白日漫游者</string>
+    <string name="replay_year_daytime_detail">你一整天都让音乐响个不停。</string>
+    <string name="replay_year_all_day">全天候</string>
+    <string name="replay_year_all_day_detail">无论早晨、中午还是夜晚，总有音乐在播放。</string>
+    <string name="replay_year_genres_start">你今年的声音</string>
+    <string name="replay_year_artist_start">你今年最常听的艺人是…</string>
+    <string name="replay_year_minutes_together">共同度过 %1$s 分钟</string>
+    <string name="replay_year_top_artists">你的热门艺人</string>
+    <string name="replay_year_song_start">还有你的年度歌曲…</string>
+    <plurals name="replay_year_played_times">
+        <item quantity="other">播放 %1$s 次</item>
+    </plurals>
+    <string name="replay_year_top_songs">你的其他热门歌曲</string>
+    <string name="replay_year_albums">你沉浸其中的专辑</string>
+    <string name="replay_year_months">你的一年，逐月回顾</string>
+    <string name="replay_year_discovery_start">今年你探索了</string>
+    <plurals name="replay_year_songs_word">
+        <item quantity="other">首歌曲</item>
+    </plurals>
+    <plurals name="replay_year_artists_word">
+        <item quantity="other">位艺人</item>
+    </plurals>
+    <plurals name="replay_year_albums_word">
+        <item quantity="other">张专辑</item>
+    </plurals>
+    <string name="replay_year_summary_title">你的 %1$s</string>
+    <string name="replay_year_summary_artists">热门艺人</string>
+    <string name="replay_year_summary_songs">热门歌曲</string>
+    <string name="replay_year_summary_minutes">收听分钟数</string>
+    <string name="replay_year_mute">将故事静音</string>
+    <string name="replay_year_unmute">取消故事静音</string>
+    <!-- Google Drive backup (DriveBackupScreen, DriveDevicesScreen) -->
+    <string name="drive_backup_title">Google 云端硬盘备份</string>
+    <string name="drive_backup_unavailable">Google 云端硬盘备份需要 Google Play 服务，但此设备没有。</string>
+    <string name="drive_backup_never">从未</string>
+    <string name="drive_restore_failed">恢复失败：%1$s</string>
+    <string name="drive_account_header">Google 账号</string>
+    <string name="drive_connect_failed">无法连接：%1$s</string>
+    <string name="drive_connect">连接 Google 云端硬盘</string>
+    <string name="drive_connect_subtitle">选择此手机上的一个账号用于备份</string>
+    <string name="drive_sign_in_again_subtitle">Google 云端硬盘的访问权限已被移除。请重新登录以继续备份。</string>
+    <string name="drive_sign_in_again">登录</string>
+    <string name="drive_restore_header">恢复</string>
+    <string name="drive_backup_footer">备份保存在你 Google 云端硬盘中的隐藏应用文件夹里，并占用云端硬盘存储空间。绝不包含密码和登录信息。如需删除，请打开云端硬盘 → 设置 → 管理应用。</string>
+    <string name="drive_restore_connect_first">请先连接 Google 账号</string>
+    <string name="drive_restore_action">恢复</string>
+    <string name="drive_disconnect_confirm_title">要断开 Google 云端硬盘吗？</string>
+    <string name="drive_backup_restoring">正在恢复…</string>
+    <string name="drive_frequency_daily">每天</string>
+    <string name="drive_frequency_weekly">每周</string>
+    <string name="drive_frequency_monthly">每月</string>
+    <string name="drive_auto_sync_header">自动同步</string>
+    <string name="drive_auto_sync_footer">在电量不低时，此手机会在后台上传自己的收听记录，并下载你其他设备的记录。手动同步也会计入计划。</string>
+    <string name="drive_choose_device">选择此手机的设备</string>
+    <string name="drive_choose_device_subtitle">作为新设备备份，或恢复为云端硬盘中已有的设备</string>
+    <string name="drive_device_not_set">选择设备</string>
+    <string name="drive_device_synced">同步于 %1$s</string>
+    <string name="drive_devices_checking">正在查找设备…</string>
+    <string name="drive_devices_failed">无法加载设备：%1$s</string>
+    <string name="drive_devices_footer">所有设备的收听记录会在 Replay 中合计。点按设备可删除其备份。</string>
+    <string name="drive_devices_header">设备</string>
+    <string name="drive_devices_none">此账号中还没有设备</string>
+    <string name="drive_devices_none_other">此账号中还没有其他设备</string>
+    <string name="drive_devices_title">备份或恢复为</string>
+    <string name="drive_forked_notice">另一部手机已恢复为此设备，因此此手机现在以 %1$s 的身份同步。</string>
+    <string name="drive_new_device">作为新设备备份</string>
+    <string name="drive_new_device_footer">此手机的收听记录将作为独立设备保存，你其他设备的收听记录会在 Replay 中一并合计。</string>
+    <string name="drive_remove_confirm_title">要删除 %1$s 的备份吗？</string>
+    <string name="drive_remove_confirm_body">它的备份将从 Google 云端硬盘中删除，其收听记录也会从你所有设备的 Replay 中移除。此操作无法撤消。</string>
+    <string name="drive_delete_mine_body">这部手机的备份将从 Google 云端硬盘中删除，并关闭自动同步。这部手机上的 Replay 会保留所有记录，点按“立即同步”即可创建新的备份。</string>
+    <string name="drive_rename">重命名</string>
+    <string name="drive_rename_title">重命名此手机</string>
+    <string name="drive_rename_message">你的其他设备将以此名称显示此手机。</string>
+    <string name="drive_restore_as_done">现以 %1$s 的身份同步 · %2$s</string>
+    <string name="drive_restore_as_footer">此手机将成为你选择的设备：该设备的收听记录和设置会替换此手机上的。</string>
+    <string name="drive_restore_as_header">恢复为</string>
+    <string name="drive_restore_as_subtitle">选择云端硬盘中的一个设备以继续使用</string>
+    <string name="drive_restore_as_title">恢复为其他设备</string>
+    <string name="drive_sync_done">刚刚已同步</string>
+    <string name="drive_sync_downloading">正在从 %1$s 下载 · 第 %2$d 个，共 %3$d 个</string>
+    <string name="drive_sync_failed">同步失败：%1$s</string>
+    <string name="drive_sync_last">上次同步</string>
+    <string name="drive_sync_now">立即同步</string>
+    <string name="drive_sync_preparing">正在准备同步…</string>
+    <string name="drive_sync_uploading">正在上传第 %1$d 个月，共 %2$d 个月</string>
+    <string name="drive_this_phone">此手机</string>
+    <string name="drive_this_phone_header">此手机</string>
+    <string name="drive_this_phone_subtitle">此手机备份所用的设备</string>
+    <string name="drive_restore_confirm_title">要恢复为 %1$s 吗？</string>
+    <string name="drive_restore_confirm_body">此手机将成为 %1$s。该设备的收听记录和设置会替换此手机上的，此后此手机将以 %1$s 的身份同步。不包含登录信息。</string>
+    <string name="drive_disconnect_confirm_body">同步将停止。云端硬盘中的内容会保留，在重新连接之前，此手机的 Replay 将不再包含你其他设备的收听记录。</string>
+    <string name="drive_backup_row_subtitle">在你的所有设备间备份并同步 Replay</string>
+    <string name="drive_over_cellular">使用移动数据同步</string>
+    <string name="drive_over_cellular_subtitle">关闭时，自动同步会等待 Wi-Fi</string>
+    <!-- Add to playlist: the search box over the list of playlists, and what it says when nothing matches. -->
+    <string name="find_a_playlist">查找播放列表</string>
+    <string name="no_playlists_match">没有与“%1$s”匹配的播放列表</string>
 </resources>

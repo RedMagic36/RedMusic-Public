@@ -3,6 +3,7 @@ package com.music.bitchord.ui.screens.settings
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -15,7 +16,11 @@ import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.icons.SfIcons
+import com.music.bitchord.ui.screens.DriveBackupSettingsRow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun StorageSettingsGroup(
@@ -80,6 +85,7 @@ internal fun StorageSettingsGroup(
         }
         val clearImageCacheTitle = stringResource(R.string.clear_image_cache)
         row(clearImageCacheTitle, "cache", "artwork", "free space") {
+            val scope = rememberCoroutineScope()
             SettingsRow(
                 icon = SfIcons.DeleteSweep,
                 title = clearImageCacheTitle,
@@ -87,8 +93,12 @@ internal fun StorageSettingsGroup(
                 onClick = {
                     val loader = SingletonImageLoader.get(context)
                     loader.memoryCache?.clear()
-                    loader.diskCache?.clear()
-                    Toast.makeText(context, context.getString(R.string.image_cache_cleared), Toast.LENGTH_SHORT).show()
+                    // The disk cache is a walk over every file in it, up to
+                    // its 100 MB: off the main thread, as at app start (C12).
+                    scope.launch {
+                        withContext(Dispatchers.IO) { loader.diskCache?.clear() }
+                        Toast.makeText(context, context.getString(R.string.image_cache_cleared), Toast.LENGTH_SHORT).show()
+                    }
                 },
             )
         }
@@ -103,6 +113,8 @@ internal fun YourDataSettingsGroup(
     onOpenReplay: () -> Unit,
     onExportData: () -> Unit,
     onImportData: () -> Unit,
+    /** Opens [com.music.bitchord.ui.screens.DriveBackupScreen]. */
+    onDriveBackup: () -> Unit,
 ) {
     val replayGenres by AppSettings.replayGenres.collectAsStateWithLifecycle()
 
@@ -151,6 +163,73 @@ internal fun YourDataSettingsGroup(
                 title = importDataTitle,
                 subtitle = importStatus ?: stringResource(R.string.import_data_subtitle),
                 onClick = onImportData,
+            )
+        }
+        val driveBackupTitle = stringResource(R.string.drive_backup_title)
+        row(driveBackupTitle, "backup", "restore", "google", "drive", "cloud", "sync") {
+            DriveBackupSettingsRow(title = driveBackupTitle, onClick = onDriveBackup)
+        }
+    }
+}
+
+/**
+ * What the app keeps a record of, and what it lets out of the screen. Pausing
+ * a history stops it being added to; nothing already in it is removed.
+ */
+@Composable
+internal fun PrivacySettingsGroup(search: SettingsSearch) {
+    val pauseListening by AppSettings.pauseListeningHistory.collectAsStateWithLifecycle()
+    val pauseSearch by AppSettings.pauseSearchHistory.collectAsStateWithLifecycle()
+    val blockScreenshots by AppSettings.blockScreenshots.collectAsStateWithLifecycle()
+
+    SearchableSettingsGroup(
+        search,
+        header = stringResource(R.string.privacy),
+        footer = stringResource(R.string.privacy_footer),
+    ) {
+        val pauseListeningTitle = stringResource(R.string.pause_listening_history)
+        row(pauseListeningTitle, "history", "privacy", "incognito", "scrobble", "replay", "last.fm", "listenbrainz") {
+            SettingsRow(
+                icon = SfIcons.History,
+                title = pauseListeningTitle,
+                subtitle = stringResource(R.string.pause_listening_history_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = pauseListening,
+                        onCheckedChange = AppSettings::setPauseListeningHistory,
+                    )
+                },
+                onClick = { AppSettings.setPauseListeningHistory(!pauseListening) },
+            )
+        }
+        val pauseSearchTitle = stringResource(R.string.pause_search_history)
+        row(pauseSearchTitle, "history", "privacy", "incognito", "search", "recent") {
+            SettingsRow(
+                icon = SfIcons.Search,
+                title = pauseSearchTitle,
+                subtitle = stringResource(R.string.pause_search_history_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = pauseSearch,
+                        onCheckedChange = AppSettings::setPauseSearchHistory,
+                    )
+                },
+                onClick = { AppSettings.setPauseSearchHistory(!pauseSearch) },
+            )
+        }
+        val blockScreenshotsTitle = stringResource(R.string.block_screenshots)
+        row(blockScreenshotsTitle, "privacy", "screenshot", "screen recording", "secure", "recents") {
+            SettingsRow(
+                icon = SfIcons.Lock,
+                title = blockScreenshotsTitle,
+                subtitle = stringResource(R.string.block_screenshots_subtitle),
+                trailing = {
+                    IosSwitch(
+                        checked = blockScreenshots,
+                        onCheckedChange = AppSettings::setBlockScreenshots,
+                    )
+                },
+                onClick = { AppSettings.setBlockScreenshots(!blockScreenshots) },
             )
         }
     }

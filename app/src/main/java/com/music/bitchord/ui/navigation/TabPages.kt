@@ -6,6 +6,7 @@ import com.music.bitchord.ui.components.RecognitionHistorySheet
 import com.music.bitchord.ui.components.RecognitionSheet
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 
@@ -20,9 +21,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.auth.WebSessionMode
+import com.music.bitchord.data.AiChannelFilter
+import com.music.bitchord.data.flow.FlowMood
+import com.music.bitchord.data.flow.FlowRules
+import com.music.bitchord.data.flow.FlowStore
 import com.music.bitchord.data.innertube.InnertubeParser
+import com.music.bitchord.data.model.AiChannelList
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.EntityType
+import com.music.bitchord.data.model.HomeChip
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.SearchHistoryEntity
@@ -31,6 +38,11 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.model.TopPickMood
 import com.music.bitchord.data.model.UiState
+import com.music.bitchord.data.model.withoutExplicit
+import com.music.bitchord.data.model.withoutVideos
+import com.music.bitchord.data.model.withoutExplicitResults
+import com.music.bitchord.data.model.withoutAiChannelResults
+import com.music.bitchord.data.model.withoutAiChannels
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.sources.SourceRegistry
@@ -40,6 +52,7 @@ import com.music.bitchord.playback.QueueSource
 import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.SearchSource
 import com.music.bitchord.ui.components.BrowseTarget
+import com.music.bitchord.ui.components.PlaylistTagsTarget
 import com.music.bitchord.ui.components.topBarHeight
 import com.music.bitchord.ui.replay.ReplayHeroCard
 import com.music.bitchord.ui.replay.ReplayState
@@ -48,11 +61,15 @@ import com.music.bitchord.ui.screens.ExploreScreen
 import com.music.bitchord.ui.screens.HomeScreen
 import com.music.bitchord.ui.screens.LibraryReplayEntry
 import com.music.bitchord.ui.screens.LibraryScreen
+import com.music.bitchord.ui.screens.MixesScreen
 import com.music.bitchord.ui.screens.MoodGenrePlaylistsScreen
+import com.music.bitchord.ui.screens.moodLabel
+import com.music.bitchord.ui.screens.ReplayYearBadge
 import com.music.bitchord.ui.screens.SearchScreen
 import com.music.bitchord.ui.screens.SegmentedControl
 import com.music.bitchord.ui.screens.libraryDeviceItems
 import com.music.bitchord.ui.screens.libraryLinks
+import kotlinx.coroutines.launch
 
 /*
  * The four tab pages. Each collects the view-model and settings flows only it
@@ -85,6 +102,8 @@ class TabActions(
     val pickPlaylistFor: (Song) -> Unit,
     val createPlaylist: () -> Unit,
     val importSpotifyPlaylist: () -> Unit,
+    /** The document picker, for an .m3u to save as a playlist on this device. */
+    val importM3uPlaylist: () -> Unit,
     /** Replay, opened at the page a Library card stands for. */
     val openReplayAt: (ReplayStoryPage) -> Unit,
 )
@@ -103,6 +122,8 @@ fun HomeTab(
     signedIn: Boolean,
     artworkMotion: Boolean,
     listPadding: PaddingValues,
+    /** The Replay year story's button beside the wordmark, or null for none. */
+    replayYear: ReplayYearBadge? = null,
 ) {
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
@@ -114,9 +135,56 @@ fun HomeTab(
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     var signInBannerDismissed by rememberSaveable { mutableStateOf(false) }
+    val flowStatus by viewModel.flowStatus.collectAsStateWithLifecycle()
+    val flowCover by viewModel.flowCover.collectAsStateWithLifecycle()
+    val flowMood by FlowStore.mood.collectAsStateWithLifecycle()
+    // Flow's card, once Flow is open to the listener: it wears the mix's own
+    // first cover and, when a mood is on, the mood's name.
+    val flowShelf = if (flowStatus.unlocked) {
+        val flowName = stringResource(R.string.flow)
+        HomeShelf(
+            title = stringResource(R.string.flow_subtitle),
+            items = listOf(
+                ShelfItem(
+                    title = if (flowMood == FlowMood.FLOW) flowName else "$flowName · ${moodLabel(flowMood)}",
+                    subtitle = stringResource(R.string.flow_card_subtitle),
+                    thumbnailUrl = flowCover,
+                    videoId = null,
+                    browseId = FlowRules.FLOW_BROWSE_ID,
+                ),
+            ),
+        )
+    } else {
+        null
+    }
+    val homeState = remember(visibleHomeState, flowShelf) { withFlowShelf(visibleHomeState, flowShelf) }
+    // YouTube Music's chips over the feed: Energize, Workout, Relax and the
+    // rest. A chip's feed is YouTube's own, so it goes through Home's filters
+    // too, while Flow, Top Picks and the moods, the page's own shelves, step
+    // aside. Offline there is nothing to narrow, so the chips step aside
+    // instead. (Adapted from BitChord, https://github.com/kushagrasinghx/BitChord,
+    // GNU GPL v3.)
+    val homeChips by viewModel.homeChips.collectAsStateWithLifecycle()
+    val selectedHomeChip by viewModel.selectedHomeChip.collectAsStateWithLifecycle()
+    val homeChipFeed by viewModel.homeChipFeed.collectAsStateWithLifecycle()
+    val homeChipLoadingMore by viewModel.homeChipLoadingMore.collectAsStateWithLifecycle()
+    val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
+    val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
+    val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
+    val offline by AppSettings.effectiveOffline.collectAsStateWithLifecycle()
+    val chip = selectedHomeChip.takeUnless { offline }
+    val chipState = remember(homeChipFeed, hideHomeVideos, hideExplicit, aiChannels) {
+        filteredChipFeed(homeChipFeed, hideVideos = hideHomeVideos, hideExplicit = hideExplicit, aiChannels = aiChannels)
+    }
+    val scope = rememberCoroutineScope()
+    val selectChip: (HomeChip?) -> Unit = { picked ->
+        viewModel.selectHomeChip(picked)
+        // The chips are at the head of the feed; a new feed starts there.
+        scope.launch { homeListState.scrollToItem(0) }
+    }
     with(alerts) { with(overlays) { with(actions) {
         HomeScreen(
-            state = visibleHomeState,
+            state = if (chip != null) chipState else homeState,
             listState = homeListState,
             currentSong = player.song,
             isPlaying = player.isPlaying,
@@ -132,6 +200,8 @@ fun HomeTab(
                 // property declared in another module.
                 val browseId = item.browseId
                 when {
+                    // Flow's card only opens the page: Play there is what plays.
+                    browseId == FlowRules.FLOW_BROWSE_ID -> navigator.push(AppRoute.Flow)
                     song != null -> playRadio(
                         song,
                         QueueSource(shelfTitle, PlaybackSourceType.HOME),
@@ -144,14 +214,18 @@ fun HomeTab(
                     )
                 }
             },
-            onItemLongPress = onShelfLongPress,
-            onRetry = viewModel::loadHome,
+            // Flow's card is a page, not a playlist, so it has no menu to hold for.
+            onItemLongPress = { item -> if (item.browseId != FlowRules.FLOW_BROWSE_ID) onShelfLongPress(item) },
+            onRetry = { chip?.let(viewModel::selectHomeChip) ?: viewModel.loadHome() },
             refreshing = MainViewModel.Feed.HOME in refreshing,
             onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
             pullState = homePull,
             contentPadding = listPadding,
-            onLoadMore = viewModel::loadMoreHome,
-            loadingMore = homeLoadingMore,
+            onLoadMore = if (chip != null) viewModel::loadMoreHomeChip else viewModel::loadMoreHome,
+            loadingMore = if (chip != null) homeChipLoadingMore else homeLoadingMore,
+            chips = homeChips,
+            selectedChip = chip,
+            onChipSelect = selectChip.takeUnless { offline },
             recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideRecents,
             topPicks = topPicks,
             topPicksLoading = topPicksLoading,
@@ -162,6 +236,7 @@ fun HomeTab(
             onMoodsShowAll = { navigator.push(AppRoute.Moods) },
             // Nothing on Home is seen while the greeting covers it.
             artworkMotion = artworkMotion,
+            replayYear = replayYear,
             onTopPickLongPress = { pick ->
                 pick.browseId?.let { browseId ->
                     onShelfLongPress(
@@ -179,6 +254,37 @@ fun HomeTab(
     } } }
 }
 
+/**
+ * A Home chip's feed as Home shows it: without music videos, explicit cards
+ * or cards by [aiChannels] when those are hidden, as the whole feed is.
+ * Anything but a loaded feed, or no filter on, is left as it is.
+ */
+internal fun filteredChipFeed(
+    state: UiState<List<HomeShelf>>,
+    hideVideos: Boolean,
+    hideExplicit: Boolean,
+    aiChannels: AiChannelList? = null,
+): UiState<List<HomeShelf>> {
+    if (state !is UiState.Success || (!hideVideos && !hideExplicit && aiChannels == null)) return state
+    var shelves = state.data
+    if (hideVideos) shelves = shelves.withoutVideos()
+    if (hideExplicit) shelves = shelves.withoutExplicit()
+    if (aiChannels != null) shelves = shelves.withoutAiChannels(aiChannels)
+    return UiState.Success(shelves)
+}
+
+/**
+ * Home with Flow's shelf in it, when there is one: after the feed's lead
+ * shelf, so Recents keeps the top and Find Your Mood still follows it, as
+ * [HomeScreen] lays them out. Anything but a loaded feed is left as it is.
+ */
+internal fun withFlowShelf(state: UiState<List<HomeShelf>>, flow: HomeShelf?): UiState<List<HomeShelf>> {
+    if (flow == null || state !is UiState.Success) return state
+    val shelves = state.data
+    val at = minOf(1, shelves.size)
+    return UiState.Success(shelves.take(at) + flow + shelves.drop(at))
+}
+
 @Composable
 fun ExploreTab(
     viewModel: MainViewModel,
@@ -194,7 +300,18 @@ fun ExploreTab(
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val exploreState by viewModel.explore.collectAsStateWithLifecycle()
     val selectedMoodGenre by viewModel.selectedMoodGenre.collectAsStateWithLifecycle()
-    val moodGenreShelves by viewModel.moodGenreShelves.collectAsStateWithLifecycle()
+    val loadedMoodGenreShelves by viewModel.moodGenreShelves.collectAsStateWithLifecycle()
+    // Hide AI-generated music: a mood's playlists are YouTube's picks, as Home's are.
+    val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
+    val moodGenreShelves = remember(loadedMoodGenreShelves, aiChannels) {
+        val loaded = loadedMoodGenreShelves as? UiState.Success
+        val channels = aiChannels
+        if (loaded != null && channels != null) {
+            UiState.Success(loaded.data.withoutAiChannels(channels))
+        } else {
+            loadedMoodGenreShelves
+        }
+    }
     with(alerts) { with(overlays) { with(actions) {
         selectedMoodGenre?.let { category ->
             MoodGenrePlaylistsScreen(
@@ -242,6 +359,51 @@ fun ExploreTab(
     } } }
 }
 
+/**
+ * Radio: YouTube Music's "Mixed for you" mixes, laid out as stations, My
+ * Mixes and a shelf per mood. See [MixesScreen].
+ *
+ * Ported from BitChord (github.com/kushagrasinghx/BitChord, GPL-3.0).
+ */
+@Composable
+fun RadioTab(
+    viewModel: MainViewModel,
+    overlays: AppOverlayState,
+    actions: TabActions,
+    mixesListState: LazyListState,
+    mixesPull: PullToRefreshState,
+    signedIn: Boolean,
+    listPadding: PaddingValues,
+) {
+    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    val mixesState by viewModel.mixes.collectAsStateWithLifecycle()
+    MixesScreen(
+        title = stringResource(R.string.radio),
+        state = mixesState,
+        signedIn = signedIn,
+        listState = mixesListState,
+        // A mix opens as the playlist it is, as its card does on Home and in
+        // the web player.
+        onItemClick = { item ->
+            item.browseId?.let { browseId ->
+                viewModel.openDetail(
+                    browseId = browseId,
+                    title = item.title,
+                    subtitle = item.subtitle,
+                    thumbnailUrl = item.thumbnailUrl,
+                )
+            }
+        },
+        onItemLongPress = actions.onShelfLongPress,
+        onRetry = viewModel::loadMixes,
+        onSignIn = { overlays.webSession = WebSessionMode.SIGN_IN },
+        refreshing = MainViewModel.Feed.MIXES in refreshing,
+        onRefresh = { viewModel.refresh(MainViewModel.Feed.MIXES) },
+        pullState = mixesPull,
+        contentPadding = listPadding,
+    )
+}
+
 @Composable
 fun SearchTab(
     viewModel: MainViewModel,
@@ -259,7 +421,23 @@ fun SearchTab(
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
-    val results by viewModel.results.collectAsStateWithLifecycle()
+    val loadedResults by viewModel.results.collectAsStateWithLifecycle()
+    // Hide Explicit Content leaves explicit songs, albums and singles out, and
+    // Hide AI-generated music whatever AI channels put out.
+    val hideExplicit by AppSettings.hideExplicit.collectAsStateWithLifecycle()
+    val aiChannels by AiChannelFilter.active.collectAsStateWithLifecycle()
+    val results = remember(loadedResults, hideExplicit, aiChannels) {
+        val loaded = loadedResults as? UiState.Success
+        val channels = aiChannels
+        if (loaded == null || (!hideExplicit && channels == null)) {
+            loadedResults
+        } else {
+            var rows = loaded.data
+            if (hideExplicit) rows = rows.withoutExplicitResults()
+            if (channels != null) rows = rows.withoutAiChannelResults(channels)
+            UiState.Success(rows)
+        }
+    }
     val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
     val searchScrollReset by viewModel.searchScrollReset.collectAsStateWithLifecycle()
     val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
@@ -518,6 +696,7 @@ fun LibraryTab(
             onShelfItemLongPress = onBrowseLongPress,
             onNewPlaylist = createPlaylist,
             onImportSpotifyPlaylist = importSpotifyPlaylist,
+            onImportM3uPlaylist = importM3uPlaylist,
             onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
             replay = {
                 LibraryReplayEntry(
@@ -536,6 +715,7 @@ fun LibraryTab(
             contentPadding = listPadding,
             links = libraryLinks(),
             deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
+            onEditTags = { overlays.editingTags = PlaylistTagsTarget() },
         )
     } } }
 }

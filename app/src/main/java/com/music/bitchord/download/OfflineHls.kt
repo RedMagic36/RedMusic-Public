@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * An offline copy of an unencrypted HLS media playlist.  This deliberately
@@ -18,9 +19,18 @@ import java.io.File
  * put in a fresh MP4 (notably FLAC and Dolby variants).
  */
 internal object OfflinePackage {
-    /** Where the package for [id] lives. The name is in every saved record, so it does not change. */
+    /**
+     * Where a new package for [id] goes.
+     *
+     * Named by [offlinePackageDirName] rather than the id's 32-bit hashCode,
+     * which two ids can share: the second download would then replace the
+     * first one's package under its record. A package saved under the old
+     * name keeps working, because every record stores its own path and
+     * nothing recomputes it from the id.
+     * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+     */
     fun directory(context: Context, id: String): File =
-        File(File(context.filesDir, "offline-hls"), id.hashCode().toUInt().toString(16))
+        File(File(context.filesDir, "offline-hls"), offlinePackageDirName(id))
 
     /**
      * Builds a package in a directory beside [root] and puts it in [root]'s
@@ -87,6 +97,11 @@ internal object OfflineHls {
                 }
                 localNames[remote] = local
                 onProgress((index + 1).toLong(), references.distinct().size.toLong())
+                // Segment lengths are not known ahead of the fetch, so this can
+                // only ask for the headroom — but a package that has filled the
+                // device should stop here rather than after the last segment.
+                // (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+                DownloadStore.requireTransferSpace(context, null)
             }
             val localPlaylist = playlist
                 .replace(Regex("""(URI=\")([^\"]+)(\")""")) { match ->
@@ -100,3 +115,12 @@ internal object OfflineHls {
         Uri.fromFile(File(target, "playlist.m3u8"))
     }
 }
+
+/**
+ * Collision-resistant offline package directory name, unlike a 32-bit hashCode.
+ * (Ported from BitChord, github.com/kushagrasinghx/BitChord, GPL-3.0.)
+ */
+internal fun offlinePackageDirName(id: String): String = MessageDigest.getInstance("SHA-256")
+    .digest(id.toByteArray(Charsets.UTF_8))
+    .joinToString("") { "%02x".format(it) }
+    .take(16)

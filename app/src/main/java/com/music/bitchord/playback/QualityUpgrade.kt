@@ -437,13 +437,26 @@ object QualityUpgrade {
     }
 
     suspend fun lookAgain(mediaId: String, playingDurationSec: Int?): SourceStream? {
-        val waiting = pending[mediaId] ?: return null
-        var found: SourceStream? = null
-        /**
-         * Whether the search got as far as an answer, as opposed to being
-         * cancelled on its way to one. The difference is the whole of what
-         * [asked] is allowed to mean.
-         */
+        val candidates = lookAgainCandidates(mediaId, playingDurationSec)
+        val best = candidates.firstOrNull()
+        if (best != null && needsLosslessFollowUp(best.format)) {
+            val waiting = pending[mediaId]
+            if (waiting != null) {
+                val effectiveDurationSec = effectiveTargetDuration(waiting.target.durationSec, playingDurationSec)
+                followUps[mediaId] = waiting.copy(
+                    target = waiting.target.copy(durationSec = effectiveDurationSec),
+                    inFlight = null,
+                    playing = best.format,
+                    servedBy = best.sourceConfigId,
+                )
+            }
+        }
+        return best
+    }
+
+    suspend fun lookAgainCandidates(mediaId: String, playingDurationSec: Int?): List<SourceStream> {
+        val waiting = pending[mediaId] ?: return emptyList()
+        val candidates = mutableListOf<SourceStream>()
         var answered = false
         val expectedSec = waiting.target.durationSec
         val effectiveDurationSec = effectiveTargetDuration(expectedSec, playingDurationSec)
@@ -457,31 +470,11 @@ object QualityUpgrade {
             )
         }
         return try {
-            // The lookup that was still running when the fallback won the race
-            // gets first refusal: what it returns is the stream that would
-            // have played with no seam at all had it been a few seconds
-            // quicker.
-            //
-            // It is not taken on trust, though, and the reason is the whole
-            // difference between where it was going to be used and where it is
-            // used now. The live path's match is made against a runtime
-            // *claimed* by whoever queued the track, and where nothing in the
-            // results agrees with that runtime, [SourceResolver.preferred]
-            // lets the title and artist decide alone — correctly, for picking
-            // what to play from the start. Cutting into a track already
-            // playing is a stricter question, and it gets the stricter test
-            // that [SourceResolver.upgradeFor] applies to its own candidates,
-            // against the length the decoder is reporting. Measured here, the
-            // difference was a 189-second cut swapped into a 163-second song,
-            // which played for five seconds of silence and was then put back.
             waiting.inFlight?.let { lookup ->
                 val late = runCatching { lookup.await() }.getOrNull()
                 val slack = SourceResolver.upgradeSlackSec()
                 val sameLength = late != null &&
                     SourceResolver.sameRecordingAs(late.durationSec, effectiveDurationSec, slack)
-                // The live lookup logs "substituted … at <format>" on finding
-                // this, so a refusal that said nothing read as a swap that had
-                // happened. Named, with both runtimes and the bar between them.
                 if (late != null && !sameLength) {
                     TrackLog.d(
                         TAG,
@@ -494,71 +487,38 @@ object QualityUpgrade {
                 if (late != null && sameLength &&
                     SourceResolver.worthSwapping(late.format, waiting.playing)
                 ) {
-                    found = late
-                    if (needsLosslessFollowUp(late.format)) {
-                        followUps[mediaId] = waiting.copy(
-                            target = waiting.target.copy(durationSec = effectiveDurationSec),
-                            inFlight = null,
-                            playing = late.format,
-                            servedBy = late.sourceConfigId,
-                        )
-                    }
+                    candidates += late
                     answered = true
-                    return late
+                    return candidates
                 }
             }
-            // It finished with nothing better, so the question gets asked
-            // again from scratch — this time waiting on every module, which is
-            // what the live path could not afford to do. The source already
-            // serving the track is left out — see [SourceResolver.upgradeFor].
-            SourceResolver.upgradeFor(
+            val found = SourceResolver.upgradeCandidatesFor(
                 waiting.target.copy(durationSec = effectiveDurationSec),
                 playing = waiting.playing,
                 servedBy = waiting.servedBy?.takeIf { waiting.playing?.isLossless == true },
-            ).also {
-                found = it
-                if (it != null && needsLosslessFollowUp(it.format)) {
-                    followUps[mediaId] = waiting.copy(
-                        target = waiting.target.copy(durationSec = effectiveDurationSec),
-                        inFlight = null,
-                        playing = it.format,
-                        servedBy = it.sourceConfigId,
-                    )
-                }
-                answered = true
-            }
+            ).map { it.second }
+            candidates += found
+            answered = true
+            candidates
         } finally {
             if (answered) {
-                // The question has now been asked, whatever the answer. Leaving
-                // it pending would re-run the whole search on every pause and
-                // resume, and leaving it out of [asked] would let
-                // [adoptUnresolved] offer the same track again at the next
-                // progress sample.
                 pending.remove(mediaId)
                 asked += mediaId
             }
-            // Otherwise the search was cancelled — the queue moved on while it
-            // was still running — and *nothing was learned*. The track is left
-            // exactly as it was found: still pending, still worth asking about
-            // if the listener comes back to it.
-            //
-            // It was not, and that was the single biggest hole in this feature.
-            // Two seconds on another track was enough to record a search that
-            // never finished as a settled "nothing better exists", and the
-            // track then played on at its original bitrate for the rest of the
-            // session with no badge, no search and no way back:
-            //
-            // ```
-            //   21:36:44  'double take' … looking for a better copy
-            //   21:36:46  TIMING track selected: e-9zmBhCfmk
-            //   21:36:48  TIMING track selected: IYOfGK5Zos4   ← and nothing
-            // ```
-            //
-            // Only a *no* ends the race here. A yes leaves the badge up for
-            // the caller to close out when the swap it describes has actually
-            // happened — see this function's own documentation.
-            if (found == null) NerdStats.onLosslessRaceEnd(mediaId)
+            if (candidates.isEmpty()) NerdStats.onLosslessRaceEnd(mediaId)
         }
+    }
+
+    fun recordLossyUpgrade(mediaId: String, stream: SourceStream, target: TrackMatcher.Target? = null) {
+        if (!needsLosslessFollowUp(stream.format)) return
+        val existing = followUps[mediaId] ?: pending[mediaId]
+        val baseTarget = target ?: existing?.target ?: return
+        followUps[mediaId] = Pending(
+            target = baseTarget,
+            inFlight = null,
+            playing = stream.format,
+            servedBy = stream.sourceConfigId,
+        )
     }
 
     /**

@@ -107,6 +107,13 @@ enum class LyricsSource(
         wordSynced = false,
         hidden = true,
     ),
+    // Ahead of KuGou, which covers the same part of the world: where both
+    // have a song, NetEase usually has it word by word.
+    NETEASE(
+        label = "NetEase",
+        detail = "Word by word for much of its Chinese, Japanese and Korean catalogue",
+        wordSynced = true,
+    ),
     KUGOU(
         label = "KuGou",
         detail = "Whole lines, strong outside the English catalogue",

@@ -70,6 +70,7 @@ import androidx.compose.material.icons.rounded.Storage
 import com.music.bitchord.ui.icons.BitChordIcons
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.model.CARD_ART_PX
+import com.music.bitchord.data.model.HomeChip
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.ShelfItem
@@ -82,6 +83,7 @@ import java.util.Locale
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.components.MessageState
 import com.music.bitchord.ui.components.PAGE_GUTTER
+import com.music.bitchord.ui.components.PillSegmentedControl
 import com.music.bitchord.ui.components.RowMoreButton
 import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
@@ -165,7 +167,22 @@ fun HomeScreen(
     artworkMotion: Boolean = true,
     signInBannerDismissed: Boolean = false,
     onDismissSignInBanner: (() -> Unit)? = null,
+    /** The Replay year story's button beside the wordmark, or null for none. See [ReplayYearButton]. */
+    replayYear: ReplayYearBadge? = null,
+    /**
+     * YouTube Music's chips across the top of Home (Energize, Workout,
+     * Relax…). The row is only drawn when [onChipSelect] is set. While one is
+     * [selectedChip], [state] is that chip's feed and the page's own shelves
+     * (Top Picks, Find Your Mood, Recents) step aside, as on the official app.
+     *
+     * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+     */
+    chips: List<HomeChip> = emptyList(),
+    selectedChip: HomeChip? = null,
+    /** A chip, or null for "All": the whole feed. */
+    onChipSelect: ((HomeChip?) -> Unit)? = null,
 ) {
+    val chipFeed = selectedChip != null
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
     CompositionLocalProvider(
@@ -197,7 +214,14 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title, festiveLogo = festiveLogo, onFestiveLogoClick = onFestiveLogoClick) }
+                item {
+                    HomeTitle(
+                        title,
+                        festiveLogo = festiveLogo,
+                        onFestiveLogoClick = onFestiveLogoClick,
+                        replayYear = replayYear,
+                    )
+                }
             }
             if (!signedIn && onSignIn != null && !signInBannerDismissed) {
                 item {
@@ -211,7 +235,12 @@ fun HomeScreen(
                     )
                 }
             }
-            if (onTopPickClick != null) {
+            if (onChipSelect != null && chips.isNotEmpty()) {
+                item(key = "home-chips") {
+                    HomeChipRow(chips, selectedChip, onChipSelect)
+                }
+            }
+            if (onTopPickClick != null && !chipFeed) {
                 when {
                     !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
                         TopPicksShelf(
@@ -226,7 +255,7 @@ fun HomeScreen(
             }
             when (state) {
                 is UiState.Loading -> {
-                    if (recentlyPlayedLoading) {
+                    if (recentlyPlayedLoading && !chipFeed) {
                         recentlyPlayedSkeleton()
                     }
                     feedSkeleton()
@@ -235,12 +264,15 @@ fun HomeScreen(
                     MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
                 }
                 is UiState.Success -> {
-                    if (recentlyPlayedLoading) {
+                    if (recentlyPlayedLoading && !chipFeed) {
                         recentlyPlayedSkeleton()
+                    }
+                    if (chipFeed && state.data.isEmpty()) {
+                        item { MessageState(stringResource(Res.string.home_chip_empty)) }
                     }
                     itemsIndexedShelves(
                         shelves = state.data,
-                        onMoodClick = onMoodClick,
+                        onMoodClick = onMoodClick.takeUnless { chipFeed },
                         onMoodsShowAll = onMoodsShowAll,
                         onItemClick = onItemClick,
                         onItemLongPress = onItemLongPress,
@@ -274,6 +306,30 @@ fun HomeScreen(
             }
         }
     }
+}
+
+/**
+ * Home's chips: "All", then YouTube Music's own. The app's one look for "pick
+ * one of these", the same selector as Search's filters; it scrolls, with the
+ * selection kept in view, once the chips outgrow the width.
+ *
+ * Adapted from BitChord (https://github.com/kushagrasinghx/BitChord, GNU GPL v3).
+ */
+@Composable
+private fun HomeChipRow(
+    chips: List<HomeChip>,
+    selected: HomeChip?,
+    onSelect: (HomeChip?) -> Unit,
+) {
+    val all = stringResource(Res.string.home_chip_all)
+    PillSegmentedControl(
+        options = listOf(all) + chips.map { it.title },
+        // A chip from before the list was refreshed shows nothing selected
+        // rather than the wrong one.
+        selectedIndex = if (selected == null) 0 else chips.indexOf(selected).let { if (it < 0) -1 else it + 1 },
+        onSelect = { index -> onSelect(chips.getOrNull(index - 1)) },
+        modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 10.dp),
+    )
 }
 
 /** Recents mirrors the artist page's top-tracks pager; other shelves use square cards. */
@@ -338,7 +394,9 @@ private fun RecentShelf(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 snap = ShelfSnap.OneItemPerFling,
             ) {
-                items(columns, key = { column -> column.firstOrNull()?.let { it.videoId ?: it.browseId } ?: column.hashCode() }) { column ->
+                // Index-suffixed, like the other shelves here: the same track can
+                // head two columns, and a repeated key crashes the row.
+                itemsIndexed(columns, key = { index, column -> "${column.firstOrNull()?.let { it.videoId ?: it.browseId }}_$index" }) { _, column ->
                     Column(Modifier.width(columnWidth)) {
                         column.forEach { item ->
                             RecentTrackRow(
@@ -477,27 +535,39 @@ private fun HomeTitle(
     modifier: Modifier = Modifier,
     festiveLogo: Boolean = false,
     onFestiveLogoClick: (() -> Unit)? = null,
+    replayYear: ReplayYearBadge? = null,
 ) {
     val style = MaterialTheme.typography.displayLarge
     val logoHeight = with(LocalDensity.current) { (style.fontSize * LOGO_TO_FONT).toDp() }
     Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {
-        val logoModifier = Modifier
-            .padding(bottom = 14.dp)
-            .height(logoHeight)
-            .aspectRatio(LOGO_ASPECT)
-        if (festiveLogo) {
-            GoldenLogo(
-                painter = painterResource(Res.drawable.ic_logo),
-                modifier = logoModifier,
-                onClick = onFestiveLogoClick,
-            )
-        } else {
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = logoModifier,
-            )
+        // The wordmark, and the year story's button right after it when there
+        // is a year to tell. Sized off the wordmark so the two keep their
+        // proportion under the system font scale.
+        Row(
+            modifier = Modifier.padding(bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val logoModifier = Modifier
+                .height(logoHeight)
+                .aspectRatio(LOGO_ASPECT)
+            if (festiveLogo) {
+                GoldenLogo(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    modifier = logoModifier,
+                    onClick = onFestiveLogoClick,
+                )
+            } else {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = logoModifier,
+                )
+            }
+            if (replayYear != null) {
+                Spacer(Modifier.width(14.dp))
+                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+            }
         }
         Text(
             text = title,

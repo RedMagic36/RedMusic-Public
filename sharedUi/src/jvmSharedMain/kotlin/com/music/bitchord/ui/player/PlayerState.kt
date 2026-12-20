@@ -241,15 +241,57 @@ internal class PlayerScrub {
         }
     }
 
+    /**
+     * Set while a drag the track changed under is still under the finger — see
+     * [trackChanged]. Cleared by the release that ends it.
+     */
+    private var orphaned = false
+
     fun drag(to: Float) {
+        if (orphaned) return
         scrubbing = true
         value = to
     }
 
     fun release(seekTo: (Float) -> Unit) {
+        // Whatever the drag was, it is over.
+        orphaned = false
+        // Only a drag in progress lands anywhere. A release with none is not
+        // the listener letting go, and landing it sent [value] — wherever the
+        // handle was last dropped — to the player again: the seek that jumped
+        // back to its own drop point seconds after it was made.
+        if (!scrubbing) return
         pendingSeek = value
         seekTo(value)
         scrubbing = false
+    }
+
+    /**
+     * Lets go without seeking: the handle goes back to the playhead at once.
+     * For a drag that is not allowed to land — the party's host took the
+     * controls — where holding the drop point would only show a seek that
+     * never happened until [SEEK_SETTLE_TIMEOUT_MS] gave up on it.
+     */
+    fun cancel() {
+        orphaned = false
+        pendingSeek = null
+        scrubbing = false
+    }
+
+    /**
+     * The song changed. A drop point held for the last one means nothing on
+     * this one, and a drag still under the finger was a drag along the last
+     * one: let go of, it seeked the new song to the same fraction instead —
+     * held near the end of a track as it ran out, often near the end of the
+     * next, which then skipped as well. So the handle goes back to the
+     * playhead at once, and the rest of that drag lands nowhere.
+     */
+    fun trackChanged() {
+        pendingSeek = null
+        if (scrubbing) {
+            scrubbing = false
+            orphaned = true
+        }
     }
 }
 
@@ -289,7 +331,7 @@ internal fun rememberPlayerScrub(trackId: String, position: PlaybackPosition, du
         delay(SEEK_SETTLE_TIMEOUT_MS)
         pendingSeek = null
     }
-    LaunchedEffect(trackId) { pendingSeek = null }
+    LaunchedEffect(trackId) { scrub.trackChanged() }
 
     return scrub
 }

@@ -22,6 +22,7 @@
     <string name="search">Suchen</string>
     <string name="clear_search">Suche löschen</string>
     <string name="library">Bibliothek</string>
+    <string name="radio">Radio</string>
     <string name="home">Start</string>
     <string name="play">Wiedergabe</string>
     <string name="explore">Entdecken</string>
@@ -39,6 +40,8 @@
     <string name="signed_in">Angemeldet</string>
     <string name="not_signed_in">Nicht angemeldet</string>
     <string name="retry">Erneut versuchen</string>
+    <string name="web_check_title">Kurze Prüfung für %1$s</string>
+    <string name="web_check_body">Tippe auf das Kästchen, damit %1$s abspielen kann</string>
     <string name="shuffle">Zufallswiedergabe</string>
     <string name="more">Mehr</string>
     <string name="add_to_playlist">Zur Playlist hinzufügen</string>
@@ -61,6 +64,7 @@
         <item quantity="other">%1$d Alben</item>
     </plurals>
     <string name="songs">Songs</string>
+    <string name="episodes">Folgen</string>
     <string name="artists">Künstler</string>
     <string name="albums">Alben</string>
     <string name="no_album_metadata">Keiner dieser Titel gibt an, zu welchem Album er gehört.</string>
@@ -115,6 +119,101 @@
     <string name="try_again">Erneut versuchen</string>
     <string name="open_releases_page">Release-Seite öffnen</string>
     <string name="whats_new">Neuerungen</string>
+    <string name="update_check_now">Nach Updates suchen</string>
+    <string name="update_checking">Suche nach Updates…</string>
+    <string name="update_current_version">Aktuelle Version: %1$s</string>
+    <string name="update_up_to_date">Plonker %1$s ist auf dem neuesten Stand</string>
+    <string name="update_check_offline">GitHub ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="update_check_no_releases">Es wurden noch keine Releases veröffentlicht.</string>
+    <string name="update_check_rate_limited">GitHub begrenzt Update-Prüfungen gerade. Versuche es später erneut.</string>
+    <string name="update_check_failed">Updates konnten nicht geprüft werden. Versuche es später erneut.</string>
+    <string name="update_auto_check">Automatisch suchen</string>
+    <string name="update_auto_check_subtitle">Bei jedem Start von Plonker nach einer neuen Version suchen</string>
+    <string name="software_update_footer">Updates stammen aus den Plonker-Releases auf GitHub. Jeder Download wird mit der SHA-256-Prüfsumme abgeglichen, die GitHub dafür veröffentlicht, bevor Android ihn installiert.</string>
+    <string name="update_downloading_percent">Wird heruntergeladen… %1$d %%</string>
+    <string name="update_skip_version">Diese Version überspringen</string>
+    <string name="update_installed_version">Installiert: %1$s</string>
+    <string name="update_download_size">%1$s Download</string>
+    <string name="update_installing">Wird installiert…</string>
+    <string name="update_install_conflict">Android installiert dieses Update nicht über deine Plonker-Version, weil beide mit unterschiedlichen Schlüsseln signiert sind.</string>
+    <string name="update_install_failed">Android konnte das Update nicht installieren.</string>
+    <string name="update_not_enough_space">Nicht genug freier Speicher für das Update.</string>
+    <string name="update_download_failed_http">Der Download ist fehlgeschlagen (HTTP %1$d).</string>
+    <string name="update_download_failed_network">Der Download wurde unterbrochen. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="update_download_failed_checksum">Der Download stimmt nicht mit der Datei auf GitHub überein und wurde gelöscht.</string>
+    <string name="update_download_failed_package">Dieser Download ist kein Update für diese App.</string>
+    <string name="changelog">Änderungsprotokoll</string>
+    <string name="changelog_subtitle">Was sich in jeder Version geändert hat</string>
+    <string name="changelog_failed">Das Änderungsprotokoll konnte nicht geladen werden. Versuche es später erneut.</string>
+    <string name="changelog_installed">Installiert</string>
+    <string name="changelog_pre_release">Vorabversion</string>
+    <string name="changelog_no_notes">Für diese Version gibt es keine Notizen.</string>
+    <string name="changelog_saved_copy">Angezeigt wird die am %1$s gespeicherte Kopie.</string>
+    <string name="changelog_view_on_github">Auf GitHub ansehen</string>
+    <string name="whats_new_title">Neu in %1$s</string>
+    <string name="whats_new_continue">Weiter</string>
+    <string name="whats_new_see_all">Alle Änderungen ansehen</string>
+    <string name="privacy">Datenschutz</string>
+    <string name="privacy_footer">Ein pausierter Verlauf nimmt nur keine neuen Einträge mehr auf. Was schon gespeichert ist, bleibt, bis du es löschst.</string>
+    <string name="pause_listening_history">Wiedergabeverlauf pausieren</string>
+    <string name="pause_listening_history_subtitle">Gespieltes landet weder in Replay noch in deinem YouTube-Music-Verlauf und wird nicht gescrobbelt</string>
+    <string name="pause_search_history">Suchverlauf pausieren</string>
+    <string name="pause_search_history_subtitle">Suchen werden nicht in deinen letzten Suchen gespeichert</string>
+    <string name="block_screenshots">Screenshots blockieren</string>
+    <string name="block_screenshots_subtitle">Hält Plonker aus Screenshots, Bildschirmaufnahmen und der Vorschau der letzten Apps heraus</string>
+    <string name="hide_explicit">Explizite Inhalte ausblenden</string>
+    <string name="hide_explicit_subtitle">Lässt weg, was YouTube als explizit kennzeichnet: auf der Startseite, in der Suche, auf Album- und Künstlerseiten, im Radio und bei der automatischen Wiedergabe</string>
+    <string name="hide_ai_music">KI-generierte Musik ausblenden</string>
+    <string name="hide_ai_music_subtitle">Lässt Songs, Alben, Künstler und Playlists von Kanälen auf AiSList, einer von der Community gepflegten Liste von KI-Musikkanälen, auf der Startseite und unter Entdecken, in der Suche sowie im Radio und bei der automatischen Wiedergabe weg</string>
+    <string name="hide_likely_ai_music">Wahrscheinliche KI-Kanäle einbeziehen</string>
+    <string name="hide_likely_ai_music_subtitle">Blendet auch Kanäle aus, die die Liste als wahrscheinlich, aber nicht bestätigt führt</string>
+    <string name="ai_channel_lists">KI-Kanallisten aktualisieren</string>
+    <string name="ai_channel_lists_status">%1$s bestätigte und %2$s wahrscheinliche Kanäle, geprüft %3$s</string>
+    <string name="ai_channel_lists_updating">Wird aktualisiert…</string>
+    <string name="ai_channel_lists_failed">GitHub nicht erreichbar. Tippen, um es erneut zu versuchen</string>
+    <string name="ai_channel_lists_none">Noch nicht heruntergeladen. Zum Herunterladen tippen</string>
+    <string name="about_aislist">Über AiSList</string>
+    <string name="resume_on_bluetooth">Bei Bluetooth fortsetzen</string>
+    <string name="resume_on_bluetooth_subtitle">Spielt weiter, wenn sich Kopfhörer, ein Lautsprecher oder das Auto per Bluetooth verbinden</string>
+    <string name="keep_screen_on_in_player">Bildschirm im Player anlassen</string>
+    <string name="keep_screen_on_in_player_subtitle">Verhindert, dass sich der Bildschirm ausschaltet, solange der Hauptplayer geöffnet ist</string>
+    <string name="bedside_screen_saver">Bedside als Bildschirmschoner</string>
+    <string name="bedside_screen_saver_subtitle">Zeigt den Bedside-Modus, während das Handy lädt. Wähle auf der nächsten Seite Plonker</string>
+    <string name="network_proxy">Proxy</string>
+    <string name="network_proxy_subtitle">Plonkers Verbindungen über einen HTTP- oder SOCKS5-Proxy leiten</string>
+    <string name="network_proxy_description">Plonkers eigene Verbindungen laufen über diesen Proxy, außer zu diesem Gerät und deinem lokalen Netzwerk. Ist der Proxy nicht erreichbar, lädt nichts, bis du ihn ausschaltest.</string>
+    <string name="network_proxy_invalid">Gib eine Adresse mit Port ein, etwa socks5://127.0.0.1:1080 oder http://192.168.1.2:8080.</string>
+    <string name="network_proxy_test_failed">Keine Verbindung über den Proxy: %1$s</string>
+    <string name="network_proxy_turn_off">Proxy ausschalten</string>
+    <string name="lyrics_translator">Übersetzer</string>
+    <string name="lyrics_translator_footer">Google Übersetzer funktioniert ohne Einrichtung. Die anderen nutzen deinen eigenen API-Schlüssel, der auf diesem Gerät bleibt und nur an den jeweiligen Dienst geht, zusammen mit dem zu übersetzenden Songtext. Eventuelle Kosten laufen über dein Konto.</string>
+    <string name="lyrics_translator_google_detail">Kostenlos, kein Schlüssel nötig</string>
+    <string name="lyrics_translator_own_key">Braucht deinen eigenen API-Schlüssel</string>
+    <string name="lyrics_translator_key_saved">API-Schlüssel gespeichert</string>
+    <string name="translator_api_key">API-Schlüssel</string>
+    <string name="translator_api_key_missing">Noch kein Schlüssel, bis dahin wird Google Übersetzer verwendet</string>
+    <string name="translator_api_key_saved">%1$s-Schlüssel gespeichert</string>
+    <string name="translator_api_key_title">%1$s-API-Schlüssel</string>
+    <string name="translator_key_description_deepl">Füge den Authentifizierungsschlüssel aus deinem DeepL-API-Konto ein. Kostenlose Schlüssel, die auf :fx enden, funktionieren auch.</string>
+    <string name="translator_key_description_openai">Füge einen API-Schlüssel aus deinem OpenAI-Konto ein. Lass das Modell leer, um das Standardmodell zu verwenden.</string>
+    <string name="translator_key_description_claude">Füge einen API-Schlüssel aus deinem Claude-Console-Konto ein. Lass das Modell leer, um das Standardmodell zu verwenden.</string>
+    <string name="translator_key_description_gemini">Füge einen API-Schlüssel aus Google AI Studio ein. Lass das Modell leer, um das Standardmodell zu verwenden.</string>
+    <string name="translator_api_key_hint">API-Schlüssel</string>
+    <string name="translator_model_hint">Modell (Standard: %1$s)</string>
+    <string name="translator_remove_key">Schlüssel entfernen</string>
+    <string name="translator_test_failed">Übersetzung fehlgeschlagen: %1$s</string>
+    <string name="crash_title">Plonker funktioniert nicht mehr</string>
+    <string name="crash_body">Etwas ist schiefgelaufen und Plonker musste geschlossen werden. Wenn du diesen Bericht in ein GitHub-Issue einfügst, hilft das bei der Behebung.</string>
+    <string name="crash_report">Absturzbericht</string>
+    <string name="crash_report_missing">Der Bericht konnte nicht gelesen werden.</string>
+    <string name="crash_copy">Bericht kopieren</string>
+    <string name="crash_copied">Bericht kopiert</string>
+    <string name="crash_copied_for_issue">Bericht kopiert. Füge ihn in das neue Issue ein.</string>
+    <string name="crash_report_issue">Auf GitHub melden</string>
+    <string name="crash_restart">Neu starten</string>
+    <string name="crash_notice_title">Plonker wurde unerwartet beendet</string>
+    <string name="crash_notice_body">Die App ist beim letzten Mal im Hintergrund abgestürzt. Der Bericht zeigt, was schiefging, und du kannst ihn auf GitHub teilen.</string>
+    <string name="crash_notice_view">Bericht ansehen</string>
     <string name="log_copied">Protokoll kopiert · %1$d Zeilen</string>
     <string name="sign_in_youtube_music">Bei YouTube Music anmelden</string>
     <string name="sign_in_discord">Bei Discord anmelden</string>
@@ -205,11 +304,13 @@
     <string name="skip_silence_float_subtitle">Bei 32-Bit-Float-Ausgabe nicht verfügbar</string>
     <string name="equalizer">Equalizer</string>
     <string name="equalizer_subtitle">Das Systempanel deines Geräts</string>
+    <string name="show_best_part">Schaltfläche „Bester Teil“</string>
+    <string name="show_best_part_subtitle">Eine Schaltfläche auf dem Cover, die zur meistwiederholten Stelle des Songs springt</string>
     <string name="show_nerd_stats">Technische Details anzeigen</string>
     <string name="show_nerd_stats_subtitle">Codec, Bitrate und Abtastrate im Player</string>
     <string name="theme">Design</string>
     <string name="reduce_animation">Animationen reduzieren</string>
-    <string name="reduce_animation_subtitle">Friert den Farbverlauf des Hauptplayers ein, statt ihn treiben zu lassen</string>
+    <string name="reduce_animation_subtitle">Stoppt den treibenden Farbverlauf des Players, Schimmer, Leuchten und bewegte Cover</string>
     <string name="reduce_dynamic_blur">Dynamische Unschärfe reduzieren</string>
     <string name="reduce_dynamic_blur_subtitle">Ersetzt Milchglas-Effekte durch einfarbige Flächen in der ganzen App</string>
     <string name="reduce_dynamic_blur_battery_saver">Aktiv, solange der Energiesparmodus an ist</string>
@@ -219,6 +320,10 @@
     <string name="animated_cover_art">Animiertes Cover</string>
     <string name="synced_lyrics">Synchronisierte Songtexte</string>
     <string name="synced_lyrics_subtitle">Hebt die Wörter im Player passend zum Gesang hervor</string>
+    <string name="hide_lyrics_preview">Songtext-Vorschau ausblenden</string>
+    <string name="hide_lyrics_preview_subtitle">Blendet die Songtextzeile im Player aus</string>
+    <string name="coloros_lock_screen_lyrics">Songtext auf dem Sperrbildschirm</string>
+    <string name="coloros_lock_screen_lyrics_subtitle">Zeigt auf dem Sperrbildschirm die gesungene Zeile anstelle des Songtitels</string>
     <string name="lyrics_sources">Songtext-Quellen</string>
     <string name="song_cache_limit">Song-Cache-Limit</string>
     <string name="clear_song_cache">Song-Cache leeren</string>
@@ -247,9 +352,19 @@
     <string name="full_screen_cover_art_subtitle">Zieht das Cover bis an die Ränder des Players statt es quadratisch darzustellen</string>
     <string name="full_screen_detail_cover">Vollbild-Album-/Playlist-Cover</string>
     <string name="full_screen_detail_cover_subtitle">Zieht Album- und Playlist-Cover bis an die Ränder der Seite statt sie gerahmt darzustellen</string>
+    <string name="show_total_duration">Gesamtdauer anzeigen</string>
+    <string name="show_total_duration_subtitle">Zeigt die volle Länge des Songs statt der Restzeit</string>
+    <string name="waveform_seek_bar">Wellenform-Fortschrittsbalken</string>
+    <string name="waveform_seek_bar_subtitle">Wellen steigen aus dem gespielten Teil des Balkens, während Musik läuft</string>
+    <string name="like_animation">„Gefällt mir“-Animation</string>
+    <string name="like_animation_subtitle">Ein Herz fliegt zum Cover, wenn dir ein Song gefällt, und zerbricht, wenn du das zurücknimmst</string>
     <string name="animated_cover_art_subtitle">Spielt das Endlosvideo ab, das manche Veröffentlichungen anstelle eines Standbilds mitbringen</string>
+    <string name="disable_artist_video">Loop-Video des Künstlers deaktivieren</string>
+    <string name="disable_artist_video_subtitle">Zeigt auf Künstlerseiten und in den Top-Empfehlungen auf der Startseite ein Standbild statt des Loop-Videos</string>
     <string name="dont_repeat_songs_subtitle">Die automatische Wiedergabe schlägt in dieser Sitzung keinen bereits gespielten oder vorgeschlagenen Song erneut vor</string>
     <string name="download_quality_subtitle">%1$s pro Track, unabhängig von der Verbindung</string>
+    <string name="ask_download_quality">Bei jedem Song fragen</string>
+    <string name="ask_download_quality_subtitle">Wähle die Qualität, wenn du einen einzelnen Song herunterlädst. Alben und Playlists nutzen die Einstellung oben.</string>
     <string name="filter_non_music_audio">Nicht-Musik-Audio filtern</string>
     <string name="filter_non_music_audio_subtitle">Blendet Clips unter 30 Sekunden, WAV-Dateien, Sprachnotizen, Aufnahmen und Systemtöne aus</string>
     <string name="performance">Leistung</string>
@@ -326,6 +441,13 @@
     <string name="couldnt_load_tracks">Diese Titel konnten nicht geladen werden</string>
     <string name="wifi_only_download_refusal">Downloads sind auf WLAN beschränkt. Schalte das in den Einstellungen aus, um mobile Daten zu nutzen.</string>
     <string name="pinned_playlist_limit">Es können nur %1$d Playlists angeheftet werden</string>
+    <string name="playlist_tags">Tags</string>
+    <string name="playlist_tags_subtitle">Zum Sortieren der Playlists in deiner Bibliothek</string>
+    <string name="playlist_tags_new">Neues Tag</string>
+    <string name="playlist_tags_add">Tag hinzufügen</string>
+    <string name="playlist_tags_taken">Dieses Tag gibt es schon</string>
+    <string name="playlist_tags_empty">Noch keine Tags. Gib oben einen Namen ein.</string>
+    <string name="playlist_tags_delete">Tag löschen</string>
     <string name="downloaded_playlist">Heruntergeladene Playlist</string>
     <string name="library_sign_in_description">Melde dich mit deinem Google-Konto an, um deine gelikten Songs, Playlists und den YouTube-Music-Verlauf zu sehen.</string>
     <string name="downloads_progress">Downloads · %1$d%%</string>
@@ -395,6 +517,10 @@
     <string name="integrate_spotify_canvas">Spotify Canvas einrichten</string>
     <string name="lastfm_login">Last.fm-Anmeldung</string>
     <string name="lastfm_login_description">Melde dich mit deinem Last.fm-Konto an, um Scrobbling zu aktivieren.</string>
+    <string name="lastfm_waiting_for_approval">Erlaube Plonker auf der Last.fm-Seite und komm dann hierher zurück. Der Rest passiert von selbst.</string>
+    <string name="lastfm_continue_in_browser">Weiter zu Last.fm</string>
+    <string name="lastfm_open_again">Last.fm erneut öffnen</string>
+    <string name="lastfm_sign_in_expired">Diese Anmeldung ist abgelaufen. Tippe auf „Weiter zu Last.fm“, um es noch einmal zu versuchen.</string>
     <string name="lastfm_now_playing_subtitle">Aktualisiert Last.fm mit dem, was du gerade hörst</string>
     <string name="lead_with_song">Mit dem Song beginnen</string>
     <string name="lead_with_song_subtitle">Setzt den Titel statt des Künstlers in die fett gedruckte Zeile</string>
@@ -515,8 +641,14 @@
     <string name="listen_most_around">Du hörst am meisten gegen %1$s.</string>
     <string name="lyrics_share_title">Songtext teilen</string>
     <string name="lyrics_share_description">Die Zeilen, die du ausgewählt hast, auf einer Karte mit dem Cover.</string>
-    <string name="lyrics_share_story">Als Story formatieren</string>
-    <string name="lyrics_share_story_revert">Zurück zur Karte</string>
+    <string name="lyrics_share_story">In Story umwandeln</string>
+    <string name="lyrics_share_story_revert">In Karte umwandeln</string>
+    <string name="lyrics_share_canvas">Canvas</string>
+    <string name="lyrics_share_video">Video</string>
+    <string name="lyrics_share_image">Bild</string>
+    <string name="lyrics_share_saving">Wird gespeichert…</string>
+    <string name="lyrics_share_gradient">Verlauf</string>
+    <string name="lyrics_share_show_logo">Plonker-Logo anzeigen</string>
     <string name="listening_shape">Dein Hörmuster</string>
     <string name="member_since">Mitglied seit</string>
     <string name="member_since_value">Mitglied seit %1$s</string>
@@ -624,6 +756,12 @@
     <string name="smb_folder_hint">Ordner (optional)</string>
     <string name="smb_disconnect">Trennen</string>
     <string name="smb_test_failed">Nicht erreichbar: %1$s</string>
+    <string name="jellyfin_subtitle">Musik auf deinem Jellyfin-Server</string>
+    <string name="jellyfin_empty">Keine Titel auf dem Jellyfin-Server gefunden. Prüfe den Server unter „Quellen“.</string>
+    <string name="jellyfin_description">Verbinde Plonker mit einem Jellyfin-Server, um seine Musikbibliothek abzuspielen. Titel behalten ihre Tags und Cover und laufen als Originaldateien, verlustfreie inklusive.</string>
+    <string name="subsonic_subtitle">Musik auf deinem Navidrome- oder Subsonic-Server</string>
+    <string name="subsonic_empty">Keine Titel auf dem Subsonic-Server gefunden. Prüfe den Server unter „Quellen“.</string>
+    <string name="subsonic_description">Verbinde Plonker mit Navidrome oder einem anderen Server mit Subsonic-API, etwa Gonic oder Airsonic. Titel laufen als Originaldateien, verlustfreie inklusive.</string>
     <string name="playlist">Playlist</string>
     <string name="open">Öffnen</string>
     <string name="open_playlist">Playlist öffnen</string>
@@ -648,7 +786,7 @@
     <string name="no_lyrics_sources_enabled">Keine. Songtexte werden nicht abgerufen.</string>
     <string name="song_cache_large_subtitle">Behält bis zu %1$s heruntergeladenes Audio auf dem Speicher. Das kann einen spürbaren Teil deines freien Speicherplatzes beanspruchen.</string>
     <string name="song_cache_limit_subtitle">Behält heruntergeladenes Audio auf dem Speicher für sofortiges Springen und Wiederholen</string>
-    <string name="replay_genres_enabled_subtitle">Fragt Last.fm nach den Genres eines Künstlers. Nur der Künstlername wird gesendet.</string>
+    <string name="replay_genres_enabled_subtitle">Fragt MusicBrainz nach den Genres eines Künstlers. Nur der Künstlername wird gesendet.</string>
     <string name="replay_genres_disabled_subtitle">Das Replay-Genre-Diagramm bleibt ausgeblendet, solange dies deaktiviert ist</string>
     <string name="swipe_plays_next">Ein gewischter Song wird als Nächstes gespielt</string>
     <string name="swipe_adds_to_queue">Wenn deaktiviert, fügt Wischen den Song ans Ende der Warteschlange hinzu</string>
@@ -747,6 +885,10 @@
     <string name="listen_together_host_only_subtitle">Alle anderen hören mit und können auf ihrem eigenen Gerät pausieren</string>
     <string name="listen_together_host_only_notice">Nur der Host kann die Musik steuern</string>
     <string name="listen_together_leave">Party verlassen</string>
+    <string name="auto_party_leave_confirm">Zum Verlassen erneut tippen</string>
+    <string name="auto_local_permission_title">Zugriff auf Musik auf deinem Handy erlauben</string>
+    <string name="auto_local_permission_subtitle">Öffne Plonker auf deinem Handy, um ihn zu erlauben</string>
+    <string name="auto_party_ended">Die Party ist vorbei</string>
     <string name="listen_together_leave_subtitle">Die anderen hören weiter</string>
     <string name="listen_together_reconnecting">Neu verbinden…</string>
     <string name="listen_together_syncing_clock">Uhr wird abgeglichen…</string>
@@ -857,6 +999,8 @@
     <string name="export_compatible_downloads">Kompatible Downloads exportieren</string>
     <string name="sync_downloaded_playlists">Playlists aktuell halten</string>
     <string name="sync_downloaded_playlists_subtitle">Prüft zweimal täglich und lädt neu hinzugefügte Songs deiner heruntergeladenen Playlists herunter</string>
+    <string name="download_liked_songs">Lieblingssongs herunterladen</string>
+    <string name="download_liked_songs_subtitle">Lädt deine „Mag ich“-Musik und jeden Song herunter, den du ab jetzt likest</string>
     <string name="playlist_sync_ask_title">Neue Songs in %1$s: %2$d</string>
     <string name="playlist_sync_ask_text">Zum Herunterladen tippen</string>
     <string name="playlist_sync_done_title">Zu %1$s hinzugefügt: %2$d</string>
@@ -1038,39 +1182,31 @@
 
 
 
-    <string name="auto_quick_picks">Quick picks</string>
+    <string name="auto_liked">Lieblingssongs</string>
 
-    <string name="auto_recents">Recent</string>
+    <string name="auto_login_title">Auf dem Smartphone bei YouTube anmelden</string>
 
-    <string name="auto_liked">Liked songs</string>
+    <string name="auto_login_subtitle">Öffne Plonker auf deinem Smartphone, um dich anzumelden</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_empty_recents_title">Keine kürzlich gespielten Songs</string>
 
     <string name="auto_login_subtitle">Open RedMusic on your phone to sign in</string>
 
-    <string name="auto_empty_recents_title">No recent songs</string>
+    <string name="auto_empty_playlists_title">Keine Playlists verfügbar</string>
 
-    <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
+    <string name="auto_empty_playlists_subtitle">Prüfe deine Verbindung und versuche es erneut</string>
 
-    <string name="auto_empty_quick_picks_title">No suggestions</string>
+    <string name="auto_empty_liked_title">Keine Lieblingssongs</string>
 
-    <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_liked_subtitle">Songs, die dir gefallen, erscheinen hier</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
+    <string name="auto_empty_offline_title">Keine Offline-Songs</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
+    <string name="auto_empty_offline_subtitle">Lade Songs auf deinem Smartphone herunter, um sie hier zu hören</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
+    <string name="auto_unavailable_title">Inhalt nicht verfügbar</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
-
-    <string name="auto_empty_offline_title">No offline songs</string>
-
-    <string name="auto_empty_offline_subtitle">Download songs on your phone to listen here</string>
-
-    <string name="auto_unavailable_title">Content unavailable</string>
-
-    <string name="auto_unavailable_subtitle">Reopen the folder and try again</string>
+    <string name="auto_unavailable_subtitle">Öffne den Ordner erneut und versuche es noch einmal</string>
 
     <string name="settings_search_hint">Search settings</string>
 
@@ -1085,8 +1221,8 @@
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
+    <string name="prefer_music_only">Replace music videos with tracks</string>
+    <string name="prefer_music_only_subtitle">Play the song instead of its video. Installed addons are tried first, then YouTube Music\'s audio version, and the next song in the queue is prepared ahead of time</string>
     <string name="smart_version_alignment">Intelligente Audio-Ausrichtung</string>
     <string name="smart_version_alignment_subtitle">Analysiert Wellenformen, um genau die passende Wiedergabestelle zu finden</string>
 
@@ -1278,6 +1414,9 @@
     <string name="source_needs_update">Dieses Add-on ist veraltet. Es funktioniert weiterhin, aber bitte den Entwickler, es nach der aktuellen RedMusic-Add-on-Dokumentation zu aktualisieren.</string>
     <string name="source_outdated">Veraltetes Add-on</string>
     <string name="source_needs_lossless_bt_codec">Braucht eine verlustfreie Ausgabe · Bluetooth nutzt %1$s; nutze ein Gerät, das Lossless unterstützt</string>
+    <string name="bt_codec_upgrade_title">Zu %1$s wechseln</string>
+    <string name="bt_codec_upgrade_detail">Deine Kopfhörer unterstützen %1$s, aber das Telefon nutzt %2$s. Tippe, um die Entwickleroptionen zu öffnen, und stelle dort Bluetooth-Audiocodec auf %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Deine Kopfhörer unterstützen %1$s, aber das Telefon nutzt %2$s. Tippe, um „Telefoninfo“ zu öffnen, tippe 7-mal auf Build-Nummer, um die Entwickleroptionen einzuschalten, und stelle dort Bluetooth-Audiocodec auf %1$s.</string>
     <string name="source_needs_lossless_bt_unknown">Braucht eine verlustfreie Ausgabe · der Bluetooth-Codec ist nicht erkennbar</string>
     <string name="source_downloads_on">Downloads erlaubt</string>
     <string name="source_downloads_off">Nur Streaming</string>
@@ -1448,6 +1587,8 @@
     <string name="dac_volume_subtitle">Wird am DAC selbst eingestellt; die Musik wird nicht skaliert</string>
     <string name="usb_allow_fixed_volume">DACs ohne Lautstärkeregelung zulassen</string>
     <string name="usb_allow_fixed_volume_subtitle">Sonst spielt ein solcher DAC über die normale Ausgabe</string>
+    <string name="bit_perfect_soft_volume">Lautstärke in Plonker regeln</string>
+    <string name="bit_perfect_soft_volume_subtitle">Für Telefone, die USB-DACs mit voller Lautstärke abspielen. Unter voller Lautstärke skaliert Plonker die Musik, dann ist sie nicht bit-perfekt. Schalte es aus, wenn die Lautstärke deines Telefons mit dem DAC schon funktioniert.</string>
     <string name="usb_allow_fixed_volume_confirm_title">Mit voller Aussteuerung abspielen?</string>
     <string name="usb_allow_fixed_volume_confirm_message">RedMusic kann die Lautstärke dieser Art von DAC nicht einstellen. Er spielt daher mit voller Aussteuerung, und nur sein eigener Regler, falls vorhanden, ändert die Lautstärke. Mit empfindlichen Kopfhörern kann das gefährlich laut sein.</string>
     <string name="convert_for_limited_dac">Für einfachere DACs umwandeln</string>
@@ -1457,6 +1598,7 @@
     <string name="bit_perfect_status_active">%1$s · %2$s kHz · %3$d Bit</string>
     <string name="bit_perfect_status_dac_limited">%1$s · %2$s kHz · %3$d Bit · DAC-Maximum, aus dem Format dieses Titels umgewandelt</string>
     <string name="bit_perfect_status_inexact">%1$s · nicht exakt: Diese Quelle ist kein verlustfreies PCM</string>
+    <string name="bit_perfect_status_turned_down">%1$s · %2$s kHz · %3$d Bit · in Plonker leiser gestellt, bit-perfekt bei voller Lautstärke</string>
     <string name="bit_perfect_status_waiting">Warte auf einen verlustfreien Titel an einem unterstützten Ausgang</string>
     <string name="bit_perfect_status_unavailable">Für diesen Titel nicht verfügbar (%1$s)</string>
     <string name="playback_speed">Wiedergabegeschwindigkeit</string>
@@ -1491,4 +1633,174 @@
     <string name="equalizer_import_error">Equalizer-Filter konnten nicht geparst werden</string>
     <string name="equalizer_direct_input_title">%s-Verstärkung festlegen</string>
     <string name="equalizer_direct_input_hint">Verstärkung eingeben (-12.0 bis +12.0 dB)</string>
+    <string name="equalizer_headphones">Kopfhörer</string>
+    <string name="equalizer_headphones_subtitle">Mit AutoEQ auf dein Modell abstimmen</string>
+    <string name="autoeq_search_hint">Kopfhörermodelle suchen</string>
+    <string name="autoeq_footer">Von AutoEQ gemessene Kurven für rund 8.800 Kopfhörer, angepasst an die sieben Bänder. Die Liste wird beim ersten Öffnen dieser Seite geladen.</string>
+    <string name="autoeq_loading">Kopfhörerliste wird geladen…</string>
+    <string name="autoeq_load_failed">Kopfhörerliste konnte nicht geladen werden</string>
+    <string name="autoeq_no_results">Keine passenden Kopfhörer</string>
+    <string name="autoeq_applied">%1$s angewendet</string>
+    <string name="autoeq_apply_failed">Die Kurve dieses Kopfhörers konnte nicht geladen werden</string>
+    <string name="webdav_cleartext_warning">Das ist unverschlüsseltes http:// zu einem Server außerhalb deines Netzwerks, dein Passwort und deine Musik gehen also im Klartext durchs Netz. Nutze https://, wenn der Server es unterstützt.</string>
+    <string name="export_m3u">Als M3U exportieren</string>
+    <string name="m3u_export_failed">Die Playlist-Datei konnte nicht geschrieben werden</string>
+    <string name="m3u_import_done">%1$s importiert · %2$d Songs</string>
+    <string name="m3u_import_failed">In dieser Datei wurden keine Songs gefunden</string>
+    <string name="m3u_import_default_title">Importierte Playlist</string>
+    <string name="flow_subtitle">Dein endloser Mix</string>
+    <string name="flow_card_subtitle">Aus deinen Likes, dazu Neuentdeckungen</string>
+    <string name="flow_meta_growing">%1$d Titel · läuft weiter</string>
+    <string name="flow_meta_saved">%1$d Titel · als Playlist gespeichert</string>
+    <string name="flow_new_mix">Neuer Mix</string>
+    <string name="flow_ban">Nicht in Flow spielen</string>
+    <string name="flow_tuner">Tuner</string>
+    <string name="flow_save">Als Playlist speichern</string>
+    <string name="flow_personal">Persönlich</string>
+    <string name="flow_adventurous">Abenteuerlich</string>
+    <string name="flow_discovery_subtitle">Wie viel vom Mix neu für dich ist</string>
+    <string name="flow_alltime">Allzeit</string>
+    <string name="flow_recent">Kürzlich</string>
+    <string name="flow_memory_subtitle">Setz auf alte Favoriten oder auf das, was du zuletzt gehört hast</string>
+    <string name="flow_genres">Genres</string>
+    <string name="flow_apply">Übernehmen</string>
+    <string name="flow_locked_title">Flow öffnet sich ab %1$d Favoriten</string>
+    <string name="flow_locked_subtitle">Like %1$d weitere Songs oder folge mehr Künstlern, um Flow zu öffnen.</string>
+    <string name="flow_banned">Aus Flow ausgeschlossen</string>
+    <string name="flow_save_default_name">Mein Flow</string>
+    <string name="flow_saved">Flow in deinen Playlists gespeichert</string>
+    <string name="flow_saved_on_device">Flow als Playlist auf diesem Gerät gespeichert</string>
+    <string name="tidal_url_description">Füge die URL einer Tidal-Hi-Fi-API-Instanz (hifi-api-kompatibel) ein. Plonker versucht sie zuerst, danach gesunde Community-Instanzen.</string>
+    <string name="tidal_auto_update">Instanzliste automatisch aktualisieren</string>
+    <string name="tidal_auto_update_subtitle">Community-Instanzen täglich aktualisieren; deaktiviert wird nur deine primäre URL verwendet</string>
+    <plurals name="queue_removed_count">
+        <item quantity="one">%1$d Song entfernt</item>
+        <item quantity="other">%1$d Songs entfernt</item>
+    </plurals>
+    <!-- Replay year story -->
+    <string name="replay_year_open">Dein Replay %1$s öffnen</string>
+    <string name="replay_year_building">Dein Jahr wird erstellt…</string>
+    <string name="replay_year_opener_start">Dein</string>
+    <string name="replay_year_opener_end">in Plonker</string>
+    <string name="replay_year_opener_detail">Schauen wir zurück auf das, was du gehört hast.</string>
+    <string name="replay_year_minutes_start">Dieses Jahr hast du Musik gehört für</string>
+    <plurals name="replay_year_minutes_word">
+        <item quantity="one">Minute</item>
+        <item quantity="other">Minuten</item>
+    </plurals>
+    <string name="replay_year_minutes_days_start">Das sind</string>
+    <string name="replay_year_minutes_days_value">%1$s Tage</string>
+    <string name="replay_year_minutes_hours_value">%1$s Stunden</string>
+    <string name="replay_year_minutes_days_end">Musik.</string>
+    <string name="replay_year_busiest_start">Dein größter Tag war</string>
+    <string name="replay_year_busiest_minutes">%1$s Minuten Musik an einem Tag</string>
+    <string name="replay_year_busiest_song">Vor allem %1$s</string>
+    <string name="replay_year_clock_start">Am aktivsten warst du gegen</string>
+    <string name="replay_year_night_owl">Nachteule</string>
+    <string name="replay_year_night_owl_detail">Ein Großteil deines Hörens fand nach 22 Uhr statt.</string>
+    <string name="replay_year_early_bird">Frühaufsteher</string>
+    <string name="replay_year_early_bird_detail">Deine Tage begannen vor 10 Uhr mit Musik.</string>
+    <string name="replay_year_golden_hour">Goldene Stunde</string>
+    <string name="replay_year_golden_hour_detail">Abends kam die Musik zum Vorschein.</string>
+    <string name="replay_year_daytime">Tagträumer</string>
+    <string name="replay_year_daytime_detail">Du hast die Musik den ganzen Tag laufen lassen.</string>
+    <string name="replay_year_all_day">Rund um die Uhr</string>
+    <string name="replay_year_all_day_detail">Morgens, mittags oder nachts – irgendetwas lief immer.</string>
+    <string name="replay_year_genres_start">Dein Sound in diesem Jahr</string>
+    <string name="replay_year_artist_start">Dein Top-Künstler in diesem Jahr war…</string>
+    <string name="replay_year_minutes_together">%1$s Minuten zusammen</string>
+    <string name="replay_year_top_artists">Deine Top-Künstler</string>
+    <string name="replay_year_song_start">Und dein Song des Jahres…</string>
+    <plurals name="replay_year_played_times">
+        <item quantity="one">%1$s-mal gespielt</item>
+        <item quantity="other">%1$s-mal gespielt</item>
+    </plurals>
+    <string name="replay_year_top_songs">Deine weiteren Top-Songs</string>
+    <string name="replay_year_albums">Alben, in denen du gelebt hast</string>
+    <string name="replay_year_months">Dein Jahr, Monat für Monat</string>
+    <string name="replay_year_discovery_start">Dieses Jahr hast du entdeckt</string>
+    <plurals name="replay_year_songs_word">
+        <item quantity="one">Song</item>
+        <item quantity="other">Songs</item>
+    </plurals>
+    <plurals name="replay_year_artists_word">
+        <item quantity="one">Künstler</item>
+        <item quantity="other">Künstler</item>
+    </plurals>
+    <plurals name="replay_year_albums_word">
+        <item quantity="one">Album</item>
+        <item quantity="other">Alben</item>
+    </plurals>
+    <string name="replay_year_summary_title">Dein %1$s</string>
+    <string name="replay_year_summary_artists">Top-Künstler</string>
+    <string name="replay_year_summary_songs">Top-Songs</string>
+    <string name="replay_year_summary_minutes">Gehörte Minuten</string>
+    <string name="replay_year_mute">Story stummschalten</string>
+    <string name="replay_year_unmute">Story-Ton einschalten</string>
+    <!-- Google Drive backup (DriveBackupScreen, DriveDevicesScreen) -->
+    <string name="drive_backup_title">Google Drive-Sicherung</string>
+    <string name="drive_backup_unavailable">Die Google Drive-Sicherung benötigt Google Play-Dienste, die auf diesem Gerät fehlen.</string>
+    <string name="drive_backup_never">Nie</string>
+    <string name="drive_restore_failed">Wiederherstellung fehlgeschlagen: %1$s</string>
+    <string name="drive_account_header">Google-Konto</string>
+    <string name="drive_connect_failed">Verbindung fehlgeschlagen: %1$s</string>
+    <string name="drive_connect">Google Drive verbinden</string>
+    <string name="drive_connect_subtitle">Wähle ein Konto auf diesem Telefon für die Sicherung</string>
+    <string name="drive_sign_in_again_subtitle">Der Zugriff auf Google Drive wurde entfernt. Melde dich erneut an, um weiter zu sichern.</string>
+    <string name="drive_sign_in_again">Anmelden</string>
+    <string name="drive_restore_header">Wiederherstellen</string>
+    <string name="drive_backup_footer">Sicherungen liegen in einem versteckten App-Ordner in deinem Google Drive und zählen zu deinem Drive-Speicher. Passwörter und Anmeldungen sind nie enthalten. Zum Löschen öffne Drive → Einstellungen → Apps verwalten.</string>
+    <string name="drive_restore_connect_first">Verbinde zuerst ein Google-Konto</string>
+    <string name="drive_restore_action">Wiederherstellen</string>
+    <string name="drive_disconnect_confirm_title">Google Drive trennen?</string>
+    <string name="drive_backup_restoring">Wird wiederhergestellt…</string>
+    <string name="drive_frequency_daily">Täglich</string>
+    <string name="drive_frequency_weekly">Wöchentlich</string>
+    <string name="drive_frequency_monthly">Monatlich</string>
+    <string name="drive_auto_sync_header">Automatische Synchronisierung</string>
+    <string name="drive_auto_sync_footer">Dieses Telefon lädt seinen Hörverlauf hoch und den deiner anderen Geräte herunter – im Hintergrund, solange der Akku nicht schwach ist. Eine manuelle Synchronisierung zählt für den Zeitplan mit.</string>
+    <string name="drive_choose_device">Gerät für dieses Telefon wählen</string>
+    <string name="drive_choose_device_subtitle">Als neues Gerät sichern oder als ein Gerät aus Drive wiederherstellen</string>
+    <string name="drive_device_not_set">Gerät wählen</string>
+    <string name="drive_device_synced">Synchronisiert: %1$s</string>
+    <string name="drive_devices_checking">Suche nach Geräten…</string>
+    <string name="drive_devices_failed">Geräte konnten nicht geladen werden: %1$s</string>
+    <string name="drive_devices_footer">Der Hörverlauf aller Geräte wird in Replay zusammengezählt. Tippe auf ein Gerät, um seine Sicherung zu löschen.</string>
+    <string name="drive_devices_header">Geräte</string>
+    <string name="drive_devices_none">Noch keine Geräte in diesem Konto</string>
+    <string name="drive_devices_none_other">Noch keine anderen Geräte in diesem Konto</string>
+    <string name="drive_devices_title">Sichern oder wiederherstellen als</string>
+    <string name="drive_forked_notice">Ein anderes Telefon wurde als dieses Gerät wiederhergestellt, daher synchronisiert dieses Telefon jetzt als %1$s.</string>
+    <string name="drive_new_device">Als neues Gerät sichern</string>
+    <string name="drive_new_device_footer">Der Hörverlauf dieses Telefons bleibt ein eigenes Gerät. Der Hörverlauf deiner anderen Geräte wird in Replay dazugezählt.</string>
+    <string name="drive_remove_confirm_title">Sicherung von %1$s löschen?</string>
+    <string name="drive_remove_confirm_body">Die Sicherung wird aus Google Drive gelöscht und der Hörverlauf verschwindet auf all deinen Geräten aus Replay. Das kann nicht rückgängig gemacht werden.</string>
+    <string name="drive_delete_mine_body">Die Sicherung dieses Telefons wird aus Google Drive gelöscht und die automatische Synchronisierung ausgeschaltet. Replay auf diesem Telefon behält alles, und „Jetzt synchronisieren“ startet eine neue Sicherung.</string>
+    <string name="drive_rename">Umbenennen</string>
+    <string name="drive_rename_title">Dieses Telefon umbenennen</string>
+    <string name="drive_rename_message">Deine anderen Geräte zeigen dieses Telefon unter diesem Namen.</string>
+    <string name="drive_restore_as_done">Synchronisiert jetzt als %1$s · %2$s</string>
+    <string name="drive_restore_as_footer">Dieses Telefon wird zum gewählten Gerät: Dessen Hörverlauf und Einstellungen ersetzen die dieses Telefons.</string>
+    <string name="drive_restore_as_header">Wiederherstellen als</string>
+    <string name="drive_restore_as_subtitle">Wähle ein Gerät aus deinem Drive, als das du weitermachst</string>
+    <string name="drive_restore_as_title">Als anderes Gerät wiederherstellen</string>
+    <string name="drive_sync_done">Gerade synchronisiert</string>
+    <string name="drive_sync_downloading">Wird von %1$s heruntergeladen · %2$d von %3$d</string>
+    <string name="drive_sync_failed">Synchronisierung fehlgeschlagen: %1$s</string>
+    <string name="drive_sync_last">Letzte Synchronisierung</string>
+    <string name="drive_sync_now">Jetzt synchronisieren</string>
+    <string name="drive_sync_preparing">Synchronisierung wird vorbereitet…</string>
+    <string name="drive_sync_uploading">Monat %1$d von %2$d wird hochgeladen</string>
+    <string name="drive_this_phone">Dieses Telefon</string>
+    <string name="drive_this_phone_header">Dieses Telefon</string>
+    <string name="drive_this_phone_subtitle">Das Gerät, als das dieses Telefon sichert</string>
+    <string name="drive_restore_confirm_title">Als %1$s wiederherstellen?</string>
+    <string name="drive_restore_confirm_body">Dieses Telefon wird zu %1$s. Dessen Hörverlauf und Einstellungen ersetzen die dieses Telefons, und ab jetzt synchronisiert es als %1$s. Anmeldungen sind nicht enthalten.</string>
+    <string name="drive_disconnect_confirm_body">Die Synchronisierung stoppt. Alles in deinem Drive bleibt erhalten, und der Hörverlauf deiner anderen Geräte wird auf diesem Telefon aus Replay entfernt, bis du dich erneut verbindest.</string>
+    <string name="drive_backup_row_subtitle">Replay auf all deinen Geräten sichern und synchronisieren</string>
+    <string name="drive_over_cellular">Über mobile Daten synchronisieren</string>
+    <string name="drive_over_cellular_subtitle">Wenn aus, warten automatische Synchronisierungen auf WLAN</string>
+    <!-- Add to playlist: the search box over the list of playlists, and what it says when nothing matches. -->
+    <string name="find_a_playlist">Playlist finden</string>
+    <string name="no_playlists_match">Keine Playlists für „%1$s“</string>
 </resources>
