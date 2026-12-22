@@ -8840,8 +8840,9 @@ class PlaybackService : MediaLibraryService() {
             val yaw = computeHeadYawRadians(event) ?: return
             val ref = headYawReference ?: run { headYawReference = yaw; 0f }
             var delta = yaw - ref
-            while (delta > Math.PI) delta -= (2.0 * Math.PI).toFloat()
-            while (delta < -Math.PI) delta += (2.0 * Math.PI).toFloat()
+            val pi = kotlin.math.PI.toFloat()
+            while (delta > pi) delta -= (2.0 * kotlin.math.PI).toFloat()
+            while (delta < -pi) delta += (2.0 * kotlin.math.PI).toFloat()
             spatialAudioProcessorA.headYawRadians = delta
             spatialAudioProcessorB.headYawRadians = delta
         }
