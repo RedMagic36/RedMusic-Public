@@ -254,7 +254,9 @@ fun SettingsScreen(
     // against a key that can never change — see [DeviceCodecs.playsDolbyAtmos],
     // which caches the codec-list walk for the life of the process.
     val dolbyAtmosSupported = DeviceCodecs.playsDolbyAtmos
+    val oplusSoundEffectIntent = remember(context) { com.music.bitchord.ui.utils.DeviceSoundEffects.oplusSoundEffectIntent(context) }
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
+    val spatialHeadTracking by AppSettings.spatialHeadTracking.collectAsStateWithLifecycle()
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val bestPart by AppSettings.showBestPart.collectAsStateWithLifecycle()
     val listenTogetherButton by AppSettings.showListenTogetherButton.collectAsStateWithLifecycle()
@@ -619,6 +621,18 @@ fun SettingsScreen(
                                 )
                             },
                             onClick = { AppSettings.setDolbyAtmos(!dolbyAtmos) },
+                        )
+                    }
+                }
+                val oplusIntent = oplusSoundEffectIntent
+                if (oplusIntent != null) {
+                    val oplusTitle = stringResource(R.string.oplus_sound_effect)
+                    row(oplusTitle, "oplus", "oneplus", "dolby", "sound effect") {
+                        SettingsRow(
+                            icon = SfIcons.SurroundSound,
+                            title = oplusTitle,
+                            subtitle = stringResource(R.string.oplus_sound_effect_subtitle),
+                            onClick = { runCatching { context.startActivity(oplusIntent) } },
                         )
                     }
                 }
@@ -1081,6 +1095,30 @@ fun SettingsScreen(
                             )
                         },
                         onClick = { AppSettings.setSpatialAudio(!spatialAudio) },
+                    )
+                }
+            }
+            val headTrackingTitle = stringResource(R.string.spatial_head_tracking)
+            row(headTrackingTitle, "head", "tracking", "gyro") {
+                BypassedByBitPerfect(bitPerfectReady) {
+                    SettingsRow(
+                        icon = SfIcons.SurroundSound,
+                        title = headTrackingTitle,
+                        subtitle = stringResource(R.string.spatial_head_tracking_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = spatialHeadTracking,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && !spatialAudio) AppSettings.setSpatialAudio(true)
+                                    AppSettings.setSpatialHeadTracking(enabled)
+                                },
+                            )
+                        },
+                        onClick = {
+                            val enabled = !spatialHeadTracking
+                            if (enabled && !spatialAudio) AppSettings.setSpatialAudio(true)
+                            AppSettings.setSpatialHeadTracking(enabled)
+                        },
                     )
                 }
             }

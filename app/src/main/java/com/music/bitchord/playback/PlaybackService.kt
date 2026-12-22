@@ -718,6 +718,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
+    private val sensorManager by lazy { getSystemService(android.hardware.SensorManager::class.java) }
     private val bluetoothTracker by lazy { BluetoothAudioTracker(this) }
     private var currentAudioInputFormat: Format? = null
     private val outputDeviceCallback = object : AudioDeviceCallback() {
@@ -8726,6 +8727,9 @@ class PlaybackService : MediaLibraryService() {
             AppSettings.spatialAudio.collect { applySpatialAudioEnabled() }
         }
         scope.launch {
+            AppSettings.spatialHeadTracking.collect { applySpatialHeadTrackingEnabled() }
+        }
+        scope.launch {
             AppSettings.loudnessNormalization.collect {
                 setupLoudness(player?.currentMediaItem?.mediaId)
             }
@@ -8799,6 +8803,61 @@ class PlaybackService : MediaLibraryService() {
         val enabled = AppSettings.spatialAudio.value && !activeTrackIsDolbyAtmos
         spatialAudioProcessorA.enabled = enabled
         spatialAudioProcessorB.enabled = enabled
+        applySpatialHeadTrackingEnabled()
+    }
+
+    private fun applySpatialHeadTrackingEnabled() {
+        val spatialOn = AppSettings.spatialAudio.value && !activeTrackIsDolbyAtmos
+        val enabled = spatialOn && AppSettings.spatialHeadTracking.value
+        spatialAudioProcessorA.headTrackingEnabled = enabled
+        spatialAudioProcessorB.headTrackingEnabled = enabled
+        if (enabled) startHeadTracking() else stopHeadTracking()
+        if (!enabled) {
+            spatialAudioProcessorA.headYawRadians = 0f
+            spatialAudioProcessorB.headYawRadians = 0f
+        }
+    }
+
+    private fun startHeadTracking() {
+        if (headTrackingRegistered) return
+        val sm = sensorManager ?: return
+        val sensor = sm.getDefaultSensor(android.hardware.Sensor.TYPE_GAME_ROTATION_VECTOR)
+            ?: sm.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR)
+            ?: return
+        headYawReference = null
+        headTrackingRegistered = sm.registerListener(headRotationListener, sensor, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+    }
+
+    private fun stopHeadTracking() {
+        if (!headTrackingRegistered) return
+        sensorManager?.unregisterListener(headRotationListener)
+        headTrackingRegistered = false
+        headYawReference = null
+    }
+
+    private val headRotationListener = object : android.hardware.SensorEventListener {
+        override fun onSensorChanged(event: android.hardware.SensorEvent) {
+            val yaw = computeHeadYawRadians(event) ?: return
+            val ref = headYawReference ?: run { headYawReference = yaw; 0f }
+            var delta = yaw - ref
+            while (delta > Math.PI) delta -= (2.0 * Math.PI).toFloat()
+            while (delta < -Math.PI) delta += (2.0 * Math.PI).toFloat()
+            spatialAudioProcessorA.headYawRadians = delta
+            spatialAudioProcessorB.headYawRadians = delta
+        }
+        override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) = Unit
+    }
+    @Volatile private var headYawReference: Float? = null
+    @Volatile private var headTrackingRegistered: Boolean = false
+
+    private fun computeHeadYawRadians(event: android.hardware.SensorEvent): Float? {
+        if (event.values.size < 3) return null
+        val rot = FloatArray(9)
+        val vec = if (event.values.size >= 4) event.values.copyOfRange(0, 4) else floatArrayOf(event.values[0], event.values[1], event.values[2], 0f)
+        android.hardware.SensorManager.getRotationMatrixFromVector(rot, vec)
+        val orientation = FloatArray(3)
+        android.hardware.SensorManager.getOrientation(rot, orientation)
+        return orientation[0]
     }
 
     /**
@@ -9352,6 +9411,7 @@ class PlaybackService : MediaLibraryService() {
         CastController.detach(castPlayback)
         castPlayback.release()
         closeAudioEffectSession()
+        stopHeadTracking()
         bluetoothTracker.stop()
         audioManager?.unregisterAudioDeviceCallback(outputDeviceCallback)
         partySync?.stop()
