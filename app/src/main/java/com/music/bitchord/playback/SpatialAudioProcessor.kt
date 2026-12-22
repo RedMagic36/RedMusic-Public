@@ -28,6 +28,17 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
     @Volatile
     var enabled: Boolean = false
 
+    /**
+     * Head yaw in radians from the listener's forward-facing reference.
+     * Positive = turned right. Used for head-tracked spatial anchoring.
+     */
+    @Volatile
+    var headYawRadians: Float = 0f
+
+    /** Enables head-tracked soundstage anchoring (requires [enabled]). */
+    @Volatile
+    var headTrackingEnabled: Boolean = false
+
     /** How much wider the stereo image gets. 1.0 = untouched. */
     private val widthGain = 2.5f
 
