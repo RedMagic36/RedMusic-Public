@@ -32,11 +32,16 @@ jobs:
 
       - name: Prepare named APKs
         run: |
-          VERSION=$(grep -oP 'bitchordVersionName"\]\s*=\s*"\K[^"]+' build.gradle.kts | head -1)
+          set -eux
+          VERSION=$(sed -n 's/.*bitchordVersionName.*"\([0-9][^"]*\)".*/\1/p' build.gradle.kts | head -1 | tr -d '\r')
           if [ -z "$VERSION" ]; then VERSION=1.11.1; fi
           mkdir -p dist
-          cp app/build/outputs/apk/prod/release/app-prod-arm64-v8a-release.apk "dist/RedMusic-${VERSION}-arm64-v8a.apk"
-          cp app/build/outputs/apk/prod/release/app-prod-universal-release.apk "dist/RedMusic-${VERSION}-universal.apk"
+          APKDIR=app/build/outputs/apk/prod/release
+          ls -lh "$APKDIR"
+          cp "$APKDIR/app-prod-arm64-v8a-release.apk" "dist/RedMusic-${VERSION}-arm64-v8a.apk"
+          if [ -f "$APKDIR/app-prod-universal-release.apk" ]; then
+            cp "$APKDIR/app-prod-universal-release.apk" "dist/RedMusic-${VERSION}-universal.apk"
+          fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           ls -lh dist
 
