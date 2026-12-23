@@ -63,6 +63,10 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
     private var delayIndex = 0
     private var lowpassLeft = 0f
     private var lowpassRight = 0f
+    /** Short fractional-delay line for head-tracking ITD on the full signal. */
+    private var headDelayLeft = FloatArray(0)
+    private var headDelayRight = FloatArray(0)
+    private var headDelayIndex = 0
     private val limiter = PeakLimiter()
 
     @Volatile
@@ -79,6 +83,9 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
             delayLeft = FloatArray(0)
             delayRight = FloatArray(0)
             delayIndex = 0
+            headDelayLeft = FloatArray(0)
+            headDelayRight = FloatArray(0)
+            headDelayIndex = 0
             lowpassLeft = 0f
             lowpassRight = 0f
             return
@@ -89,6 +96,11 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
         if (delayLeft.size != delaySamples) {
             delayLeft = FloatArray(delaySamples)
             delayRight = FloatArray(delaySamples)
+        }
+        val headDelaySamples = (sampleRate * MAX_ITD_MS / 1000f).roundToInt().coerceAtLeast(1) + 2
+        if (headDelayLeft.size != headDelaySamples) {
+            headDelayLeft = FloatArray(headDelaySamples)
+            headDelayRight = FloatArray(headDelaySamples)
         }
         onFlush()
     }
@@ -126,6 +138,8 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
         }
         // Keep the acoustic ITD constant in milliseconds across sample rates.
         val maxItdSamples = if (sampleRate > 0) MAX_ITD_MS * sampleRate / 1000f else MAX_ITD_MS * 48f
+        val headSize = headDelayLeft.size
+        var hIdx = headDelayIndex
 
         while (idx < totalSamples) {
             val left = block.samples[idx]
@@ -133,8 +147,9 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
 
             yaw += (yawTarget - yaw) * yawAlpha
             val norm = tanh(yaw / YAW_SOFT_KNEE)
-            // Positive yaw = turned right: keep stage anchored by biasing the
-            // near (left) ear up and delaying the far (right) ear slightly.
+            // Positive yaw = turned right: keep the stage anchored by moving
+            // the image left, so the near (left) ear gets louder and the far
+            // (right) ear is both quieter and slightly late.
             // Equal-power gains avoid a loudness dip as the image shifts.
             val pan = norm * PAN_STRENGTH
             val leftGain = sqrt(1f + pan)
@@ -143,12 +158,12 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
 
             val mid = (left + right) * 0.5f
             val side = (left - right) * 0.5f * widthGain
-            var widenedLeft = (mid + side) * leftGain
-            var widenedRight = (mid - side) * rightGain
+            var widenedLeft = mid + side
+            var widenedRight = mid - side
 
-            // Fractional ring-buffer reads: integer ITD steps used to click
-            // as the delay crossed whole samples; linear interpolation keeps
-            // the move continuous and never jumps outside the 15 ms base.
+            // Fractional ring-buffer reads: integer steps used to click as the
+            // delay crossed whole samples; linear interpolation keeps the
+            // move continuous and never jumps outside the 15 ms base.
             val delayedRight = readDelayed(delayRight, dIdx, if (itdSamples < 0f) -itdSamples else 0f)
             val delayedLeft = readDelayed(delayLeft, dIdx, if (itdSamples > 0f) itdSamples else 0f)
             lpL += lowpassCoeff * (delayedRight - lpL)
@@ -156,21 +171,60 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
             widenedLeft += lpL * crossfeedGain
             widenedRight += lpR * crossfeedGain
 
+            // Head-tracking ITD on the whole signal (not just the low-passed
+            // cross-feed): delay only the far ear by up to MAX_ITD_MS. The
+            // near ear stays untouched, which is what makes the shift read as
+            // a real direction change instead of a faint pan.
+            var headLeft = widenedLeft
+            var headRight = widenedRight
+            if (headSize > 0) {
+                headDelayLeft[hIdx] = widenedLeft
+                headDelayRight[hIdx] = widenedRight
+                if (itdSamples > 0f) {
+                    headRight = readHeadDelayed(headDelayRight, hIdx, itdSamples)
+                } else if (itdSamples < 0f) {
+                    headLeft = readHeadDelayed(headDelayLeft, hIdx, -itdSamples)
+                }
+                hIdx++
+                if (hIdx >= headSize) hIdx = 0
+            }
+
             delayLeft[dIdx] = left
             delayRight[dIdx] = right
             dIdx++
             if (dIdx >= delaySize) dIdx = 0
 
             // Headroom is preserved: no clamping to [-1.0f, +1.0f]
-            block.samples[idx] = widenedLeft * outputGain
-            block.samples[idx + 1] = widenedRight * outputGain
+            block.samples[idx] = headLeft * leftGain * outputGain
+            block.samples[idx + 1] = headRight * rightGain * outputGain
             idx += 2
         }
 
         smoothedYaw = yaw
         delayIndex = dIdx
+        headDelayIndex = hIdx
         lowpassLeft = lpL
         lowpassRight = lpR
+    }
+
+    /**
+     * Fractional read from the head-delay ring at [delaySamples] behind the
+     * current write slot. Linear interpolation keeps the delay continuous as
+     * the yaw glides.
+     */
+    private fun readHeadDelayed(buffer: FloatArray, writeIndex: Int, delaySamples: Float): Float {
+        if (delaySamples <= 0f) return buffer[writeIndex]
+        val size = buffer.size
+        val pos = writeIndex - delaySamples
+        var i0 = floor(pos).toInt()
+        val frac = pos - i0
+        i0 %= size
+        if (i0 < 0) i0 += size
+        var i1 = i0 + 1
+        if (i1 >= size) i1 -= size
+        val a = buffer[i0]
+        val b = buffer[i1]
+        return a + (b - a) * frac
     }
 
     /**
@@ -226,6 +280,9 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
         delayLeft.fill(0f)
         delayRight.fill(0f)
         delayIndex = 0
+        headDelayLeft.fill(0f)
+        headDelayRight.fill(0f)
+        headDelayIndex = 0
         lowpassLeft = 0f
         lowpassRight = 0f
         limiter.reset()
@@ -235,6 +292,9 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
         delayLeft = FloatArray(0)
         delayRight = FloatArray(0)
         delayIndex = 0
+        headDelayLeft = FloatArray(0)
+        headDelayRight = FloatArray(0)
+        headDelayIndex = 0
         lowpassLeft = 0f
         lowpassRight = 0f
         channelCount = 0
@@ -307,16 +367,16 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
         const val BYTES_PER_FRAME = 4 // stereo, 16-bit
         const val DELAY_MS = 15
 
-        /** Time constant of the yaw glide; long enough to smooth 50 Hz sensor updates. */
-        const val YAW_SMOOTHING_SEC = 0.09f
+        /** Time constant of the yaw glide; responsive but still smooths 50 Hz sensor updates. */
+        const val YAW_SMOOTHING_SEC = 0.06f
 
-        /** Yaw where the tanh response reaches ~76% of full deflection (~49 degrees). */
-        const val YAW_SOFT_KNEE = 0.85f
+        /** Yaw where the tanh response reaches ~76% of full deflection (~43 degrees). */
+        const val YAW_SOFT_KNEE = 0.75f
 
-        /** Subtle head-anchored bias, close to YouTube's head-tracked shift. */
-        const val PAN_STRENGTH = 0.30f
+        /** Strong head-anchored image shift, on the order of YouTube's head tracking. */
+        const val PAN_STRENGTH = 0.80f
 
-        /** Maximum interaural delay added to the far ear, in milliseconds. */
-        const val MAX_ITD_MS = 0.35f
+        /** Maximum interaural delay on the far ear, in milliseconds (human max is ~0.65 ms). */
+        const val MAX_ITD_MS = 0.65f
     }
 }

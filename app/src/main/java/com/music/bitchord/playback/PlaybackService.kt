@@ -356,7 +356,7 @@ private fun Song.canStartStation(): Boolean =
  */
 @UnstableApi
 /** Low-pass time constant applied to head-tracking rotation at sensor rate before the audio glide. */
-private const val HEAD_SENSOR_SMOOTHING_SEC = 0.03f
+private const val HEAD_SENSOR_SMOOTHING_SEC = 0.02f
 
 class PlaybackService : MediaLibraryService() {
 
