@@ -61,6 +61,9 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
     private var lowpassRight = 0f
     private val limiter = PeakLimiter()
 
+    @Volatile
+    private var smoothedYaw = 0f
+
     /**
      * Configures the Float32 DSP engine for [sampleRate] and [channelCount].
      */
@@ -103,17 +106,31 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
         var lpL = lowpassLeft
         var lpR = lowpassRight
 
+        val headTracking = headTrackingEnabled
+        var yaw = smoothedYaw
+        val yawTarget = if (headTracking) headYawRadians.coerceIn(-MAX_HEAD_YAW, MAX_HEAD_YAW) else 0f
+
         while (idx < totalSamples) {
             val left = block.samples[idx]
             val right = block.samples[idx + 1]
 
+            yaw += (yawTarget - yaw) * YAW_SMOOTHING
+            val norm = (yaw / MAX_HEAD_YAW).coerceIn(-1f, 1f)
+            // Positive yaw = turned right: keep stage anchored by biasing left.
+            val pan = norm * PAN_STRENGTH
+            val leftGain = 1f + pan
+            val rightGain = 1f - pan
+            val itd = (norm * MAX_ITD_SAMPLES).toInt().coerceIn(-MAX_ITD_SAMPLES_INT, MAX_ITD_SAMPLES_INT)
+
             val mid = (left + right) * 0.5f
             val side = (left - right) * 0.5f * widthGain
-            var widenedLeft = mid + side
-            var widenedRight = mid - side
+            var widenedLeft = (mid + side) * leftGain
+            var widenedRight = (mid - side) * rightGain
 
-            val delayedRight = delayRight[dIdx]
-            val delayedLeft = delayLeft[dIdx]
+            val delayedRightIndex = (dIdx - (if (itd < 0) -itd else 0) + delaySize) % delaySize
+            val delayedLeftIndex = (dIdx - (if (itd > 0) itd else 0) + delaySize) % delaySize
+            val delayedRight = delayRight[delayedRightIndex]
+            val delayedLeft = delayLeft[delayedLeftIndex]
             lpL += lowpassCoeff * (delayedRight - lpL)
             lpR += lowpassCoeff * (delayedLeft - lpR)
             widenedLeft += lpL * crossfeedGain
@@ -129,6 +146,7 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
             idx += 2
         }
 
+        smoothedYaw = yaw
         delayIndex = dIdx
         lowpassLeft = lpL
         lowpassRight = lpR
@@ -246,5 +264,10 @@ class SpatialAudioProcessor : BaseAudioProcessor() {
     private companion object {
         const val BYTES_PER_FRAME = 4 // stereo, 16-bit
         const val DELAY_MS = 15
+        const val MAX_HEAD_YAW = 1.2f // ~69 degrees
+        const val YAW_SMOOTHING = 0.08f
+        const val PAN_STRENGTH = 0.35f
+        const val MAX_ITD_SAMPLES = 18f
+        const val MAX_ITD_SAMPLES_INT = 18
     }
 }

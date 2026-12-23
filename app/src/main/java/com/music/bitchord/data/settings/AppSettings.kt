@@ -1664,6 +1664,11 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_SPATIAL_AUDIO, value).apply()
     }
 
+    fun setSpatialHeadTracking(value: Boolean) {
+        spatialHeadTracking.value = value
+        prefs.edit().putBoolean(KEY_SPATIAL_HEAD_TRACKING, value).apply()
+    }
+
     fun setEqualizerEnabled(value: Boolean) {
         equalizerEnabled.value = value
         prefs.edit().putBoolean(KEY_EQ_ENABLED, value).apply()

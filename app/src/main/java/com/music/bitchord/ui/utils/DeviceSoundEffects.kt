@@ -1,4 +1,4 @@
-﻿package com.music.bitchord.ui.utils
+package com.music.bitchord.ui.utils
 
 import android.content.Context
 import android.content.Intent
