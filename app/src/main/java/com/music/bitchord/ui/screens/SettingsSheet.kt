@@ -1070,7 +1070,7 @@ fun SettingsScreen(
                 )
             }
             val spatialAudioTitle = stringResource(R.string.spatial_audio)
-            row(spatialAudioTitle, "surround", "3d") {
+            row(spatialAudioTitle, "surround", "3d", "head tracking", "fixed audio", "gyro") {
                 BypassedByBitPerfect(bitPerfectReady) {
                     SettingsRow(
                         icon = SfIcons.SurroundSound,
@@ -1096,30 +1096,25 @@ fun SettingsScreen(
                         },
                         onClick = { AppSettings.setSpatialAudio(!spatialAudio) },
                     )
-                }
-            }
-            val headTrackingTitle = stringResource(R.string.spatial_head_tracking)
-            row(headTrackingTitle, "head", "tracking", "gyro") {
-                BypassedByBitPerfect(bitPerfectReady) {
-                    SettingsRow(
-                        icon = SfIcons.SurroundSound,
-                        title = headTrackingTitle,
-                        subtitle = stringResource(R.string.spatial_head_tracking_subtitle),
-                        trailing = {
-                            IosSwitch(
-                                checked = spatialHeadTracking,
-                                onCheckedChange = { enabled ->
-                                    if (enabled && !spatialAudio) AppSettings.setSpatialAudio(true)
-                                    AppSettings.setSpatialHeadTracking(enabled)
-                                },
+                    if (spatialAudio) {
+                        SegmentedControl(
+                            options = listOf(
+                                stringResource(R.string.spatial_audio_fixed),
+                                stringResource(R.string.spatial_head_tracking),
+                            ),
+                            selectedIndex = if (spatialHeadTracking) 1 else 0,
+                            onSelect = { AppSettings.setSpatialHeadTracking(it == 1) },
+                            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+                        )
+                        if (spatialHeadTracking) {
+                            Text(
+                                text = stringResource(R.string.spatial_head_tracking_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                             )
-                        },
-                        onClick = {
-                            val enabled = !spatialHeadTracking
-                            if (enabled && !spatialAudio) AppSettings.setSpatialAudio(true)
-                            AppSettings.setSpatialHeadTracking(enabled)
-                        },
-                    )
+                        }
+                    }
                 }
             }
             // The system panel is not listed here as well. A device with a

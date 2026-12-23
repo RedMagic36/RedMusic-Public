@@ -350,6 +350,9 @@ private fun Song.canStartStation(): Boolean =
  * whole life; [CrossfadeController] rides on top of it as volume automation.
  */
 @UnstableApi
+/** Low-pass time constant applied to head-tracking rotation at sensor rate before the audio glide. */
+private const val HEAD_SENSOR_SMOOTHING_SEC = 0.03f
+
 class PlaybackService : MediaLibraryService() {
 
     private var mediaSession: MediaLibrarySession? = null
@@ -8824,41 +8827,76 @@ class PlaybackService : MediaLibraryService() {
         val sensor = sm.getDefaultSensor(android.hardware.Sensor.TYPE_GAME_ROTATION_VECTOR)
             ?: sm.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR)
             ?: return
-        headYawReference = null
-        headTrackingRegistered = sm.registerListener(headRotationListener, sensor, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+        headYawReferenceMatrix = null
+        smoothedHeadYaw = 0f
+        lastHeadSensorAtNs = 0L
+        headTrackingRegistered = sm.registerListener(
+            headRotationListener,
+            sensor,
+            android.hardware.SensorManager.SENSOR_DELAY_GAME,
+            android.os.Handler(android.os.Looper.getMainLooper()),
+        )
     }
 
     private fun stopHeadTracking() {
         if (!headTrackingRegistered) return
         sensorManager?.unregisterListener(headRotationListener)
         headTrackingRegistered = false
-        headYawReference = null
+        headYawReferenceMatrix = null
+        smoothedHeadYaw = 0f
     }
 
     private val headRotationListener = object : android.hardware.SensorEventListener {
         override fun onSensorChanged(event: android.hardware.SensorEvent) {
-            val yaw = computeHeadYawRadians(event) ?: return
-            val ref = headYawReference ?: run { headYawReference = yaw; 0f }
-            var delta = yaw - ref
+            val rot = headRotationMatrixFor(event) ?: return
+            val ref = headYawReferenceMatrix ?: run {
+                headYawReferenceMatrix = rot.copyOf()
+                return
+            }
+            // Relative rotation in the world frame: rot * ref^T. Its upper-left
+            // 2x2 gives the turn about the vertical (world Z) axis without the
+            // gimbal/tilt sensitivity and discontinuities of getOrientation().
+            val m00 = rot[0] * ref[0] + rot[1] * ref[1] + rot[2] * ref[2]
+            val m10 = rot[3] * ref[0] + rot[4] * ref[1] + rot[5] * ref[2]
+            // Positive = turned right (clockwise seen from above).
+            val rawYaw = -kotlin.math.atan2(m10, m00)
+
+            // Time-based sensor low-pass: removes gyro/accelerometer jitter at
+            // sensor rate so the DSP glide below receives a clean target.
+            val now = event.timestamp
+            val dt = if (lastHeadSensorAtNs == 0L) 0.02f else {
+                ((now - lastHeadSensorAtNs) / 1_000_000_000f).coerceIn(0.004f, 0.1f)
+            }
+            lastHeadSensorAtNs = now
+            val alpha = 1f - kotlin.math.exp(-dt / HEAD_SENSOR_SMOOTHING_SEC)
+            var diff = rawYaw - smoothedHeadYaw
             val pi = kotlin.math.PI.toFloat()
-            while (delta > pi) delta -= (2.0 * kotlin.math.PI).toFloat()
-            while (delta < -pi) delta += (2.0 * kotlin.math.PI).toFloat()
-            spatialAudioProcessorA.headYawRadians = delta
-            spatialAudioProcessorB.headYawRadians = delta
+            val twoPi = (2.0 * kotlin.math.PI).toFloat()
+            while (diff > pi) diff -= twoPi
+            while (diff < -pi) diff += twoPi
+            smoothedHeadYaw += diff * alpha
+            spatialAudioProcessorA.headYawRadians = smoothedHeadYaw
+            spatialAudioProcessorB.headYawRadians = smoothedHeadYaw
         }
         override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) = Unit
     }
-    @Volatile private var headYawReference: Float? = null
+    @Volatile private var headYawReferenceMatrix: FloatArray? = null
     @Volatile private var headTrackingRegistered: Boolean = false
+    private var smoothedHeadYaw = 0f
+    private var lastHeadSensorAtNs = 0L
+    private val headRotationScratch = FloatArray(9)
+    private val headVectorScratch = FloatArray(4)
 
-    private fun computeHeadYawRadians(event: android.hardware.SensorEvent): Float? {
+    private fun headRotationMatrixFor(event: android.hardware.SensorEvent): FloatArray? {
         if (event.values.size < 3) return null
-        val rot = FloatArray(9)
-        val vec = if (event.values.size >= 4) event.values.copyOfRange(0, 4) else floatArrayOf(event.values[0], event.values[1], event.values[2], 0f)
-        android.hardware.SensorManager.getRotationMatrixFromVector(rot, vec)
-        val orientation = FloatArray(3)
-        android.hardware.SensorManager.getOrientation(rot, orientation)
-        return orientation[0]
+        val v = headVectorScratch
+        v[0] = event.values[0]
+        v[1] = event.values[1]
+        v[2] = event.values[2]
+        v[3] = if (event.values.size >= 4) event.values[3] else 0f
+        val rot = headRotationScratch
+        android.hardware.SensorManager.getRotationMatrixFromVector(rot, v)
+        return rot
     }
 
     /**
