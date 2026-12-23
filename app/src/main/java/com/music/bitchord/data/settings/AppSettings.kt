@@ -424,6 +424,15 @@ object AppSettings {
     val directSourceStream = MutableStateFlow(false)
 
     /**
+     * Removes the fixed byte and duration ceilings on ExoPlayer's read-ahead
+     * buffer so whole tracks (and as much of the upcoming queue as fits) stay
+     * buffered instead of stopping at the default small window. On by default;
+     * playback still stays within a share of the heap so a long queue cannot
+     * exhaust memory.
+     */
+    val unlimitedBuffering = MutableStateFlow(true)
+
+    /**
      * The listener's word that their YouTube account has Premium, and that
      * YouTube playback should take the signed-in route that reaches Premium's
      * ~256kbps Opus (itag 774) instead of the anonymous 251 — the route
@@ -1251,6 +1260,7 @@ object AppSettings {
         loudnessOffOnSpeaker.value = prefs.getBoolean(KEY_LOUDNESS_OFF_ON_SPEAKER, true)
         dolbyAtmos.value = prefs.getBoolean(KEY_DOLBY_ATMOS, true)
         directSourceStream.value = prefs.getBoolean(KEY_DIRECT_SOURCE_STREAM, false)
+        unlimitedBuffering.value = prefs.getBoolean(KEY_UNLIMITED_BUFFERING, true)
         youtubePremiumAudio.value = prefs.getBoolean(KEY_YOUTUBE_PREMIUM_AUDIO, false)
         spatialAudio.value = prefs.getBoolean(KEY_SPATIAL_AUDIO, false)
         spatialHeadTracking.value = prefs.getBoolean(KEY_SPATIAL_HEAD_TRACKING, false)
@@ -1650,6 +1660,11 @@ object AppSettings {
     fun setDirectSourceStream(value: Boolean) {
         directSourceStream.value = value
         prefs.edit().putBoolean(KEY_DIRECT_SOURCE_STREAM, value).apply()
+    }
+
+    fun setUnlimitedBuffering(value: Boolean) {
+        unlimitedBuffering.value = value
+        prefs.edit().putBoolean(KEY_UNLIMITED_BUFFERING, value).apply()
     }
 
     fun setYoutubePremiumAudio(value: Boolean) {
@@ -2749,6 +2764,7 @@ object AppSettings {
     private const val KEY_LOUDNESS_OFF_ON_SPEAKER = "loudness_off_on_speaker"
     private const val KEY_DOLBY_ATMOS = "dolby_atmos"
     private const val KEY_DIRECT_SOURCE_STREAM = "direct_source_stream"
+    private const val KEY_UNLIMITED_BUFFERING = "unlimited_buffering"
     private const val KEY_YOUTUBE_PREMIUM_AUDIO = "youtube_premium_audio"
     private const val KEY_SPATIAL_AUDIO = "spatial_audio"
     private const val KEY_SPATIAL_HEAD_TRACKING = "spatial_head_tracking"

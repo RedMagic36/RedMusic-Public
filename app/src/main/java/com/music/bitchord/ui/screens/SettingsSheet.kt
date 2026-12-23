@@ -250,6 +250,7 @@ fun SettingsScreen(
     val sleepTimerFadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
     val dolbyAtmos by AppSettings.dolbyAtmos.collectAsStateWithLifecycle()
     val directSourceStream by AppSettings.directSourceStream.collectAsStateWithLifecycle()
+    val unlimitedBuffering by AppSettings.unlimitedBuffering.collectAsStateWithLifecycle()
     // A property of the hardware, so it is read once rather than remembered
     // against a key that can never change — see [DeviceCodecs.playsDolbyAtmos],
     // which caches the codec-list walk for the life of the process.
@@ -567,6 +568,18 @@ fun SettingsScreen(
                         onCheckedChange = AppSettings::setDirectSourceStream,
                         subtitle = stringResource(R.string.direct_source_stream_in_party).takeIf { party.inParty },
                         enabled = !party.inParty,
+                    )
+                }
+                val unlimitedBufferingTitle = stringResource(R.string.unlimited_buffering)
+                row(unlimitedBufferingTitle, "buffer", "preload", "stream", "read-ahead", divided = false) {
+                    SettingsSubRow(
+                        title = unlimitedBufferingTitle,
+                        checked = unlimitedBuffering,
+                        onCheckedChange = AppSettings::setUnlimitedBuffering,
+                        subtitle = stringResource(
+                            if (unlimitedBuffering) R.string.unlimited_buffering_subtitle
+                            else R.string.unlimited_buffering_off_subtitle,
+                        ),
                     )
                 }
                 val onWifiTitle = stringResource(R.string.on_wifi)

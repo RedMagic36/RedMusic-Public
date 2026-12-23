@@ -115,6 +115,9 @@
     <string name="source">Sources</string>
     <string name="direct_source_stream">Direct Source Stream</string>
     <string name="direct_source_stream_in_party">Off while you\'re in a Listen Together party</string>
+    <string name="unlimited_buffering">Unlimited buffering</string>
+    <string name="unlimited_buffering_subtitle">Buffers whole tracks and reads ahead without the 8 MB limit, as far as memory allows</string>
+    <string name="unlimited_buffering_off_subtitle">Standard 8 MB read-ahead buffer</string>
     <string name="lossless_audio">Lossless audio</string>
     <string name="prefer_lossless">Prefer lossless</string>
     <string name="lossless_source_subtitle">FLAC and ALAC straight from the source</string>

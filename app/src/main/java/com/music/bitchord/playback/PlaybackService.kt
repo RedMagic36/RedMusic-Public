@@ -45,9 +45,14 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ShuffleOrder
+import androidx.media3.exoplayer.source.TrackGroupArray
+import androidx.media3.exoplayer.trackselection.ExoTrackSelection
+import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
@@ -8149,16 +8154,75 @@ class PlaybackService : MediaLibraryService() {
      *    is genuinely struggling, and coming back with a second of audio in
      *    hand only buys the next stall.
      */
-    private fun farBufferingLoadControl() = DefaultLoadControl.Builder()
-        .setBufferDurationsMs(
-            DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-            /* maxBufferMs = */ FAR_BUFFER_MS,
-            /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
-            /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
-        )
-        .setTargetBufferBytes(FAR_BUFFER_BYTES)
-        .setBackBuffer(/* backBufferDurationMs = */ BACK_BUFFER_MS, /* retainBackBufferFromKeyframe = */ true)
-        .build()
+    private fun farBufferingLoadControl(): LoadControl = AdaptiveLoadControl()
+
+    /**
+     * Load control behind [farBufferingLoadControl].
+     *
+     * The delegate is built with effectively no byte or duration ceiling so
+     * read-ahead can keep going past the old 8 MB / 15 minute limits. Which
+     * ceiling applies is decided per loading step from
+     * [AppSettings.unlimitedBuffering]: off reproduces the original limits,
+     * on buffers whole tracks and keeps reading through the queue until the
+     * process heap budget is reached (a share of `maxMemory`, never a fixed
+     * megabyte count, and never past the point of an OOM kill).
+     */
+    private class AdaptiveLoadControl : LoadControl {
+        private val delegate = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+                /* maxBufferMs = */ Int.MAX_VALUE,
+                /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
+                /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
+            )
+            .setTargetBufferBytes(Int.MAX_VALUE)
+            .setBackBuffer(/* backBufferDurationMs = */ BACK_BUFFER_MS, /* retainBackBufferFromKeyframe = */ true)
+            .build()
+
+        override fun onPrepared(playerId: PlayerId) = delegate.onPrepared(playerId)
+
+        override fun onTracksSelected(
+            parameters: LoadControl.Parameters,
+            tracks: TrackGroupArray,
+            trackSelections: Array<ExoTrackSelection>,
+        ) = delegate.onTracksSelected(parameters, tracks, trackSelections)
+
+        override fun onStopped(playerId: PlayerId) = delegate.onStopped(playerId)
+
+        override fun onReleased(playerId: PlayerId) = delegate.onReleased(playerId)
+
+        override fun getAllocator(playerId: PlayerId) = delegate.getAllocator(playerId)
+
+        override fun getBackBufferDurationUs(playerId: PlayerId) = delegate.getBackBufferDurationUs(playerId)
+
+        override fun retainBackBufferFromKeyframe(playerId: PlayerId) = delegate.retainBackBufferFromKeyframe(playerId)
+
+        override fun shouldStartPlayback(parameters: LoadControl.Parameters) = delegate.shouldStartPlayback(parameters)
+
+        override fun shouldContinuePreloading(
+            playerId: PlayerId,
+            timeline: Timeline,
+            mediaPeriodId: MediaSource.MediaPeriodId,
+            bufferedDurationUs: Long,
+        ) = delegate.shouldContinuePreloading(playerId, timeline, mediaPeriodId, bufferedDurationUs)
+
+        override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean {
+            val allocated = delegate.getAllocator(parameters.playerId).totalBytesAllocated
+            if (AppSettings.unlimitedBuffering.value) {
+                if (allocated >= unlimitedBufferLimitBytes()) return false
+            } else {
+                if (allocated >= FAR_BUFFER_BYTES) return false
+                if (parameters.bufferedDurationUs >= FAR_BUFFER_MS * 1000L) return false
+            }
+            return delegate.shouldContinueLoading(parameters)
+        }
+
+        /** No fixed cap, but keep enough heap free for decoding and the rest of the app. */
+        private fun unlimitedBufferLimitBytes(): Int =
+            (Runtime.getRuntime().maxMemory() / 8L)
+                .coerceIn(FAR_BUFFER_BYTES.toLong(), 512L * 1024 * 1024)
+                .toInt()
+    }
 
     /**
      * Renderers whose audio sink only skips silence worth skipping.
